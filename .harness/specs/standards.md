@@ -36,6 +36,7 @@
 | 2 | 模块要在两处登记 | `scope=modules`：MOD001 未注册、MOD002 死引用、MOD003 只 import 不挂、MOD004 形状不完整、MOD005 样本为 0 | ERROR | `make selftest`：MOD001–MOD005、MOD003c（注释里的挂载不算）、MOD00n 正对照 |
 | 2a | 全局鉴权门不能被删或挪后 | `scope=modules`：GTE001（`r.Use(jwt.Gate())` 缺失或在 html/admin.Routers 之后） | ERROR | `make selftest`：GTE001（注释掉）、GTE001b（顺序颠倒）、GTE001n 正对照 |
 | 2b | 分层单向：`gin.Context` 只进 api 层，模块之间不引对方本体（D-26） | `scope=platform`：LAY001 持久化层 import gin（WARN，存量 4 个文件）、LAY002 模块 import 另一个含 api.go/service.go 的模块包（ERROR，现零命中） | ERROR / WARN | `make selftest`：LAY001 造 `model.go` 带 gin、LAY002 造跨模块 import、LAY001n/LAY002n 正对照（引共享模型包不报） |
+| 2f | 矩阵明写的严重度必须与断言实现一致 | `scope=hooks`：HOOK008（矩阵里 `` `CODE`（WARN） `` 紧贴写法声明严重度、与源码实际报的不符 = ERROR） | ERROR | HOOK008（矩阵写 GOOD001 是 ERROR，源码只报 WARN）+ HOOK008n 正对照 |
 | 2e | 能力矩阵引用的断言必须真实存在 | `scope=hooks`：HOOK007 两支——矩阵「判定」列引用的 code 没有任何 `REFLECT` 登记（ERROR）、用 `CMD00x` 这类字母后缀占位符当编号（ERROR，机器永远核验不到它） | ERROR | HOOK007（矩阵写 GHOST999）、HOOK007b（矩阵写 CMD00x 占位符）+ HOOK007n 正对照 |
 | 2d | 仓库内不许出现 GOPATH 泄漏（`.go/`） | `scope=platform`：PLT001（判 WARN；`.gitignore` 的 `.*` 挡住了入库，但一次 `git add -A` 就会把上万个模块缓存写进 `.git`） | WARN | PLT001 + PLT001n 正对照 |
 | 2c | 错误不裸透传；原子性靠事务而不是回删补偿（D-26） | `scope=platform`：ERR001 api 层把 `err.Error()` 直接塞进返回（WARN，存量 223 处）、TXN001 `model.go`/`service.go` 用 `defer`+`recover()` 兜底补偿（WARN）。**判不了**：「这一次写了几张表、该不该开事务」静态分析判不了，留待 application 层落地后加断言 | WARN | ERR001、TXN001 各一例；ERR001n（service 层写日志的 `err.Error()` 不报）、TXN001n（只有 defer 无 recover 不报） |

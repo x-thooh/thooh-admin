@@ -21,7 +21,7 @@ from scopes.common import add, rel_to
 NAME = "hooks"
 
 PLAN = "动手前每个域说清自己管什么（PLAN）、复盘时能报哪些 code（REFLECT）；这张表与 scopes/ 源码逐条对账"
-REFLECT = ("HOOK001", "HOOK002", "HOOK003", "HOOK004", "HOOK005", "HOOK006", "HOOK007")
+REFLECT = ("HOOK001", "HOOK002", "HOOK003", "HOOK004", "HOOK005", "HOOK006", "HOOK007", "HOOK008")
 
 CODE_RE = re.compile(r"\b([A-Z]{3,6}[0-9]{3})\b")
 # 不是 scope，但里面的 code 字面量同样算「有人宣称会报这条」
@@ -229,6 +229,43 @@ def check_matrix_refs(root, mods, findings):
                 "要么填真实 code，要么写 not_applicable")
 
 
+
+SEV_CLAIM = re.compile(r"`([A-Z]{3,6}[0-9]{3})`（(ERROR|WARN)）")
+SEV_IN_SRC = re.compile(r'add\(\s*findings,\s*"(ERROR|WARN)"[^)]*?"([A-Z]{3,6}[0-9]{3})"', re.S)
+
+
+def source_severity(mods):
+    """源码里每个 code 实际用过的严重度。"""
+    out = {}
+    for mod in mods:
+        try:
+            src = module_source(mod).read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for m in SEV_IN_SRC.finditer(src):
+            out.setdefault(m.group(2), set()).add(m.group(1))
+    return out
+
+
+def check_severity_claims(root, mods, findings):
+    """矩阵里明写的严重度（`` `CODE`（WARN） `` 这种紧贴写法）必须与源码一致。
+
+    为什么只认这一种写法：散文里的「= ERROR」会有历史留痕、有多种限定，正则判不准；
+    而「code 后紧跟括号严重度」是无歧义的声明，可以机器判。所以矩阵里要声明的，用这个写法写。
+    """
+    path = Path(root) / MATRIX_REL
+    if not path.is_file():
+        return
+    actual = source_severity(mods)
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        for code, sev in SEV_CLAIM.findall(line):
+            real = actual.get(code)
+            if not real or sev in real:
+                continue
+            add(findings, "ERROR", NAME, MATRIX_REL, lineno, "HOOK008",
+                f"矩阵写 {code} 是 {sev}，源码里它只报 {'/'.join(sorted(real))}：严重度声明与实现不符")
+
+
 def run(ctx, findings):
     root = Path(ctx["root"])
     sd = scopes_dir(root)
@@ -238,3 +275,4 @@ def run(ctx, findings):
     check_registration(mods, root, sd, findings)
     check_hooks_path(root, findings)
     check_matrix_refs(root, mods, findings)
+    check_severity_claims(root, mods, findings)

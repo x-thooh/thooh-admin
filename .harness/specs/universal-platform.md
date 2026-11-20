@@ -23,10 +23,10 @@
 | 格 | 能力 | 现状（2026-11-20 扫描） | 目标 | 判定 |
 | --- | --- | --- | --- | --- |
 | A1 | 模块插件一处声明 | 20 个 `router.go`、106 处路由注册；新增模块要改两处（建目录 + `app/admin/router.go` 里 import 与 `xxx.Init(e)`），漏一处**静默不存在**、编译照过 | 一处声明，注册表由 `make module-new` 写入 | `MOD001`–`MOD005`（已有，事后报）+ `make module-new` 写注册（落笔时拦，见 D-28）。**改判定留痕**：原计划预留一个新编号，实际不需要——「一处声明」由生成器保证，注册结果仍由 MOD001/MOD003 判 |
-| A2 | 分层单向依赖 | `app/admin/model` 25 个文件里 **4 个 import gin**；全仓无 `domain`/`application`/`infrastructure` 目录 | domain 零框架依赖；`gin.Context` 不出 api 层 | 新域 `LAY001`（model 层 import 框架 = ERROR）、`LAY002`（跨模块直接引用内部包 = ERROR） |
+| A2 | 分层单向依赖 | `app/admin/model` 25 个文件里 **4 个 import gin**；全仓无 `domain`/`application`/`infrastructure` 目录 | domain 零框架依赖；`gin.Context` 不出 api 层 | `platform` 域：`LAY001`（WARN）：持久化层 import gin，存量 4 个文件可见不阻断；`LAY002`（ERROR）：模块 import 另一个含 api.go/service.go 的模块包。**改判定留痕**：原写 LAY001 判 ERROR，与实现不符——存量当场会把门禁打红，而账本首版必须为空（D-27） |
 | A3 | 权限粒度 | `grep -c 'Casbin\|Enforce('` = **0**；中间件只有 `Gate()`；`modules/sys/menu/model.go` **无 perms 字段**。即：只有 JWT 认证 + 路由存在性，没有按钮级/数据级鉴权 | **按钮级权限**：`sys_menu` 加 perms 字段，handler 声明所需权限，一处声明式中间件校验。这是「万能后台」与「一堆能跑的 CRUD」的分界线 | `not_applicable`：判据依赖 `sys_menu.perms` 与校验中间件，两者都不存在。先在实现里落能力，同日上线断言（登记在 `platform.py` 的 `WAITING`） |
-| A4 | 事务边界 | `grep -c 'Transaction('` = **0**；写操作无显式事务。task-1 修的「新建用户带 roleIds → 500 但 user 行留下」是这个缺口的症状，不是根因 | application 层显式事务；跨表写入要么全成要么全不成 | 新域 `TXN001`（`model` 层出现跨 3 张以上表的写链且无事务 = WARN→ERROR） |
-| A5 | 统一错误码 | `grep -c 'errors.Is\|errors.As'` = **0**；裸 `err.Error()` 透传 **223 处** | 统一错误码 + 链式包装，客户端不见裸 err | 新域 `ERR001`（`api` 层把 `err.Error()` 直接塞进响应 = ERROR），先按存量记 baseline |
+| A4 | 事务边界 | `grep -c 'Transaction('` = **0**；写操作无显式事务。task-1 修的「新建用户带 roleIds → 500 但 user 行留下」是这个缺口的症状，不是根因 | application 层显式事务；跨表写入要么全成要么全不成 | `TXN001`（WARN）：判的是「用 `defer`+`recover` 兜底补偿」这个代理形态，**不是**「该不该开事务」。**改判定留痕**：原文写「跨 3 张以上表的写链且无事务」，静态分析做不到（写多数走 gorm `Create`，表名不在语句里）；真判它要等 application 层事务落地 |
+| A5 | 统一错误码 | `grep -c 'errors.Is\|errors.As'` = **0**；裸 `err.Error()` 透传 **223 处** | 统一错误码 + 链式包装，客户端不见裸 err | `ERR001`（WARN）：api 层把 `err.Error()` 直接塞进返回，存量 26 个文件可见。**改判定留痕**：原写 ERROR 且「存量记 baseline」——账本首版必须为空，存量只能 WARN 可见（D-27） |
 | A6 | 外键先决行 | `sys_role_actor.aid`、`sys_post_actor.aid` 都有外键指向 `sys_actor(id)`（`thooh-go.sql:486`、`:722`），但 HEAD 只有**读** `sys_actor`，没有一处 INSERT。角色侧已由 `4dd93b1` 补 `ensureActor`；**岗位侧同坑未修** | 所有带外键的写链都要有先决行保证，且该保证只写一处 | `not_applicable`：Go 侧写入多数走 gorm `Create`，表名不出现在语句里，正则分不清「读这张表」与「写这张表」。**缺陷本身进看板**，不在这里假装能判 |
 | A7 | 审计日志 | `mon_oper_log` 表与 `modules/mon/oper` model 存在；写入点未核 | 增删改全覆盖，含操作人/IP/耗时 | `not_applicable`：缺少「哪些写接口必须落审计」的登记表；登记表不定，判据就是猜 |
 | A8 | 导入导出 | `app/admin/model/tools/excelize.go` 一处，只有用户导入；导出未见通用实现 | **不承诺**（2026-11-20 裁决） | `not_applicable`：只有一个真实导入需求，抽象要由第二个需求驱动。出现第二个导入时，把本格从 not_applicable 改成断言 |
@@ -48,7 +48,7 @@
 | 格 | 能力 | 现状（2026-11-20 扫描） | 目标 | 判定 |
 | --- | --- | --- | --- | --- |
 | C1 | 一键起整套 | `docker-compose.yml` 三件（`webapp`、`mysql:8.0`、`redis:7-alpine`）+ `thooh-mysql` 卷；`Dockerfile` 在镜像内编译，客户机只需 docker | 保持 | `make up` 可跑；`check` 不覆盖。**改判定留痕**：原文只写「暂 not_applicable」而脚本输出里没有它——自相矛盾。现登记进 `platform.py` 的 `WAITING`，运行输出的「判不了」段里能查到 |
-| C2 | 迁移可控 | `cmd/migrate` 只 `AutoMigrate` 3 张表（`SysGroup`、`SysGroupCate`、`SysGroupActor`）；服务启动不再改表 | 全表迁移 + up/down 可逆 | 新域 `MIG001`（`model.go` 里的表若不在 migrate 清单、也不在 `thooh-go.sql` 里 = ERROR） |
+| C2 | 迁移可控 | `cmd/migrate` 只 `AutoMigrate` 3 张表（`SysGroup`、`SysGroupCate`、`SysGroupActor`）；服务启动不再改表 | 全表迁移 + up/down 可逆 | `MIG001`（ERROR）：`TableName()` 声明的表必须在 `thooh-go.sql` 里有 `CREATE TABLE`。**改判定留痕**：原文还写「不在 migrate 清单」——实现没比 migrate，那个缺口登记在看板 `T-43`，不在这条断言里 |
 | C3 | dump 口径 | 磁盘唯一 dump 是 `thooh-go.sql`；`admin/AGENTS.md:12` 却写「进 `vben-go.sql` 的样例表」——**指向不存在的文件** | 文档提到的文件必须存在 | 新域 `ENT009`（AGENTS.md 里出现的 `.sql`/脚本文件名必须存在）。这是本轮扫描发现的**真缺陷**，不是假设 |
 | C4 | GOPATH 不泄漏 | 仓库根出现 `.go/`（`./.go/pkg/mod/google.golang.org/protobuf@v1.30.0/`）。`.gitignore` 的 `.*` 挡住了入库，但目录本身违反「GOPATH 钉在仓库外」 | 仓库内出现 `.go/` 即报警 | `PLT001`（WARN）。**改格子留痕**：原计划落在 `build` 域——但 `build` 是慢域，`make check` 会跳过它，泄漏在提交时根本不可见。改落 `platform`，因为它跑在快域。见 `decisions.md` D-27 |
 
@@ -58,8 +58,8 @@
 | --- | --- | --- | --- | --- |
 | D1 | swagger 三份一致 | `docs/docs.go`、`docs/swagger.json`、`docs/swagger.yaml` 都在 | 三份元数据与注解同步 | `STL001`（已有）——**改判定留痕**：原写 `STL002`，把「index.html 静态引用」当成了「swagger 三方一致」 |
 | D2 | 入口地图 ↔ 磁盘 | 根 `AGENTS.md` 的目录地图与磁盘双向比对 | 保持 | `ENT002`（已有） |
-| D3 | 规则 ↔ 断言对照 | `.harness/specs/standards.md` 58 行表格；`INDEX.md` 报「没有断言兜着的规则：没有」 | 每条硬规则指向已注册域 | `HOOK001`–`HOOK005`（已有） |
-| D4 | 提交信息 | `commit-msg` 钩子在 `.harness/git-hooks/` 里存在，但 `.git/hooks/` **未安装**（`make init` 才会装），所以落笔时实际没有门 | 钩子已装机，落笔即拦 | 新域 `HOOK006`（`.harness/git-hooks/*` 与 `.git/hooks/*` 不一致 = ERROR）。本轮 5 次提交靠手工 `make commit-msg` 自检，正是这个缺口 |
+| D3 | 规则 ↔ 断言对照 | `.harness/specs/standards.md` 的「规则 ↔ 断言」对照表；`INDEX.md` 报「没有断言兜着的规则：没有」 | 每条硬规则指向已注册域 | `HOOK001`–`HOOK005`（已有） |
+| D4 | 提交信息 | `commit-msg` 钩子在 `.harness/git-hooks/` 里存在，但 `.git/hooks/` **未安装**（`make init` 才会装），所以落笔时实际没有门 | 钩子已装机，落笔即拦 | `HOOK006`（WARN）：判 `.git/config` 的 `core.hooksPath` 有没有指向 `.harness/git-hooks`。**改判定留痕**：原文写「两目录文件不一致 = ERROR」——实现读的是 `hooksPath`；判 WARN 因为新克隆天生没装钩子，判 ERROR 会让干净检出永远红 |
 
 ---
 

@@ -19,7 +19,7 @@
 | `commit` | 一次提交一件事：标题是动宾短语、不并列、不超长；正文出现「顺带/另外/同时」就是该拆的信号 | MSG001, MSG002, MSG003, MSG004, MSG005 |
 | `cmd` | 入口的命令表、Makefile 的 target、磁盘上的脚本三方一一对应：表里没有的不算命令，Makefile 里没有的不算文档 | CMD001, CMD002, CMD003, CMD004, CMD005 |
 | `workflow` | 一次修改的五段循环有唯一事实源（flow.json：阶段、门径、转移），可安装流程的声明与磁盘双向对账 | FLOW001, FLOW002, FLOW003, FLOW004, FLOW005, FLOW006, FLOW007, FLOW008, FLOW009, FLOW010 |
-| `hooks` | 动手前每个域说清自己管什么（PLAN）、复盘时能报哪些 code（REFLECT）；这张表与 scopes/ 源码逐条对账 | HOOK001, HOOK002, HOOK003, HOOK004, HOOK005, HOOK006, HOOK007 |
+| `hooks` | 动手前每个域说清自己管什么（PLAN）、复盘时能报哪些 code（REFLECT）；这张表与 scopes/ 源码逐条对账 | HOOK001, HOOK002, HOOK003, HOOK004, HOOK005, HOOK006, HOOK007, HOOK008 |
 | `budget` | 工具层每个文件按角色有行数额度（域 / 调度 / 共享 helper / 反向语料），超限即该拆；额度写在 config.json | BUDGET001, BUDGET002 |
 | `modules` | 业务模块清单与 `app/admin/router.go` 的注册表双向对账：多一个没注册的模块、少一个还在注册的文件都算缺陷；模块骨架（api.go/model.go/router.go）齐不齐也在这里判 | MOD001, MOD002, MOD003, MOD004, MOD005, GTE001 |
 | `platform` | 后端三条契约线：持久化层不许 import gin（LAY001）、模块之间不许 import 对方的 api/service（LAY002）、api 层不许把 err.Error() 直接透传（ERR001）、model/service 不许靠 defer+recover 兜底（TXN001） | LAY001, LAY002, ERR001, TXN001, PLT001 |

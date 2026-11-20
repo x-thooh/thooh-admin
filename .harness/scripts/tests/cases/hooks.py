@@ -99,4 +99,28 @@ def cases():
     sc_hooks.check_matrix_refs(new_root({".harness/specs/universal-platform.md":
                                          "| 格 | 判定 |\n| --- | --- |\n| A9 | `CMD00x` |\n"}), mods, f)
     out.append(("HOOK007b", "矩阵用了 CMD00x 这种占位符编号", "HOOK007" in codes_of(f)))
+
+    sev_root = new_root({
+        ".harness/scripts/scopes/sevdemo.py":
+            'NAME = "sevdemo"\n\n'
+            'def run(ctx, findings):\n'
+            '    add(findings, "WARN", NAME, "x", 1, "SEV001", "只报 WARN")\n',
+        ".harness/specs/universal-platform.md":
+            "| 格 | 判定 |\n| --- | --- |\n| A1 | `SEV001`（ERROR） |\n",
+        ".harness/scripts/scopes/common.py": "",
+    })
+    sev_mods = [FakeScope("sevdemo", sev_root / ".harness/scripts/scopes/sevdemo.py", reflect=("SEV001",))]
+    f = []
+    sc_hooks.check_severity_claims(sev_root, sev_mods, f)
+    out.append(("HOOK008", "矩阵写 ERROR 而源码只报 WARN", "HOOK008" in codes_of(f)))
+    f = []
+    sc_hooks.check_severity_claims(new_root({
+        ".harness/scripts/scopes/sevdemo.py":
+            'NAME = "sevdemo"\n\n'
+            'def run(ctx, findings):\n'
+            '    add(findings, "WARN", NAME, "x", 1, "SEV001", "只报 WARN")\n',
+        ".harness/specs/universal-platform.md":
+            "| 格 | 判定 |\n| --- | --- |\n| A1 | `SEV001`（WARN） |\n",
+    }), sev_mods, f)
+    out.append(("HOOK008n", "正对照：矩阵写的 WARN 与源码一致", "HOOK008" in codes_of(f)))
     return out
