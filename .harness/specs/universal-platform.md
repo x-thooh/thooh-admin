@@ -1,0 +1,79 @@
+# 万能后台能力矩阵
+
+> 状态：**frozen v1 · 2026-11-20**。使用者就四项待决逐条裁决（见文末「裁决记录」）后冻结。
+> 冻结即承诺：格子集合是闭集，停机条件因此可判。变更只走下方「改格子」流程。
+>
+> 这个文件回答一个问题：**「万能的后台」到底哪几件事要做完，每件怎么判。**
+> 它不是愿望清单。每格必须有判定方式，判定只有两种：
+> `断言 <code>`（`make check` 真能报）或 `not_applicable + 理由`（判不了就说判不了，见硬规则 11）。
+>
+> 「现状」栏的数据来自 2026-11-20 对 commit `e95ce80` 的全量扫描，命令与命中数记在每格里。
+> 数据会过期：格子重判时先重跑该格「复核命令」。
+
+## 改格子
+
+1. 加一格 = 先加一行（含判定方式），再在 `.harness/scripts/registry.py` 落断言。
+2. 没有断言的格子只能登记 `not_applicable`，并写清「为什么这里判不了」。
+3. 删一格要留痕：在 `.harness/memory/decisions.md` 写一条，说明为什么这不再是「万能后台」的一部分。
+
+---
+
+## A. 后端
+
+| 格 | 能力 | 现状（2026-11-20 扫描） | 目标 | 判定 |
+| --- | --- | --- | --- | --- |
+| A1 | 模块插件一处声明 | 20 个 `router.go`、106 处路由注册；新增模块要改两处（建目录 + `app/admin/router.go` 里 import 与 `xxx.Init(e)`），漏一处**静默不存在**、编译照过 | 一处声明，注册表由 `make module-new` 写入 | `MOD001`–`MOD005`（已有）；「一处声明」的契约由 task-5 的 codegen 兑现后加 `MOD006` |
+| A2 | 分层单向依赖 | `app/admin/model` 25 个文件里 **4 个 import gin**；全仓无 `domain`/`application`/`infrastructure` 目录 | domain 零框架依赖；`gin.Context` 不出 api 层 | 新域 `LAY001`（model 层 import 框架 = ERROR）、`LAY002`（跨模块直接引用内部包 = ERROR） |
+| A3 | 权限粒度 | `grep -c 'Casbin\|Enforce('` = **0**；中间件只有 `Gate()`；`modules/sys/menu/model.go` **无 perms 字段**。即：只有 JWT 认证 + 路由存在性，没有按钮级/数据级鉴权 | **按钮级权限**：`sys_menu` 加 perms 字段，handler 声明所需权限，一处声明式中间件校验。这是「万能后台」与「一堆能跑的 CRUD」的分界线 | 新域 `AUTH001`：handler 声明的 perms 未登记进 `sys_menu`，或该 perms 没有中间件覆盖 = ERROR。存量按 baseline 记，只减不增 |
+| A4 | 事务边界 | `grep -c 'Transaction('` = **0**；写操作无显式事务。task-1 修的「新建用户带 roleIds → 500 但 user 行留下」是这个缺口的症状，不是根因 | application 层显式事务；跨表写入要么全成要么全不成 | 新域 `TXN001`（`model` 层出现跨 3 张以上表的写链且无事务 = WARN→ERROR） |
+| A5 | 统一错误码 | `grep -c 'errors.Is\|errors.As'` = **0**；裸 `err.Error()` 透传 **223 处** | 统一错误码 + 链式包装，客户端不见裸 err | 新域 `ERR001`（`api` 层把 `err.Error()` 直接塞进响应 = ERROR），先按存量记 baseline |
+| A6 | 外键先决行 | `sys_role_actor.aid`、`sys_post_actor.aid` 都有外键指向 `sys_actor(id)`（`thooh-go.sql:486`、`:722`），但 HEAD 只有**读** `sys_actor`，没有一处 INSERT。角色侧已由 `4dd93b1` 补 `ensureActor`；**岗位侧同坑未修** | 所有带外键的写链都要有先决行保证，且该保证只写一处 | 新域 `DBI001`（有外键的表在没有先决行写入方时被写 = ERROR），需要一个「外键 → 先决写入方」的登记表 |
+| A7 | 审计日志 | `mon_oper_log` 表与 `modules/mon/oper` model 存在；写入点未核 | 增删改全覆盖，含操作人/IP/耗时 | 新域 `AUD001`（登记「哪些写接口必须落审计」的表，缺一 = ERROR） |
+| A8 | 导入导出 | `app/admin/model/tools/excelize.go` 一处，只有用户导入；导出未见通用实现 | **不承诺**（2026-11-20 裁决） | `not_applicable`：只有一个真实导入需求，抽象要由第二个需求驱动。出现第二个导入时，把本格从 not_applicable 改成断言 |
+| A9 | 代码生成 | `grep -c codegen` = **0**；无生成器 | `make module-new`：从一处声明生成 `api/model/router/service/vo.go` 并写注册表 | task-5 的契约文档 + `CMD00x` 三方对账 |
+| A10 | OpenAPI 契约 | `docs/` 三份元数据（`docs.go`、`swagger.json`、`swagger.yaml`）+ 各 handler 的 `@Router` 注解 | 注解、三份元数据、实际路由三者一致 | `STL002`（已有）；缺的是「注解 ↔ 真实路由」一致，加 `STL006` |
+| A11 | 列表/分页约定 | 未核（本轮未扫，**不是「已统一」**）——统一前必须先补扫，否则断言无从写起 | **统一** `pageNum`/`pageSize` 与返回形状（2026-11-20 裁决）。没有统一形状，task-5 的生成器只能生成 N 种形状 + N 个例外 | 新域 `PAGE001`：模块列表 handler 的入参不是统一分页结构 = ERROR；存量入 baseline |
+
+## B. 前端
+
+| 格 | 能力 | 现状（2026-11-20 扫描） | 目标 | 判定 |
+| --- | --- | --- | --- | --- |
+| B1 | 前端产物可追溯 | `web/` 只有构建产物（`admin/`、`mobile/`、`mobile_old/`、`template/`）；git 全历史 **0 个 `.vue` / `package.json`**；无 `.map`。T-42 已证实源码三处不可得 | **产物即契约 + 版本戳**（2026-11-20 裁决）：`web/` 里写一份版本戳，记录构建源 commit 与构建时间；源码仓将来可选，不阻塞本仓 | 新域 `WEB001`：`web/` 产物目录缺版本戳，或版本戳里的 commit 在 git 历史中不存在 = ERROR |
+| B2 | 菜单 ↔ 产物模块 | `T-42` 已 done：浏览器点遍 28 个菜单，25 个报 `Cannot find module`；已按授权从 dump 摘掉 23 条菜单，`sys_menu` 43 → 20 行 | 每个 `sys_menu` 行要么指向真实产物键，要么不存在 | 新域 `MENU001`：`sys_menu.component` 的每个懒加载键必须在 `web/admin/static/js` 里命中 |
+| B3 | 死产物 | `web/mobile_old/` 在 `r.Static` 挂载表里**没有**对应项 | 未挂载的产物目录被删或登记用途 | 新域 `STL007`（`web/` 下未被任何 `r.Static` 覆盖的目录 = WARN，逐个登记） |
+| B4 | 静态资产挂载 | `app/core/routers/routers.go:45-48` 挂 4 条：`/profile`→`./static/images`（**目录不存在**）、`/admin`→`./web/admin`、`/static`→`./web/mobile/static`、`/favicon.ico` | 每个挂载点目标必须存在 | `STL001`（已有，覆盖 `/admin` 等）；`./static/images` 由 `T-9` 决定（blocked 等你回答「静态资源是否入库」） |
+
+## C. 部署
+
+| 格 | 能力 | 现状（2026-11-20 扫描） | 目标 | 判定 |
+| --- | --- | --- | --- | --- |
+| C1 | 一键起整套 | `docker-compose.yml` 三件（`webapp`、`mysql:8.0`、`redis:7-alpine`）+ `thooh-mysql` 卷；`Dockerfile` 在镜像内编译，客户机只需 docker | 保持 | `make up` 可跑；`check` 不覆盖（容器域判不了，暂 `not_applicable`） |
+| C2 | 迁移可控 | `cmd/migrate` 只 `AutoMigrate` 3 张表（`SysGroup`、`SysGroupCate`、`SysGroupActor`）；服务启动不再改表 | 全表迁移 + up/down 可逆 | 新域 `MIG001`（`model.go` 里的表若不在 migrate 清单、也不在 `thooh-go.sql` 里 = ERROR） |
+| C3 | dump 口径 | 磁盘唯一 dump 是 `thooh-go.sql`；`admin/AGENTS.md:12` 却写「进 `vben-go.sql` 的样例表」——**指向不存在的文件** | 文档提到的文件必须存在 | 新域 `ENT009`（AGENTS.md 里出现的 `.sql`/脚本文件名必须存在）。这是本轮扫描发现的**真缺陷**，不是假设 |
+| C4 | GOPATH 不泄漏 | 仓库根出现 `.go/`（`./.go/pkg/mod/google.golang.org/protobuf@v1.30.0/`）。`.gitignore` 的 `.*` 挡住了入库，但目录本身违反「GOPATH 钉在仓库外」 | 仓库内出现 `.go/` 即报警 | 新域 `BLD007`（仓库内存在 `.go/` 目录 = WARN，写清清理方式） |
+
+## D. 文档
+
+| 格 | 能力 | 现状（2026-11-20 扫描） | 目标 | 判定 |
+| --- | --- | --- | --- | --- |
+| D1 | swagger 三份一致 | `docs/docs.go`、`docs/swagger.json`、`docs/swagger.yaml` 都在 | 三份元数据与注解同步 | `STL002`（已有） |
+| D2 | 入口地图 ↔ 磁盘 | 根 `AGENTS.md` 的目录地图与磁盘双向比对 | 保持 | `ENT002`（已有） |
+| D3 | 规则 ↔ 断言对照 | `.harness/specs/standards.md` 58 行表格；`INDEX.md` 报「没有断言兜着的规则：没有」 | 每条硬规则指向已注册域 | `HOOK001`–`HOOK005`（已有） |
+| D4 | 提交信息 | `commit-msg` 钩子在 `.harness/git-hooks/` 里存在，但 `.git/hooks/` **未安装**（`make init` 才会装），所以落笔时实际没有门 | 钩子已装机，落笔即拦 | 新域 `HOOK006`（`.harness/git-hooks/*` 与 `.git/hooks/*` 不一致 = ERROR）。本轮 5 次提交靠手工 `make commit-msg` 自检，正是这个缺口 |
+
+---
+
+## 裁决记录（2026-11-20，使用者逐条确认）
+
+| 编号 | 问题 | 裁决 | 落到哪一格 | 记下的代价 |
+| --- | --- | --- | --- | --- |
+| D-1 | 权限做到按钮级还是登记不提？ | **做按钮级** | A3 → `AUTH001` | 改 `sys_menu` 表与 20 个模块的 handler，回归面覆盖全部写接口 |
+| D-2 | 通用导入导出承诺不承诺？ | **不承诺** | A8 → `not_applicable` | 将来真出现第二个导入需求时，这一格要从零补，含错误行回传 |
+| D-3 | 列表/分页要不要统一？ | **统一** | A11 → `PAGE001` | 改各模块入参与响应，一次性回归；不统一的代价是 codegen 契约退化成「生成器 + N 个例外」 |
+| D-4 | 前端源码归属 | **产物即契约 + 版本戳** | B1 → `WEB001` | 页面内容无源码可审、无 `.map` 可追；只能靠版本戳把产物对回构建源 commit |
+
+## 本轮扫描的额外结论
+
+- **T-9 的阻塞理由已过期**：看板写「`main.go` 里 `r.Static()`」，实际在 `app/core/routers/routers.go:45`，且该任务自己的 detail 已写明「挂载点实为 routers.go:45，不在 main.go」。标题与 detail 矛盾，收尾时按 `STATE00x` 订正。
+- **`.git/hooks/` 未装**：硬规则说「提交时钩子跑同一套判据」，实际没跑。真实缺口，已登记 D4。
+- **岗位侧外键缺口**：A6 里 `sys_post_actor` 与角色侧同构，本轮未修（一次只做一类改动），留给 A6 的断言把两处一起绑住。
