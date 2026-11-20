@@ -139,7 +139,8 @@ def scan_json(path, findings, root):
         data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
     except (OSError, ValueError):
         return
-    stack = [((), data)]
+    # 显式标注：不写的话从 `((), data)` 推出的是「空元组」这一种大小，后面 append 带键路径的元组会被判类型不符
+    stack: list[tuple[tuple[str, ...], object]] = [((), data)]
     while stack:
         keys, node = stack.pop()
         if isinstance(node, dict):
