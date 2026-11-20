@@ -106,4 +106,20 @@ def cases():
     f = []
     sc_modules.run(ctx_for(root, gate_q), f)
     out.append(("MOD006", "注册表里缺两段 codegen 标记块", "MOD006" in codes_of(f)))
+
+    paged = ("package foo\n\nfunc Get(c *gin.Context) {\n\tpageNum, _ := c.DefaultQuery(\"pageNum\", \"1\")\n"
+             "\t_ = pageNum\n}\n")
+    fixed = paged.replace('_ = pageNum', '_ = r.Paginate(nil, nil, nil)')
+    root = new_root({"go.mod": GO_MOD, "modules/foo/router.go": ROUTER_INIT,
+                     "modules/foo/api.go": paged,
+                     "app/admin/router.go": blocks})
+    f = []
+    sc_modules.run(ctx_for(root, gate_q), f)
+    out.append(("PAGE001", "解析 pageNum 却没用 r.Paginate", "PAGE001" in codes_of(f)))
+    root = new_root({"go.mod": GO_MOD, "modules/foo/router.go": ROUTER_INIT,
+                     "modules/foo/api.go": fixed,
+                     "app/admin/router.go": blocks})
+    f = []
+    sc_modules.run(ctx_for(root, gate_q), f)
+    out.append(("PAGE001n", "正对照：走了 r.Paginate", "PAGE001" in codes_of(f)))
     return out

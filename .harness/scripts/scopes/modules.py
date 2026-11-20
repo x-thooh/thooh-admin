@@ -23,7 +23,7 @@ from .common import add, blank_strings, code_lines, go_package, quality_get
 NAME = "modules"
 PLAN = "业务模块清单与 `app/admin/router.go` 的注册表双向对账：多一个没注册的模块、" \
     "少一个还在注册的文件都算缺陷；模块骨架（api.go/model.go/router.go）齐不齐也在这里判"
-REFLECT = ("MOD001", "MOD002", "MOD003", "MOD004", "MOD005", "MOD006", "GTE001")
+REFLECT = ("MOD001", "MOD002", "MOD003", "MOD004", "MOD005", "MOD006", "PAGE001", "GTE001")
 IMPORT_RE = re.compile(r'^(?:(?P<alias>[\w.]+|\.)\s+)?"(?P<path>[^"]+)"$')
 INIT_RE = re.compile(r"\b(?P<alias>[A-Za-z_]\w*)\.Init\w*\(")
 SHAPE_FILES = ("api.go", "model.go", "router.go")
@@ -139,6 +139,32 @@ def check_codegen_blocks(registry, registry_rel, findings):
             "「一处声明」静默退回手改两处")
 
 
+
+PAGE_NUM = re.compile(r'DefaultQuery\(\s*"pageNum"')
+PAGINATE = "r.Paginate("
+
+
+def check_pagination(root, findings):
+    """列表 handler 解析了 pageNum，就必须走 `r.Paginate`。
+
+    WHY: `common/r/page.go` 已经给出唯一的列表形状（`PaginationQuery` / `PageData[T]` / `Paginate`），
+    `modules/` 下 16 个目录 16/16 都在用它（集合完全相等）。另起一套解析再自己拼响应，就把
+    「统一分页」退回 N 种形状，codegen 也只能生成 N 个例外。`app/admin/api` 那套
+    `SearchTableDataParam` 是历史包袱，不在本断言范围——它要统一是另一件事。
+    """
+    base = root / "modules"
+    if not base.is_dir():
+        return
+    for api in sorted(base.rglob("api.go")):
+        try:
+            body = api.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if PAGE_NUM.search(body) and PAGINATE not in body:
+            add(findings, "ERROR", NAME, api.relative_to(root).as_posix(), 1, "PAGE001",
+                "解析了 pageNum 却没用 r.Paginate：列表形状另起一套，统一分页与 codegen 都跟着失效")
+
+
 def run(ctx, findings):
     root = Path(ctx["root"])
     quality = ctx.get("quality") or {}
@@ -155,6 +181,7 @@ def run(ctx, findings):
         return
 
     check_codegen_blocks(registry, str(registry_rel), findings)
+    check_pagination(root, findings)
 
     prefix = module_prefix(root)
     present = find_modules(root, roots)
