@@ -741,7 +741,8 @@ func UploadUser(context *gin.Context) {
 	var userSql = system.FindUserById(uId)
 
 	var username = userParm.UserName
-	if !system.IsExistUser(username) {
+	// WHY: 原判断取反了——「不存在」时才报已存在，导致改任何一项都被拦（审计实测）
+	if system.IsExistUser(username) {
 		if userSql.UserName != username {
 			context.JSON(http.StatusOK, gin.H{
 				"msg":  "用户名:" + username + "已存在",
@@ -751,7 +752,8 @@ func UploadUser(context *gin.Context) {
 		}
 	}
 	var phonenumber = userParm.Phonenumber
-	if !system.IsExistUserByPhoneNumber(phonenumber) {
+	// WHY: 原判断取反了——「不存在」时才报已存在，导致改任何一项都被拦（审计实测）
+	if system.IsExistUserByPhoneNumber(phonenumber) {
 		if userSql.Phonenumber != phonenumber {
 			context.JSON(http.StatusOK, gin.H{
 				"msg":  "手机号:" + phonenumber + "已存在",
@@ -761,7 +763,8 @@ func UploadUser(context *gin.Context) {
 		}
 	}
 	var email = userParm.Email
-	if !system.IsExistUserByEmail(email) {
+	// WHY: 原判断取反了——「不存在」时才报已存在，导致改任何一项都被拦（审计实测）
+	if system.IsExistUserByEmail(email) {
 		if userSql.Email != email {
 			context.JSON(http.StatusOK, gin.H{
 				"msg":  "邮箱:" + email + "已存在",
