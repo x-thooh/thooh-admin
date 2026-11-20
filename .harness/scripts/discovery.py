@@ -50,6 +50,10 @@ def board_block(root):
     data, problem = load_board(root)
     if problem:
         return [f"- {problem}"], []
+    # load_board 的 data 在「读不动」时可能是 None；上面已经带 problem 返回，这里再收一次窄，
+    # 否则下面每一处 data.get 都要靠人记住「这时它不为 None」——注释不是类型守卫。
+    if not isinstance(data, dict):
+        return ["- 看板形状不对：不是 JSON 对象"], []
     tasks = [t for t in (data.get("tasks") or []) if isinstance(t, dict)]
     counts = {}
     for t in tasks:
@@ -194,7 +198,7 @@ def render(root):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("-h", "--help"):
-        print(__doc__.strip())
+        print((__doc__ or "").strip())
         return 0
     # `--root X` 与位置参数都收：Makefile 统一用 `--root`，人手敲的路径也别报错。
     if argv[:1] == ["--root"]:
