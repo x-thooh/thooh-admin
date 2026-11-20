@@ -32,7 +32,7 @@
 | A8 | 导入导出 | `app/admin/model/tools/excelize.go` 一处，只有用户导入；导出未见通用实现 | **不承诺**（2026-11-20 裁决） | `not_applicable`：只有一个真实导入需求，抽象要由第二个需求驱动。出现第二个导入时，把本格从 not_applicable 改成断言 |
 | A9 | 代码生成 | 本轮前快照：无生成器。现在 `app/admin/router.go:29,77` 已埋两段 codegen 标记，`.harness/scripts/module_new.py` 已就位（复跑 `grep -c codegen:` 会得到非零，这是快照值） | `make module-new` 生成 `api.go`/`model.go`/`router.go` **三个**文件并写注册表；`service.go`/`vo.go` 不生成（标准 CRUD 用不上，需要时手写） | `CMD002`（target 必须进命令表）、`CMD003`（Makefile 引用的脚本必须在磁盘上）、`MOD006`（两段 codegen 标记块必须存在，否则生成器无处写注册）、`BLD003`（生成物要能编译）。**改判定留痕**：原写一个字母后缀的占位符编号（不可核验，HOOK007 现在会拦）与「五个文件」（与 `module_new.py` 实际产出不符），本轮一并订正 |
 | A10 | OpenAPI 契约 | `docs/` 三份元数据（`docs.go`、`swagger.json`、`swagger.yaml`）+ 各 handler 的 `@Router` 注解 | 注解、三份元数据、实际路由三者一致 | `not_applicable`：注解只有 **10 条**、集中在 2 个文件（`modules/auth/api.go`、`modules/sys/user/api.go`），而模块有 20 个 `router.go`、106 处注册；`swagger.json` 的 `paths` 有 **8 条**。所以缺的不是「可比对的另一侧」，而是两件没有判据的事：① **覆盖率**——哪些 handler 必须有注解，口径未定；② **注解 ↔ 实际路由**的一致性比对未实现（注解里写的 path 与真实注册是否对得上）。元数据三方一致由 `STL001` 覆盖，那只是本格目标的一半。**改判定留痕**：原判据说的是「全仓没有注解、缺可核对的另一侧」——那是 `3ac4b79` 之前的旧事实，审计据此推翻；现改为上面的覆盖率口径理由 |
-| A11 | 列表/分页约定 | `common/r/page.go` 已给出唯一形状（`PaginationQuery` / `PageData[T]` / `Paginate`）；`modules/` 下 16 个目录**全部**在用（16 处 `DefaultQuery("pageNum"` 与 16 处 `r.Paginate(` 的目录集合完全相等）；`app/admin/api` 仍是另一套（29 个文件用 `SearchTableDataParam`、13 个用 `gin.H`） | 保持 `modules/` 的统一形状；`app/admin/api` 的统一另作一件事 | `PAGE001`（`modules/` 的列表 handler 解析了 `pageNum` 却没用 `r.Paginate` = ERROR；现零命中）。**改判定留痕**：原文把本格判成「结构不存在」——与 `common/r/page.go` 相反，审计据此推翻；真实缺口是 `app/admin/api` 的第二套形状，不在本格 |
+| A11 | 列表/分页约定 | `common/r/page.go` 已给出唯一形状（`PaginationQuery` / `PageData[T]` / `Paginate`）；`modules/` 下 16 个目录**全部**在用（16 处 `DefaultQuery("pageNum"` 与 16 处 `r.Paginate(` 的目录集合完全相等）；`app/admin/api` 仍是另一套（**12** 个文件用 `SearchTableDataParam`、**13** 个用 `gin.H`，同为该目录口径；`SearchTableDataParam` 在 `app/` 全量是 29 个文件，别混着读） | 保持 `modules/` 的统一形状；`app/admin/api` 的统一另作一件事 | `PAGE001`（`modules/` 的列表 handler 解析了 `pageNum` 却没用 `r.Paginate` = ERROR；现零命中）。**改判定留痕**：原文把本格判成「结构不存在」——与 `common/r/page.go` 相反，审计据此推翻；真实缺口是 `app/admin/api` 的第二套形状，不在本格 |
 
 ## B. 前端
 
@@ -88,7 +88,7 @@ grep -c 'r.Static(' app/core/routers/routers.go                              # 4
 | --- | --- | --- | --- | --- |
 | D-1 | 权限做到按钮级还是登记不提？ | **做按钮级** | A3 → 新断言（随该能力落地时定编号，现为 `not_applicable`） | 改 `sys_menu` 表与 20 个模块的 handler，回归面覆盖全部写接口 |
 | D-2 | 通用导入导出承诺不承诺？ | **不承诺** | A8 → `not_applicable` | 将来真出现第二个导入需求时，这一格要从零补，含错误行回传 |
-| D-3 | 列表/分页要不要统一？ | **统一** | A11 → 新断言（随统一分页落地时定编号，现为 `not_applicable`） | 改各模块入参与响应，一次性回归；不统一的代价是 codegen 契约退化成「生成器 + N 个例外」 |
+| D-3 | 列表/分页要不要统一？ | **统一** | A11 → `PAGE001`（已落地，零命中） | 改各模块入参与响应，一次性回归；不统一的代价是 codegen 契约退化成「生成器 + N 个例外」 |
 | D-4 | 前端源码归属 | **产物即契约 + 版本戳** | B1 → 新断言（随版本戳上线时定编号，现为 `not_applicable`） | 页面内容无源码可审、无 `.map` 可追；只能靠版本戳把产物对回构建源 commit |
 
 ## 本轮扫描的额外结论
