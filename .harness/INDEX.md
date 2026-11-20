@@ -5,7 +5,9 @@
 
 ## 下一步（看板）
 
-- 看板更新于 2026-10-30，共 42 条：blocked 1、done 41
+- 看板更新于 2026-10-30，共 43 条：open 1、blocked 1、done 41
+- 高优先级未完成（逐条点名，不写概括句）：
+  - `T-43` make migrate 只覆盖 3 张表，README 却写「升级已有库前先跑 make migrate」
 - `T-9` main.go 里 r.Static() 挂载的 ./static/images 目录不存在：blocked，等 使用者回答：静态资源是否入库
 
 ## 检查面：已注册的域

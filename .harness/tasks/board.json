@@ -450,6 +450,17 @@
       "waiting_on": "",
       "detail": "实测（2026-11-14，chrome-cdp 点遍 28 个菜单）：14 个有产物的页面全部加载真实数据、后端 0 报错；另 25 个点开报 Cannot find module，控制台可见。产物侧核实：web/admin/static/js 里只有 19 个懒加载键（./system/{user,role,menu,dept,post,dict,config,notice}/index、./system/user/profile/index、./monitor/{cache,druid,job,logininfor,online,operlog,server}/index、./tool/{gen,build,swagger}/index），不含 sys/group、sys/api、tool/num、tool/oss、mon/job/log、bpm/*（5 个）、demo/*（3 个）。源码三处确认不可得：本机无 src//package.json、git 全部历史 0 个 .vue/package.json、产物无 .map。上游排查记录：zsvg-com/vben-go 是 Go 后端（HEAD=9811edc，与本项目同源）；zsvg-com/vben-web 是 vben5+RuoYi-Vue-Plus 风格（含 tenant/snailjob/client），其 system/group 与 system/api 同样为 0，路由键体系与本产物不兼容；thooh/thoohv5/x-thooh 的公开仓库里没有 RuoYi-Vue3 风格前端。出路二选一：①拿到真正的前端源码按 dump 口径重建 web/admin；②把这些无实现的菜单从 dump 摘掉（需使用者授权，见 T-37 的口径）。在定之前不要改 web/ 产物去假装页面存在。 追加证据（2026-11-14 第二次核查）：用页面独有中文字串在 web/admin/static/js 全量搜索——群组管理/接口管理/编号工具/文件工具/流程分类/单一主表/使用案例 命中次数均为 0，说明这些页面不是「换了键名」，而是根本没被打进产物。任意深度重扫 ./.../index 键仍只有 19 个。 已按使用者授权执行方案②：从 dump 删掉 23 条无实现的菜单（21 条缺模块 + 流程管理/使用案例两个变空的目录），连同 33 条 sys_role_menu 绑定；sys_menu 由 43 行降到 20 行。浏览器复扫：侧边栏 16 项全部点过，控制台零报错，后端 0 条 SQL 错误。 处置结论（2026-11-20，随 D-29 定稿）：按方案②执行完毕——23 条无实现菜单与 33 条绑定已从 dump 移除，sys_menu 由 43 行降到 20 行，浏览器复扫零报错。前端源码三处不可得已由 T-42 自己的证据坐实，不再作为等待项；本仓改为「产物即契约」并由 web 侧版本戳承担可追溯性。因此本任务不再是 blocked 的未决项，waiting_on 清空。",
       "evidence": "commit:2c69985"
+    },
+    {
+      "id": "T-43",
+      "title": "make migrate 只覆盖 3 张表，README 却写「升级已有库前先跑 make migrate」",
+      "status": "open",
+      "priority": "high",
+      "owner": "thooh",
+      "scope": "pkg",
+      "waiting_on": "",
+      "detail": "cmd/migrate/main.go 的 AutoMigrate 只列了 sys_group、sys_group_cate、sys_group_actor 三张表，而 dump 有 41 张表、model 声明了 28 张。README 第 56 行说「升级已有库前先跑 make migrate」，照着做的人会以为表结构已经对齐，实际只动了 3 张。出路二选一：① 把 migrate 扩到全部 28 张 model 表（代价：AutoMigrate 对索引/约束的表达力不如手写 SQL，且改列类型有丢数据风险，需要逐表 review）；② 把 README 改成真相：migrate 只覆盖 group 三张，其余变更手写 ALTER 并同步 dump（代价：升级流程仍要人工，但文档不再撒谎）。本轮只登记不实施（task-7 的契约要求偏差写进复盘而不是顺手改）。",
+      "evidence": ""
     }
   ]
 }
