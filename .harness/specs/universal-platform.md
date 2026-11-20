@@ -22,7 +22,7 @@
 
 | 格 | 能力 | 现状（2026-11-20 扫描） | 目标 | 判定 |
 | --- | --- | --- | --- | --- |
-| A1 | 模块插件一处声明 | 20 个 `router.go`、106 处路由注册；新增模块要改两处（建目录 + `app/admin/router.go` 里 import 与 `xxx.Init(e)`），漏一处**静默不存在**、编译照过 | 一处声明，注册表由 `make module-new` 写入 | `MOD001`–`MOD005`（已有，事后报）+ `make module-new` 写注册（落笔时拦，见 D-28）。**改判定留痕**：原写「MOD006」，实际不需要新 code——「一处声明」由生成器保证，注册结果仍由 MOD001/MOD003 判 |
+| A1 | 模块插件一处声明 | 20 个 `router.go`、106 处路由注册；新增模块要改两处（建目录 + `app/admin/router.go` 里 import 与 `xxx.Init(e)`），漏一处**静默不存在**、编译照过 | 一处声明，注册表由 `make module-new` 写入 | `MOD001`–`MOD005`（已有，事后报）+ `make module-new` 写注册（落笔时拦，见 D-28）。**改判定留痕**：原计划预留一个新编号，实际不需要——「一处声明」由生成器保证，注册结果仍由 MOD001/MOD003 判 |
 | A2 | 分层单向依赖 | `app/admin/model` 25 个文件里 **4 个 import gin**；全仓无 `domain`/`application`/`infrastructure` 目录 | domain 零框架依赖；`gin.Context` 不出 api 层 | 新域 `LAY001`（model 层 import 框架 = ERROR）、`LAY002`（跨模块直接引用内部包 = ERROR） |
 | A3 | 权限粒度 | `grep -c 'Casbin\|Enforce('` = **0**；中间件只有 `Gate()`；`modules/sys/menu/model.go` **无 perms 字段**。即：只有 JWT 认证 + 路由存在性，没有按钮级/数据级鉴权 | **按钮级权限**：`sys_menu` 加 perms 字段，handler 声明所需权限，一处声明式中间件校验。这是「万能后台」与「一堆能跑的 CRUD」的分界线 | `not_applicable`：判据依赖 `sys_menu.perms` 与校验中间件，两者都不存在。先在实现里落能力，同日上线断言（登记在 `platform.py` 的 `WAITING`） |
 | A4 | 事务边界 | `grep -c 'Transaction('` = **0**；写操作无显式事务。task-1 修的「新建用户带 roleIds → 500 但 user 行留下」是这个缺口的症状，不是根因 | application 层显式事务；跨表写入要么全成要么全不成 | 新域 `TXN001`（`model` 层出现跨 3 张以上表的写链且无事务 = WARN→ERROR） |
@@ -31,32 +31,32 @@
 | A7 | 审计日志 | `mon_oper_log` 表与 `modules/mon/oper` model 存在；写入点未核 | 增删改全覆盖，含操作人/IP/耗时 | `not_applicable`：缺少「哪些写接口必须落审计」的登记表；登记表不定，判据就是猜 |
 | A8 | 导入导出 | `app/admin/model/tools/excelize.go` 一处，只有用户导入；导出未见通用实现 | **不承诺**（2026-11-20 裁决） | `not_applicable`：只有一个真实导入需求，抽象要由第二个需求驱动。出现第二个导入时，把本格从 not_applicable 改成断言 |
 | A9 | 代码生成 | `grep -c codegen` = **0**；无生成器 | `make module-new`：从一处声明生成 `api/model/router/service/vo.go` 并写注册表 | task-5 的契约文档 + `CMD00x` 三方对账 |
-| A10 | OpenAPI 契约 | `docs/` 三份元数据（`docs.go`、`swagger.json`、`swagger.yaml`）+ 各 handler 的 `@Router` 注解 | 注解、三份元数据、实际路由三者一致 | `STL002`（已有）；缺的是「注解 ↔ 真实路由」一致，加 `STL006` |
+| A10 | OpenAPI 契约 | `docs/` 三份元数据（`docs.go`、`swagger.json`、`swagger.yaml`）+ 各 handler 的 `@Router` 注解 | 注解、三份元数据、实际路由三者一致 | `STL001`（已有：注解文本 ↔ swagger.json ↔ swagger.yaml 三方一致）。**改判定留痕**：原写 `STL002`（那判的是 index.html 的静态引用）并称「加 STL006」——`STL006` 已被「挂载目标存在」占用，注解↔真实路由一致登记为 `not_applicable`（全仓 0 条 `@Router`） |
 | A11 | 列表/分页约定 | 未核（本轮未扫，**不是「已统一」**）——统一前必须先补扫，否则断言无从写起 | **统一** `pageNum`/`pageSize` 与返回形状（2026-11-20 裁决）。没有统一形状，task-5 的生成器只能生成 N 种形状 + N 个例外 | `not_applicable`：统一分页结构尚不存在，判据的前提物缺失；结构落地当天同步上线断言 |
 
 ## B. 前端
 
 | 格 | 能力 | 现状（2026-11-20 扫描） | 目标 | 判定 |
 | --- | --- | --- | --- | --- |
-| B1 | 前端产物可追溯 | `web/` 只有构建产物（`admin/`、`mobile/`、`mobile_old/`、`template/`）；git 全历史 **0 个 `.vue` / `package.json`**；无 `.map`。T-42 已证实源码三处不可得 | **产物即契约 + 版本戳**（2026-11-20 裁决）：`web/` 里写一份版本戳，记录构建源 commit 与构建时间；源码仓将来可选，不阻塞本仓 | `not_applicable`：`web/` 产物侧还没有版本戳文件，判据的前提物缺失。版本戳文件与 `WEB001` 同一天上线 |
+| B1 | 前端产物可追溯 | `web/` 只有构建产物（`admin/`、`mobile/`、`mobile_old/`、`template/`）；git 全历史 **0 个 `.vue` / `package.json`**；无 `.map`。T-42 已证实源码三处不可得 | **产物即契约 + 版本戳**（2026-11-20 裁决）：`web/` 里写一份版本戳，记录构建源 commit 与构建时间；源码仓将来可选，不阻塞本仓 | `not_applicable`：`web/` 产物侧还没有版本戳文件，判据的前提物缺失。版本戳文件与判它的那条断言同一天上线 |
 | B2 | 菜单 ↔ 产物模块 | `T-42` 已 done：浏览器点遍 28 个菜单，25 个报 `Cannot find module`；已按授权从 dump 摘掉 23 条菜单，`sys_menu` 43 → 20 行 | 每个 `sys_menu` 行要么指向真实产物键，要么不存在 | 新域 `MENU001`：`sys_menu.component` 的每个懒加载键必须在 `web/admin/static/js` 里命中 |
 | B3 | 死产物 | `web/mobile_old/` 在 `r.Static` 挂载表里**没有**对应项 | 未挂载的产物目录被删或登记用途 | 新域 `STL007`（`web/` 下未被任何 `r.Static` 覆盖的目录 = WARN，逐个登记） |
-| B4 | 静态资产挂载 | `app/core/routers/routers.go:45-48` 挂 4 条：`/profile`→`./static/images`（**目录不存在**）、`/admin`→`./web/admin`、`/static`→`./web/mobile/static`、`/favicon.ico` | 每个挂载点目标必须存在 | `STL001`（已有，覆盖 `/admin` 等）；`./static/images` 由 `T-9` 决定（blocked 等你回答「静态资源是否入库」） |
+| B4 | 静态资产挂载 | `app/core/routers/routers.go:45-48` 挂 4 条：`/profile`→`./static/images`（**目录不存在**）、`/admin`→`./web/admin`、`/static`→`./web/mobile/static`、`/favicon.ico` | 每个挂载点目标必须存在 | `STL006`（新实现）：`r.Static()` 的挂载目标必须存在，判 WARN 因为 `./static/images` 的去留由 `T-9` 决定。**改判定留痕**：原写 `STL001` 且称「覆盖 `/admin` 等」——`STL001` 判的是 swagger 三方一致，与挂载点无关 |
 
 ## C. 部署
 
 | 格 | 能力 | 现状（2026-11-20 扫描） | 目标 | 判定 |
 | --- | --- | --- | --- | --- |
-| C1 | 一键起整套 | `docker-compose.yml` 三件（`webapp`、`mysql:8.0`、`redis:7-alpine`）+ `thooh-mysql` 卷；`Dockerfile` 在镜像内编译，客户机只需 docker | 保持 | `make up` 可跑；`check` 不覆盖（容器域判不了，暂 `not_applicable`） |
+| C1 | 一键起整套 | `docker-compose.yml` 三件（`webapp`、`mysql:8.0`、`redis:7-alpine`）+ `thooh-mysql` 卷；`Dockerfile` 在镜像内编译，客户机只需 docker | 保持 | `make up` 可跑；`check` 不覆盖。**改判定留痕**：原文只写「暂 not_applicable」而脚本输出里没有它——自相矛盾。现登记进 `platform.py` 的 `WAITING`，运行输出的「判不了」段里能查到 |
 | C2 | 迁移可控 | `cmd/migrate` 只 `AutoMigrate` 3 张表（`SysGroup`、`SysGroupCate`、`SysGroupActor`）；服务启动不再改表 | 全表迁移 + up/down 可逆 | 新域 `MIG001`（`model.go` 里的表若不在 migrate 清单、也不在 `thooh-go.sql` 里 = ERROR） |
 | C3 | dump 口径 | 磁盘唯一 dump 是 `thooh-go.sql`；`admin/AGENTS.md:12` 却写「进 `vben-go.sql` 的样例表」——**指向不存在的文件** | 文档提到的文件必须存在 | 新域 `ENT009`（AGENTS.md 里出现的 `.sql`/脚本文件名必须存在）。这是本轮扫描发现的**真缺陷**，不是假设 |
-| C4 | GOPATH 不泄漏 | 仓库根出现 `.go/`（`./.go/pkg/mod/google.golang.org/protobuf@v1.30.0/`）。`.gitignore` 的 `.*` 挡住了入库，但目录本身违反「GOPATH 钉在仓库外」 | 仓库内出现 `.go/` 即报警 | `PLT001`（WARN）。**改格子留痕**：原写 `BLD007`，落到 `build` 域——但 `build` 是慢域，`make check` 会跳过它，泄漏在提交时根本不可见。改落 `platform`，因为它跑在快域。见 `decisions.md` D-27 |
+| C4 | GOPATH 不泄漏 | 仓库根出现 `.go/`（`./.go/pkg/mod/google.golang.org/protobuf@v1.30.0/`）。`.gitignore` 的 `.*` 挡住了入库，但目录本身违反「GOPATH 钉在仓库外」 | 仓库内出现 `.go/` 即报警 | `PLT001`（WARN）。**改格子留痕**：原计划落在 `build` 域——但 `build` 是慢域，`make check` 会跳过它，泄漏在提交时根本不可见。改落 `platform`，因为它跑在快域。见 `decisions.md` D-27 |
 
 ## D. 文档
 
 | 格 | 能力 | 现状（2026-11-20 扫描） | 目标 | 判定 |
 | --- | --- | --- | --- | --- |
-| D1 | swagger 三份一致 | `docs/docs.go`、`docs/swagger.json`、`docs/swagger.yaml` 都在 | 三份元数据与注解同步 | `STL002`（已有） |
+| D1 | swagger 三份一致 | `docs/docs.go`、`docs/swagger.json`、`docs/swagger.yaml` 都在 | 三份元数据与注解同步 | `STL001`（已有）——**改判定留痕**：原写 `STL002`，把「index.html 静态引用」当成了「swagger 三方一致」 |
 | D2 | 入口地图 ↔ 磁盘 | 根 `AGENTS.md` 的目录地图与磁盘双向比对 | 保持 | `ENT002`（已有） |
 | D3 | 规则 ↔ 断言对照 | `.harness/specs/standards.md` 58 行表格；`INDEX.md` 报「没有断言兜着的规则：没有」 | 每条硬规则指向已注册域 | `HOOK001`–`HOOK005`（已有） |
 | D4 | 提交信息 | `commit-msg` 钩子在 `.harness/git-hooks/` 里存在，但 `.git/hooks/` **未安装**（`make init` 才会装），所以落笔时实际没有门 | 钩子已装机，落笔即拦 | 新域 `HOOK006`（`.harness/git-hooks/*` 与 `.git/hooks/*` 不一致 = ERROR）。本轮 5 次提交靠手工 `make commit-msg` 自检，正是这个缺口 |
@@ -67,10 +67,10 @@
 
 | 编号 | 问题 | 裁决 | 落到哪一格 | 记下的代价 |
 | --- | --- | --- | --- | --- |
-| D-1 | 权限做到按钮级还是登记不提？ | **做按钮级** | A3 → `AUTH001` | 改 `sys_menu` 表与 20 个模块的 handler，回归面覆盖全部写接口 |
+| D-1 | 权限做到按钮级还是登记不提？ | **做按钮级** | A3 → 新断言（随该能力落地时定编号，现为 `not_applicable`） | 改 `sys_menu` 表与 20 个模块的 handler，回归面覆盖全部写接口 |
 | D-2 | 通用导入导出承诺不承诺？ | **不承诺** | A8 → `not_applicable` | 将来真出现第二个导入需求时，这一格要从零补，含错误行回传 |
-| D-3 | 列表/分页要不要统一？ | **统一** | A11 → `PAGE001` | 改各模块入参与响应，一次性回归；不统一的代价是 codegen 契约退化成「生成器 + N 个例外」 |
-| D-4 | 前端源码归属 | **产物即契约 + 版本戳** | B1 → `WEB001` | 页面内容无源码可审、无 `.map` 可追；只能靠版本戳把产物对回构建源 commit |
+| D-3 | 列表/分页要不要统一？ | **统一** | A11 → 新断言（随统一分页落地时定编号，现为 `not_applicable`） | 改各模块入参与响应，一次性回归；不统一的代价是 codegen 契约退化成「生成器 + N 个例外」 |
+| D-4 | 前端源码归属 | **产物即契约 + 版本戳** | B1 → 新断言（随版本戳上线时定编号，现为 `not_applicable`） | 页面内容无源码可审、无 `.map` 可追；只能靠版本戳把产物对回构建源 commit |
 
 ## 本轮扫描的额外结论
 

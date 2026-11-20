@@ -21,7 +21,7 @@ from scopes.common import add, rel_to
 NAME = "hooks"
 
 PLAN = "动手前每个域说清自己管什么（PLAN）、复盘时能报哪些 code（REFLECT）；这张表与 scopes/ 源码逐条对账"
-REFLECT = ("HOOK001", "HOOK002", "HOOK003", "HOOK004", "HOOK005", "HOOK006")
+REFLECT = ("HOOK001", "HOOK002", "HOOK003", "HOOK004", "HOOK005", "HOOK006", "HOOK007")
 
 CODE_RE = re.compile(r"\b([A-Z]{3,6}[0-9]{3})\b")
 # 不是 scope，但里面的 code 字面量同样算「有人宣称会报这条」
@@ -196,6 +196,31 @@ def check_hooks_path(root, findings):
         "`core.hooksPath` 没指向 .harness/git-hooks：钩子没装机，落笔时的 commit-msg/pre-commit 其实没跑（make init 装）")
 
 
+
+MATRIX_REL = ".harness/specs/universal-platform.md"
+
+
+def check_matrix_refs(root, mods, findings):
+    """能力矩阵的「判定」列引用的 code 必须真的有人登记。
+
+    为什么要有它：矩阵写「这一格由某条断言判」而那条断言不存在，是最难发现的一种漂移——
+    `make check` 全绿，因为没有任何断言判「文档引用的断言是否存在」，第三方只能人工 grep。
+    本轮审计就是这么抓到三格指错、一格指向不存在的 code，所以把它变成机器判据。
+    """
+    path = Path(root) / MATRIX_REL
+    if not path.is_file():
+        return
+    registered = set()
+    for mod in mods:
+        registered |= set(getattr(mod, "REFLECT", None) or ())
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.startswith("|"):
+            continue
+        for code in sorted(set(CODE_RE.findall(line)) - registered):
+            add(findings, "ERROR", NAME, MATRIX_REL, lineno, "HOOK007",
+                f"矩阵这一格引用 {code}，但没有任何域的 REFLECT 登记它：文档在承诺一条不存在的断言")
+
+
 def run(ctx, findings):
     root = Path(ctx["root"])
     sd = scopes_dir(root)
@@ -204,3 +229,4 @@ def run(ctx, findings):
     reconcile(root, sd, mods, registry_rel, findings)
     check_registration(mods, root, sd, findings)
     check_hooks_path(root, findings)
+    check_matrix_refs(root, mods, findings)

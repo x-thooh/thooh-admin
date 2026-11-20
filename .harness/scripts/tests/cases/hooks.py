@@ -85,4 +85,14 @@ def cases():
     f = []
     sc_hooks.check_hooks_path(new_root({".git/config": "[core]\n\thooksPath = .harness/git-hooks\n"}), f)
     out.append(("HOOK006n", "正对照：hooksPath 已指向 .harness/git-hooks", "HOOK006" in codes_of(f)))
+
+    mods = [FakeScope("good", sd / "good.py", reflect=("GOOD001",))]
+    f = []
+    sc_hooks.check_matrix_refs(new_root({".harness/specs/universal-platform.md":
+                                         "| 格 | 判定 |\n| --- | --- |\n| A1 | `GHOST999` |\n"}), mods, f)
+    out.append(("HOOK007", "矩阵引用了没人登记的 code", "HOOK007" in codes_of(f)))
+    f = []
+    sc_hooks.check_matrix_refs(new_root({".harness/specs/universal-platform.md":
+                                         "| 格 | 判定 |\n| --- | --- |\n| A1 | `GOOD001` |\n| B1 | `not_applicable` |\n"}), mods, f)
+    out.append(("HOOK007n", "正对照：引用的 code 已登记、判不了的那格写 not_applicable", "HOOK007" in codes_of(f)))
     return out
