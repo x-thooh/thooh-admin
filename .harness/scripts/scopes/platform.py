@@ -22,6 +22,7 @@
     要不要原子，静态分析判不了，那条留在能力矩阵 A4 里等 application 层落地。
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -29,11 +30,16 @@ from scopes.common import add, go_files, go_imports, go_src, rel_to
 
 NAME = "platform"
 
-PLAN = ("后端三条契约线：持久化层不许 import gin（LAY001）、模块之间不许 import 对方的 "
+PLAN = ("后端契约线：持久化层不许 import gin（LAY001）、模块之间不许 import 对方的 "
         "api/service（LAY002）、api 层不许把 err.Error() 直接透传（ERR001）、"
-        "model/service 不许靠 defer+recover 兜底（TXN001）")
+        "model/service 不许靠 defer+recover 兜底（TXN001）、仓库根不许漏进 .go/（PLT001）；"
+        "产物引用：r.Static 挂载点必须存在（STL006）、web/ 下未被挂载的目录要么删要么登记保留（STL007）、"
+        "sys_menu 指向的前端模块键必须在产物里存在（MENU001）")
 
-REFLECT = ("LAY001", "LAY002", "ERR001", "TXN001", "PLT001")
+REFLECT = ("LAY001", "LAY002", "ERR001", "TXN001", "PLT001",
+           "STL006", "STL007", "MENU001")
+
+GO_CODES = ("LAY001", "LAY002", "ERR001", "TXN001", "PLT001")
 
 GIN = "gin-gonic/gin"
 MODULES_MARK = "/modules/"
@@ -76,6 +82,112 @@ def package_dirs(root, files):
     return {d for d in dirs if d}
 
 
+# —— 产物引用（STL006 / STL007 / MENU001）——
+# 这三个 code 沿用它出生时的前缀：能力矩阵与对照表按 id 引用它们，改名等于让两处引用失焦。
+
+STATIC_MOUNT_RE = re.compile(r'\.Static\(\s*"([^"]+)"\s*,\s*".?/?([^"]*)"')
+MOUNT_FILE = "app/core/routers/routers.go"
+MENU_INSERT = re.compile(r"INSERT INTO `sys_menu` VALUES \((.*?)\);", re.S)
+MENU_TOKEN = re.compile(r"(b'[01]'|'[^']*'|NULL|-?\d+)")
+MENU_KEY = re.compile(r'"\./([A-Za-z0-9_/\-]+/index)"')
+MENU_SKIP = frozenset({"", "Layout", "ParentView", "InnerLink"})
+DUMP_REL = "thooh-go.sql"
+WEB_REL = "web"
+KEEP_REL = ".harness/specs/web-artifacts.json"
+
+
+def dump_text(root):
+    path = Path(root) / DUMP_REL
+    if not path.is_file():
+        return None
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def check_mount_targets(root, findings):
+    """`r.Static()` 的挂载目标必须存在——目标不存在时那条路由是死的。"""
+    mount_file = Path(root) / MOUNT_FILE
+    if not mount_file.is_file():
+        return
+    for m in STATIC_MOUNT_RE.finditer(mount_file.read_text(encoding="utf-8", errors="replace")):
+        target = (m.group(2) or "").strip().lstrip("./")
+        if not target:
+            continue
+        if (Path(root) / target).exists():
+            continue
+        add(findings, "WARN", NAME, MOUNT_FILE, 1, "STL006",
+            f"`r.Static(\"{m.group(1)}\")` 挂载的 `{target}` 在磁盘上不存在：这条路由是死的")
+
+
+def keep_registry(root, na):
+    """`web/` 下被有意保留的目录，逐条带理由。
+
+    为什么要有它：STL007 的判据是「没被挂载覆盖」，但「有意保留」也是合法状态
+    （生成器模板、历史产物对照）。没有登记表时，正确的决定也无处表达，
+    那条 WARN 就既红不了也消不掉——沉默与噪声都让人不再看它。
+    """
+    path = Path(root) / KEEP_REL
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        na.append(f"STL007({KEEP_REL} 读不动，保留清单不参与判定)")
+        return {}
+    keep = data.get("keep") if isinstance(data, dict) else None
+    return keep if isinstance(keep, dict) else {}
+
+
+def check_web_dirs(root, findings, na):
+    """`web/` 下的目录必须被某条 `r.Static()` 覆盖，或在保留清单里。"""
+    mount_file = Path(root) / MOUNT_FILE
+    if not mount_file.is_file():
+        return
+    mounted = {m.group(2).lstrip("./") for m in STATIC_MOUNT_RE.finditer(
+        mount_file.read_text(encoding="utf-8", errors="replace"))}
+    web = Path(root) / WEB_REL
+    if not web.is_dir():
+        return
+    keep = keep_registry(root, na)
+    for child in sorted(p for p in web.iterdir() if p.is_dir()):
+        rel = f"{WEB_REL}/{child.name}"
+        if any(m == rel or m.startswith(rel + "/") for m in mounted):
+            continue
+        if child.name in keep:
+            continue
+        add(findings, "WARN", NAME, rel, 1, "STL007",
+            f"web/ 下这个目录没有任何 r.Static() 挂载覆盖：删掉，或在 {KEEP_REL} 里逐条写理由保留")
+    for name in sorted(keep):
+        if not (web / name).is_dir():
+            add(findings, "WARN", NAME, KEEP_REL, 1, "STL007",
+                f"保留了 `{name}` 但 web/{name} 已不存在：删掉这条登记，别让清单说谎")
+
+
+def check_menu(root, findings, na):
+    """sys_menu.component 里的懒加载键必须在 web/admin 产物里真的存在。
+
+    为什么用正则从压缩 js 里抽键：产物没有 sourcemap（T-42 已核实全仓 0 个 `.map`），
+    唯一的证据就是产物自己出现了这个键。抽不到键时登记 not_applicable，不当作通过。
+    """
+    text = dump_text(root)
+    if text is None:
+        na.append("MENU001(没有 dump，判不了 sys_menu 的 component)")
+        return
+    comps = []
+    for body in MENU_INSERT.findall(text):
+        tokens = MENU_TOKEN.findall(body)
+        if len(tokens) > 3:
+            comps.append(tokens[3].strip("'"))
+    need = {c.lstrip("./") for c in comps if c not in MENU_SKIP}
+    keys = set()
+    for js in (Path(root) / "web" / "admin" / "static" / "js").rglob("*.js"):
+        keys |= set(MENU_KEY.findall(js.read_text(encoding="utf-8", errors="replace")))
+    if not need or not keys:
+        na.append(f"MENU001(component {len(need)} 条、产物键 {len(keys)} 个：样本缺一头，判不了)")
+        return
+    for comp in sorted(need - keys):
+        add(findings, "ERROR", NAME, DUMP_REL, 1, "MENU001",
+            f"sys_menu 指向 `{comp}`，但 web/admin 产物里没有这个键：点开就是 Cannot find module")
+
 WAITING = (
     ("A3 按钮级权限", "判据依赖 sys_menu.perms 与校验中间件，两者都不存在：先落能力，再落断言"),
     ("A6 外键先决行", "判不了：Go 侧写入多数走 gorm Create，表名不出现在语句里，"
@@ -84,8 +196,9 @@ WAITING = (
     ("A8 通用导入导出", "使用者 2026-11-20 裁决不承诺：只在出现第二个真实导入需求时再开"),
     ("A11 统一分页", "统一分页结构尚不存在，判据的前提物缺失；结构落地当天同步上线断言"),
     ("B1 前端版本戳", "web/ 产物侧还没有版本戳文件，判据的前提物缺失"),
-    ("A10 注解↔真实路由一致", "全仓 0 条 @Router 注解（STL003 的样本守卫也依赖这一点）："
-                              "没有注解就没有可比对的另一侧，先有注解才谈得上一致"),
+    ("A10 注解↔真实路由一致", "注解只有 10 条、集中在 2 个文件，而模块有 20 个 router.go、106 处注册："
+                              "缺的是「哪些 handler 必须有注解」的口径，以及「注解里写的 path 与真实注册是否一致」"
+                              "的比对实现——两件都还没有判据"),
     ("C1 容器编排", "compose 三件能否起得来要真起一遍才知道，静态分析判不了；"
                     "`make up` 是手工步骤，不在门禁里。判不了就说判不了，不当作通过"),
 )
@@ -96,6 +209,9 @@ def run(ctx, findings):
     na = ctx.setdefault("not_applicable", [])
     for label, why in WAITING:
         na.append(f"{label}：{why}")
+    check_mount_targets(root, findings)
+    check_web_dirs(root, findings, na)
+    check_menu(root, findings, na)
     leak = root / ".go"
     if leak.is_dir():
         add(findings, "WARN", NAME, ".go", 1, "PLT001",
@@ -104,7 +220,9 @@ def run(ctx, findings):
     src = go_src(root, ctx.get("quality") or {})
     files = go_files(src, include_tests=False)
     if not files:
-        for code in REFLECT:
+        # 只报依赖 .go 的那几个码：产物检查（STL006/STL007/MENU001）不看 Go 文件，
+        # 拿它们一起报警会让「仓库里没有 .go」把产物结论污染成 ERROR
+        for code in GO_CODES:
             add(findings, "ERROR", NAME, rel_to(root, src), 1, code,
                 "一个 .go 文件都没扫到——路径写错与全绿长得一样（断言坑 #11）")
         return

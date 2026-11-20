@@ -16,7 +16,7 @@
 | `hooks` | 每个域的 `PLAN`/`REFLECT` 与 scopes/ 源码逐条对账 | 快 | `scripts/scopes/hooks.py` |
 | `budget` | 工具层按角色的行数额度 | 快 | `scripts/scopes/budget.py` |
 | `modules` | 功能模块 ↔ `app/admin/router.go` 双向对账 | 快 | `scripts/scopes/modules.py` |
-| `platform` | 后端三条契约线：分层（LAY）、错误透传（ERR）、事务欠账代理（TXN） | 快 | `scripts/scopes/platform.py` |
+| `platform` | 后端契约线：分层（LAY）、错误透传（ERR）、事务欠账代理（TXN）、GOPATH 泄漏（PLT）；产物侧引用：挂载点存在（STL006）、死产物与保留清单（STL007）、菜单↔产物键（MENU001）。产物三条是从 `webrefs` 折回本域的，code 前缀随出生地保留 | 快 | `scripts/scopes/platform.py` |
 | `secret` | 凭据入库、弱默认、本地覆盖文件 | 快 | `scripts/scopes/secret.py` |
 | `stale` | swagger 三方一致、web 产物引用、生成物时效 | 快 | `scripts/scopes/stale.py` |
 | `webassets` | 产物侧引用：`r.Static()` 挂载点存在（STL006）、死产物与保留清单（STL007）、菜单↔产物键（MENU001） | 快 | `scripts/scopes/webassets.py` |
