@@ -33,7 +33,7 @@
 | # | 规则 | 断言 | 严重度 | 反向样本 |
 | --- | --- | --- | --- | --- |
 | 1 | 命令只从 `Makefile` 走 | `scope=cmd`：CMD001 表里有 target 里没有、CMD002 target 有表里没登记、CMD003 Makefile 指向不存在的脚本、CMD004 脚本既不当命令也不被引用、CMD005 样本为 0 或缺输入 | ERROR | CMD001–CMD005（各一条独立夹具）+ CMD00n 三方一致正对照 |
-| 2 | 模块要在两处登记 | `scope=modules`：MOD001 未注册、MOD002 死引用、MOD003 只 import 不挂、MOD004 形状不完整、MOD005 样本为 0 | ERROR | `make selftest`：MOD001–MOD005、MOD003c（注释里的挂载不算）、MOD00n 正对照 |
+| 2 | 模块要在两处登记 | `scope=modules`：MOD001 未注册、MOD002 死引用、MOD003 只 import 不挂、MOD004 形状不完整、MOD005 样本为 0、MOD006 缺 codegen 标记块（`make module-new` 无处写注册） | ERROR | `make selftest`：MOD001–MOD006、MOD003c（注释里的挂载不算）、MOD00n / MOD006n 正对照 |
 | 2a | 全局鉴权门不能被删或挪后 | `scope=modules`：GTE001（`r.Use(jwt.Gate())` 缺失或在 html/admin.Routers 之后） | ERROR | `make selftest`：GTE001（注释掉）、GTE001b（顺序颠倒）、GTE001n 正对照 |
 | 2b | 分层单向：`gin.Context` 只进 api 层，模块之间不引对方本体（D-26） | `scope=platform`：LAY001 持久化层 import gin（WARN，存量 4 个文件）、LAY002 模块 import 另一个含 api.go/service.go 的模块包（ERROR，现零命中） | ERROR / WARN | `make selftest`：LAY001 造 `model.go` 带 gin、LAY002 造跨模块 import、LAY001n/LAY002n 正对照（引共享模型包不报） |
 | 2f | 矩阵明写的严重度必须与断言实现一致 | `scope=hooks`：HOOK008（矩阵里 `` `CODE`（WARN） `` 紧贴写法声明严重度、与源码实际报的不符 = ERROR） | ERROR | HOOK008（矩阵写 GOOD001 是 ERROR，源码只报 WARN）+ HOOK008n 正对照 |

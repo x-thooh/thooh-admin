@@ -66,9 +66,14 @@ def cases():
     sc_modules.run(ctx_for(root, {"gate_file": "", "module_roots": ["modules"], "registry_file": "app/admin/router.go"}), f)
     out.append(("MOD003c", "注释里的 foo.Init(e) 不算挂载", "MOD003" in codes_of(f)))
 
+    # 正对照必须「处处合规」：含两段 codegen 块，否则 MOD006 会报——那说明夹具本身不合格
     root = new_root({
         **mod,
-        "app/admin/router.go": 'package admin\n\nimport (\n\t"vben/modules/foo"\n)\n\nfunc Routers() { foo.Init(nil) }\n',
+        "app/admin/router.go": (
+            'package admin\n\nimport (\n\t// codegen:imports begin\n\t"vben/modules/foo"\n'
+            '\t// codegen:imports end\n)\n\nfunc Routers() {\n\t// codegen:modules begin\n'
+            '\tfoo.Init(nil)\n\t// codegen:modules end\n}\n'
+        ),
     })
     f = []
     sc_modules.run(ctx_for(root, {"gate_file": "", "module_roots": ["modules"], "registry_file": "app/admin/router.go"}), f)
@@ -89,4 +94,16 @@ def cases():
     f = []
     sc_modules.run(ctx_for(root, gate_q), f)
     out.append(("GTE001n", "正对照：Gate 在 Routers 之前不该报", "GTE001" in codes_of(f)))
+
+    blocks = ("package admin\n\nimport (\n\t// codegen:imports begin\n\t\"vben/modules/foo\"\n"
+              "\t// codegen:imports end\n)\n\nfunc Routers() {\n\t// codegen:modules begin\n"
+              "\tfoo.Init(nil)\n\t// codegen:modules end\n}\n")
+    root = new_root({**mod, "app/admin/router.go": blocks})
+    f = []
+    sc_modules.run(ctx_for(root, gate_q), f)
+    out.append(("MOD006n", "正对照：两段 codegen 块齐全", "MOD006" in codes_of(f)))
+    root = new_root({**mod, "app/admin/router.go": "package admin\n\nfunc Routers() {}\n"})
+    f = []
+    sc_modules.run(ctx_for(root, gate_q), f)
+    out.append(("MOD006", "注册表里缺两段 codegen 标记块", "MOD006" in codes_of(f)))
     return out
