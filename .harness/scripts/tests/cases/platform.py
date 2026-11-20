@@ -72,4 +72,8 @@ def cases():
          "TXN001" in codes({"modules/a/model.go": DEFER_RECOVER})),
         ("TXN001n", "正对照：只有 defer 没有 recover 不报",
          "TXN001" in codes({"modules/a/model.go": DEFER_ONLY})),
+        ("PLT001", "仓库根漏进 .go/ 模块缓存",
+         "PLT001" in codes({".go/pkg/mod/protobuf@v1.30.0/x.go": "package x\n",
+                            "modules/a/model.go": "package a\n"})),
+        ("PLT001n", "正对照：没有 .go/ 的仓库", "PLT001" in codes({"modules/a/model.go": "package a\n"})),
     ]

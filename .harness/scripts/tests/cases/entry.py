@@ -115,4 +115,12 @@ def cases():
                 guide_survives_clean_checkout()))
     out.append(("ENT007c", "正对照：带 gitignore 本地目录的树上生成的索引，没有它的检出也认它新鲜",
                 guide_survives_ignored_dir()))
+    root = new_root({"AGENTS.md": ROOT_OK + "\n导入 `ghost.sql` 建库。\n"})
+    f = []
+    sc_entry.run(ctx_for(root), f)
+    out.append(("ENT009", "入口点名了一个不存在的 .sql", "ENT009" in codes_of(f)))
+    root = new_root({"AGENTS.md": ROOT_OK + "\n导入 `ghost.sql` 建库。\n", "ghost.sql": "-- x\n"})
+    f = []
+    sc_entry.run(ctx_for(root), f)
+    out.append(("ENT009n", "正对照：点名的 .sql 真的存在", "ENT009" in codes_of(f)))
     return out

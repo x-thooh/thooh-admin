@@ -50,7 +50,7 @@
 | C1 | 一键起整套 | `docker-compose.yml` 三件（`webapp`、`mysql:8.0`、`redis:7-alpine`）+ `thooh-mysql` 卷；`Dockerfile` 在镜像内编译，客户机只需 docker | 保持 | `make up` 可跑；`check` 不覆盖（容器域判不了，暂 `not_applicable`） |
 | C2 | 迁移可控 | `cmd/migrate` 只 `AutoMigrate` 3 张表（`SysGroup`、`SysGroupCate`、`SysGroupActor`）；服务启动不再改表 | 全表迁移 + up/down 可逆 | 新域 `MIG001`（`model.go` 里的表若不在 migrate 清单、也不在 `thooh-go.sql` 里 = ERROR） |
 | C3 | dump 口径 | 磁盘唯一 dump 是 `thooh-go.sql`；`admin/AGENTS.md:12` 却写「进 `vben-go.sql` 的样例表」——**指向不存在的文件** | 文档提到的文件必须存在 | 新域 `ENT009`（AGENTS.md 里出现的 `.sql`/脚本文件名必须存在）。这是本轮扫描发现的**真缺陷**，不是假设 |
-| C4 | GOPATH 不泄漏 | 仓库根出现 `.go/`（`./.go/pkg/mod/google.golang.org/protobuf@v1.30.0/`）。`.gitignore` 的 `.*` 挡住了入库，但目录本身违反「GOPATH 钉在仓库外」 | 仓库内出现 `.go/` 即报警 | 新域 `BLD007`（仓库内存在 `.go/` 目录 = WARN，写清清理方式） |
+| C4 | GOPATH 不泄漏 | 仓库根出现 `.go/`（`./.go/pkg/mod/google.golang.org/protobuf@v1.30.0/`）。`.gitignore` 的 `.*` 挡住了入库，但目录本身违反「GOPATH 钉在仓库外」 | 仓库内出现 `.go/` 即报警 | `PLT001`（WARN）。**改格子留痕**：原写 `BLD007`，落到 `build` 域——但 `build` 是慢域，`make check` 会跳过它，泄漏在提交时根本不可见。改落 `platform`，因为它跑在快域。见 `decisions.md` D-27 |
 
 ## D. 文档
 

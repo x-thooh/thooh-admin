@@ -33,7 +33,7 @@ PLAN = ("后端三条契约线：持久化层不许 import gin（LAY001）、模
         "api/service（LAY002）、api 层不许把 err.Error() 直接透传（ERR001）、"
         "model/service 不许靠 defer+recover 兜底（TXN001）")
 
-REFLECT = ("LAY001", "LAY002", "ERR001", "TXN001")
+REFLECT = ("LAY001", "LAY002", "ERR001", "TXN001", "PLT001")
 
 GIN = "gin-gonic/gin"
 MODULES_MARK = "/modules/"
@@ -78,6 +78,11 @@ def package_dirs(root, files):
 
 def run(ctx, findings):
     root = Path(ctx["root"])
+    leak = root / ".go"
+    if leak.is_dir():
+        add(findings, "WARN", NAME, ".go", 1, "PLT001",
+            "仓库根出现 .go/：GOPATH 漏进仓库了。.gitignore 的 `.*` 挡住了入库，"
+            "但一次 `git add -A` 就会把上万个模块缓存对象写进 .git")
     src = go_src(root, ctx.get("quality") or {})
     files = go_files(src, include_tests=False)
     if not files:

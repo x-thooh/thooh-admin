@@ -21,7 +21,7 @@ from scopes.common import add, rel_to
 NAME = "hooks"
 
 PLAN = "动手前每个域说清自己管什么（PLAN）、复盘时能报哪些 code（REFLECT）；这张表与 scopes/ 源码逐条对账"
-REFLECT = ("HOOK001", "HOOK002", "HOOK003", "HOOK004", "HOOK005")
+REFLECT = ("HOOK001", "HOOK002", "HOOK003", "HOOK004", "HOOK005", "HOOK006")
 
 CODE_RE = re.compile(r"\b([A-Z]{3,6}[0-9]{3})\b")
 # 不是 scope，但里面的 code 字面量同样算「有人宣称会报这条」
@@ -162,6 +162,40 @@ def check_registration(mods, root, sd, findings):
             )
 
 
+
+def hooks_path(root):
+    """`.git/config` 里 `core.hooksPath` 的值；没有这一项返回 None。
+
+    直接读文件而不调 git：少一次子进程，也就不用为 GTE001 的那条约定解释目标是谁。
+    """
+    try:
+        lines = (Path(root) / ".git" / "config").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    section, value = "", None
+    for raw in lines:
+        line = raw.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip().lower()
+            continue
+        if section == "core" and line.lower().startswith("hookspath"):
+            value = line.partition("=")[2].strip()
+    return value
+
+
+def check_hooks_path(root, findings):
+    """钩子装机状态：`make init` 把 core.hooksPath 指到 .harness/git-hooks 才算装上。
+
+    判 WARN 而不是 ERROR，理由是「判据不属仓库内容」：新克隆的仓库天生没装钩子，
+    判 ERROR 会让每一次干净检出都是红的——那种门禁的结局是被 --no-verify 绕过去。
+    """
+    value = hooks_path(root)
+    if value and value.rstrip("/").endswith(".harness/git-hooks"):
+        return
+    add(findings, "WARN", NAME, ".git/config", 1, "HOOK006",
+        "`core.hooksPath` 没指向 .harness/git-hooks：钩子没装机，落笔时的 commit-msg/pre-commit 其实没跑（make init 装）")
+
+
 def run(ctx, findings):
     root = Path(ctx["root"])
     sd = scopes_dir(root)
@@ -169,3 +203,4 @@ def run(ctx, findings):
     registry_rel = rel_to(root, Path(inspect.getfile(registry_module)))
     reconcile(root, sd, mods, registry_rel, findings)
     check_registration(mods, root, sd, findings)
+    check_hooks_path(root, findings)

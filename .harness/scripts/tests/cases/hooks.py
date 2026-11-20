@@ -78,4 +78,11 @@ def cases():
     sc_hooks.reconcile(clean, csd, mods, "registry.py", f)
     sc_hooks.check_registration(mods, clean, csd, f)
     out.append(("HOOK00n", "正对照：目录与登记一一对应、code 全认领时不该报", bool(codes_of(f))))
+
+    f = []
+    sc_hooks.check_hooks_path(new_root({}), f)
+    out.append(("HOOK006", "core.hooksPath 没指到 .harness/git-hooks", "HOOK006" in codes_of(f)))
+    f = []
+    sc_hooks.check_hooks_path(new_root({".git/config": "[core]\n\thooksPath = .harness/git-hooks\n"}), f)
+    out.append(("HOOK006n", "正对照：hooksPath 已指向 .harness/git-hooks", "HOOK006" in codes_of(f)))
     return out

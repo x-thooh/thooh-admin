@@ -94,7 +94,7 @@ skills     可安装流程（每条一个目录，正文是 SKILL.md）；与声
 | --- | --- |
 | 加/改一个业务模块 | `modules/AGENTS.md`、`.harness/specs/standards.md` 的 modules 段 |
 | 改框架层、中间件、启动 | `app/AGENTS.md`、`.harness/memory/decisions.md` |
-| 改数据库模型或 `vben-go.sql` | `pkg/AGENTS.md`（迁移与全量 dump 的关系） |
+| 改数据库模型或 `thooh-go.sql` | `pkg/AGENTS.md`（迁移与全量 dump 的关系） |
 | 动生成物（docs/、web/） | `docs/AGENTS.md`、`web/AGENTS.md` |
 | 加一条断言或改阈值 | `.harness/scripts/registry.py`、`.harness/specs/standards.md` |
 | 加一条可安装流程 | `.harness/workflow/README.md`、`.harness/workflow/skills.declared.yaml` |
