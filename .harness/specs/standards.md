@@ -16,6 +16,7 @@
 | `hooks` | 每个域的 `PLAN`/`REFLECT` 与 scopes/ 源码逐条对账 | 快 | `scripts/scopes/hooks.py` |
 | `budget` | 工具层按角色的行数额度 | 快 | `scripts/scopes/budget.py` |
 | `modules` | 功能模块 ↔ `app/admin/router.go` 双向对账 | 快 | `scripts/scopes/modules.py` |
+| `platform` | 后端三条契约线：分层（LAY）、错误透传（ERR）、事务欠账代理（TXN） | 快 | `scripts/scopes/platform.py` |
 | `secret` | 凭据入库、弱默认、本地覆盖文件 | 快 | `scripts/scopes/secret.py` |
 | `stale` | swagger 三方一致、web 产物引用、生成物时效 | 快 | `scripts/scopes/stale.py` |
 | `state` | 状态层是真的：看板形状与闭集、完成态可核验证据、INDEX 与现算一致 | 快 | `scripts/scopes/state.py` |
@@ -33,6 +34,8 @@
 | 1 | 命令只从 `Makefile` 走 | `scope=cmd`：CMD001 表里有 target 里没有、CMD002 target 有表里没登记、CMD003 Makefile 指向不存在的脚本、CMD004 脚本既不当命令也不被引用、CMD005 样本为 0 或缺输入 | ERROR | CMD001–CMD005（各一条独立夹具）+ CMD00n 三方一致正对照 |
 | 2 | 模块要在两处登记 | `scope=modules`：MOD001 未注册、MOD002 死引用、MOD003 只 import 不挂、MOD004 形状不完整、MOD005 样本为 0 | ERROR | `make selftest`：MOD001–MOD005、MOD003c（注释里的挂载不算）、MOD00n 正对照 |
 | 2a | 全局鉴权门不能被删或挪后 | `scope=modules`：GTE001（`r.Use(jwt.Gate())` 缺失或在 html/admin.Routers 之后） | ERROR | `make selftest`：GTE001（注释掉）、GTE001b（顺序颠倒）、GTE001n 正对照 |
+| 2b | 分层单向：`gin.Context` 只进 api 层，模块之间不引对方本体（D-26） | `scope=platform`：LAY001 持久化层 import gin（WARN，存量 4 个文件）、LAY002 模块 import 另一个含 api.go/service.go 的模块包（ERROR，现零命中） | ERROR / WARN | `make selftest`：LAY001 造 `model.go` 带 gin、LAY002 造跨模块 import、LAY001n/LAY002n 正对照（引共享模型包不报） |
+| 2c | 错误不裸透传；原子性靠事务而不是回删补偿（D-26） | `scope=platform`：ERR001 api 层把 `err.Error()` 直接塞进返回（WARN，存量 223 处）、TXN001 `model.go`/`service.go` 用 `defer`+`recover()` 兜底补偿（WARN）。**判不了**：「这一次写了几张表、该不该开事务」静态分析判不了，留待 application 层落地后加断言 | WARN | ERR001、TXN001 各一例；ERR001n（service 层写日志的 `err.Error()` 不报）、TXN001n（只有 defer 无 recover 不报） |
 | 3 | 提交前 `make check` 退出码 0；合并前 `make check-all` | `scope=build`：BLD003 编译/vet 失败、BLD005 未 gofmt；BLD001/BLD002 证据缺失与过期为 WARN（留痕是流程账，不当提交门）。`.harness/git-hooks/pre-commit` 由 `make init` 通过 `core.hooksPath` 装上，跑快域 | ERROR / WARN | BLD003、BLD005、BLD001、BLD002 + 两条正对照 |
 | 4 | go 指令不低于 `go_version_min` | `scope=build`：BLD006 | ERROR | BLD006 + BLD006n |
 | 5 | 密钥与本地覆盖配置不入库 | `scope=secret`：SEC001 高熵、SEC002 弱默认（WARN）、SEC003 覆盖文件被跟踪、SEC004 样本为 0、SEC005 高熵键只在 gitignore 排除的本地文件里（WARN，点名不判入库） | ERROR / WARN | SEC001、SEC001b（未跟踪且没被排除→仍算入库）、SEC002、SEC003、SEC004、SEC005 + SEC00n（`${...}` 占位符不报） |
