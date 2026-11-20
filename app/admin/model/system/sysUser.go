@@ -452,9 +452,20 @@ func SaveUser(user SysUserParm) string {
 	}
 	err1 := mysql.MysqlDb().Model(&SysUser{}).Create(&u).Error
 	if err1 != nil {
-		result = "" + err1.Error()
+		return "" + err1.Error()
 	}
 	user.UserId = u.UserId
+	// WHY: 绑定岗位/角色的失败是 panic 上来的；若不补偿，用户行会留在库里变成半成品
+	//（审计实测：带 roleIds 新建返回 500，但 user/list 已多出一行）。
+	defer func() {
+		if r := recover(); r != nil {
+			mysql.MysqlDb().Exec("DELETE FROM sys_role_actor WHERE aid = ?", u.UserId)
+			mysql.MysqlDb().Exec("DELETE FROM sys_post_actor WHERE aid = ?", u.UserId)
+			mysql.MysqlDb().Exec("DELETE FROM sys_actor WHERE id = ?", u.UserId)
+			mysql.MysqlDb().Exec("DELETE FROM sys_user WHERE id = ?", u.UserId)
+			panic(r)
+		}
+	}()
 	AddPostByUser(user)
 	AddRolesByUser(user)
 	return result
