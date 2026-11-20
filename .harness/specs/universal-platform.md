@@ -49,7 +49,7 @@
 | --- | --- | --- | --- | --- |
 | C1 | 一键起整套 | `docker-compose.yml` 三件（`webapp`、`mysql:8.0`、`redis:7-alpine`）+ `thooh-mysql` 卷；`Dockerfile` 在镜像内编译，客户机只需 docker | 保持 | `make up` 可跑；`check` 不覆盖。**改判定留痕**：原文只写「暂 not_applicable」而脚本输出里没有它——自相矛盾。现登记进 `platform.py` 的 `WAITING`，运行输出的「判不了」段里能查到 |
 | C2 | 迁移可控 | `cmd/migrate` 只 `AutoMigrate` 3 张表（`SysGroup`、`SysGroupCate`、`SysGroupActor`）；服务启动不再改表 | 全表迁移 + up/down 可逆 | `MIG001`（ERROR）：`TableName()` 声明的表必须在 `thooh-go.sql` 里有 `CREATE TABLE`。**改判定留痕**：原文还写「不在 migrate 清单」——实现没比 migrate，那个缺口登记在看板 `T-43`，不在这条断言里 |
-| C3 | dump 口径 | 磁盘唯一 dump 是 `thooh-go.sql`；`admin/AGENTS.md:12` 却写「进 `vben-go.sql` 的样例表」——**指向不存在的文件** | 文档提到的文件必须存在 | 新域 `ENT009`（AGENTS.md 里出现的 `.sql`/脚本文件名必须存在）。这是本轮扫描发现的**真缺陷**，不是假设 |
+| C3 | dump 口径 | 磁盘唯一 dump 是 `thooh-go.sql`；`admin/AGENTS.md:12` 却写「进 `vben-go.sql` 的样例表」——**指向不存在的文件**。→ **本轮已订正**：`ENT009` 上线即抓到两处入口的这个引用，均已改为 `thooh-go.sql` | 文档提到的文件必须存在 | 新域 `ENT009`（AGENTS.md 里出现的 `.sql`/脚本文件名必须存在）。这是本轮扫描发现的**真缺陷**，不是假设 |
 | C4 | GOPATH 不泄漏 | 仓库根出现 `.go/`（`./.go/pkg/mod/google.golang.org/protobuf@v1.30.0/`）。`.gitignore` 的 `.*` 挡住了入库，但目录本身违反「GOPATH 钉在仓库外」 | 仓库内出现 `.go/` 即报警 | `PLT001`（WARN）。**改格子留痕**：原计划落在 `build` 域——但 `build` 是慢域，`make check` 会跳过它，泄漏在提交时根本不可见。改落 `platform`，因为它跑在快域。见 `decisions.md` D-27 |
 
 ## D. 文档
@@ -59,7 +59,7 @@
 | D1 | swagger 三份一致 | `docs/docs.go`、`docs/swagger.json`、`docs/swagger.yaml` 都在 | 三份元数据与注解同步 | `STL001`（已有）——**改判定留痕**：原写 `STL002`，把「index.html 静态引用」当成了「swagger 三方一致」 |
 | D2 | 入口地图 ↔ 磁盘 | 根 `AGENTS.md` 的目录地图与磁盘双向比对 | 保持 | `ENT002`（已有） |
 | D3 | 规则 ↔ 断言对照 | `.harness/specs/standards.md` 的「规则 ↔ 断言」对照表；`INDEX.md` 报「没有断言兜着的规则：没有」 | 每条硬规则指向已注册域 | `HOOK001`–`HOOK005`（已有） |
-| D4 | 提交信息 | `commit-msg` 钩子在 `.harness/git-hooks/` 里存在，但 `.git/hooks/` **未安装**（`make init` 才会装），所以落笔时实际没有门 | 钩子已装机，落笔即拦 | `HOOK006`（WARN）：判 `.git/config` 的 `core.hooksPath` 有没有指向 `.harness/git-hooks`。**改判定留痕**：原文写「两目录文件不一致 = ERROR」——实现读的是 `hooksPath`；判 WARN 因为新克隆天生没装钩子，判 ERROR 会让干净检出永远红 |
+| D4 | 提交信息 | `commit-msg` 钩子在 `.harness/git-hooks/` 里存在，但 `.git/hooks/` **未安装**（`make init` 才会装），所以落笔时实际没有门。→ **本轮已装**：`core.hooksPath` = `.harness/git-hooks`，`HOOK006` 不再报 | 钩子已装机，落笔即拦 | `HOOK006`（WARN）：判 `.git/config` 的 `core.hooksPath` 有没有指向 `.harness/git-hooks`。**改判定留痕**：原文写「两目录文件不一致 = ERROR」——实现读的是 `hooksPath`；判 WARN 因为新克隆天生没装钩子，判 ERROR 会让干净检出永远红 |
 
 ---
 
