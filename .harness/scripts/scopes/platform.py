@@ -76,8 +76,22 @@ def package_dirs(root, files):
     return {d for d in dirs if d}
 
 
+WAITING = (
+    ("A3 按钮级权限", "判据依赖 sys_menu.perms 与校验中间件，两者都不存在：先落能力，再落断言"),
+    ("A6 外键先决行", "判不了：Go 侧写入多数走 gorm Create，表名不出现在语句里，"
+                      "正则分不清「读这张表」与「写这张表」。缺陷本身进看板，不在这里假装能判"),
+    ("A7 审计覆盖", "缺少「哪些写接口必须落审计」的登记表；登记表不定，判据就是猜"),
+    ("A8 通用导入导出", "使用者 2026-11-20 裁决不承诺：只在出现第二个真实导入需求时再开"),
+    ("A11 统一分页", "统一分页结构尚不存在，判据的前提物缺失；结构落地当天同步上线断言"),
+    ("B1 前端版本戳", "web/ 产物侧还没有版本戳文件，判据的前提物缺失"),
+)
+
+
 def run(ctx, findings):
     root = Path(ctx["root"])
+    na = ctx.setdefault("not_applicable", [])
+    for label, why in WAITING:
+        na.append(f"{label}：{why}")
     leak = root / ".go"
     if leak.is_dir():
         add(findings, "WARN", NAME, ".go", 1, "PLT001",

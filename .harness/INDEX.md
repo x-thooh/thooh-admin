@@ -22,7 +22,7 @@
 | `modules` | 业务模块清单与 `app/admin/router.go` 的注册表双向对账：多一个没注册的模块、少一个还在注册的文件都算缺陷；模块骨架（api.go/model.go/router.go）齐不齐也在这里判 | MOD001, MOD002, MOD003, MOD004, MOD005, GTE001 |
 | `platform` | 后端三条契约线：持久化层不许 import gin（LAY001）、模块之间不许 import 对方的 api/service（LAY002）、api 层不许把 err.Error() 直接透传（ERR001）、model/service 不许靠 defer+recover 兜底（TXN001） | LAY001, LAY002, ERR001, TXN001, PLT001 |
 | `secret` | 配置里的密钥与弱凭据：只报「哪个键路径有问题」，永不报出值本身；命中基线的老账标「基线内」 | SEC001, SEC002, SEC003, SEC004, SEC005 |
-| `stale` | 会过期的引用：前端产物里被 `r.Static()` 挂载的资产还存不存在、swagger 三份元数据（注解 / docs.go / json / yaml）是否互相一致、文档时效是否越过告警线 | STL001, STL002, STL003, STL004, STL005 |
+| `stale` | 会过期的引用：前端产物里被 `r.Static()` 挂载的资产还存不存在、swagger 三份元数据（注解 / docs.go / json / yaml）是否互相一致、文档时效是否越过告警线 | STL001, STL002, STL003, STL004, STL005, STL007, MENU001, MIG001 |
 | `state` | 状态层是事实不是装饰：看板每条有形状与闭集取值、完成态带可核验证据，INDEX 与磁盘现算一致 | STATE001, STATE002, STATE003, STATE004, STATE005, STATE006, STATE007, STATE008 |
 | `worktree` | 任务级隔离是真的：每棵任务树在看板里有对应的进行中任务、分支名与树对得上、任务做完树就撤 | WKT001, WKT002, WKT003, WKT004 |
 | `build` | 慢域：go.mod 的工具链下限、`go build` / `go vet` 是否真的跑过并留下带 commit 的证据、证据是否过期、gofmt 是否干净 | BLD001, BLD002, BLD003, BLD004, BLD005, BLD006 |

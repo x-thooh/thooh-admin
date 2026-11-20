@@ -24,21 +24,21 @@
 | --- | --- | --- | --- | --- |
 | A1 | 模块插件一处声明 | 20 个 `router.go`、106 处路由注册；新增模块要改两处（建目录 + `app/admin/router.go` 里 import 与 `xxx.Init(e)`），漏一处**静默不存在**、编译照过 | 一处声明，注册表由 `make module-new` 写入 | `MOD001`–`MOD005`（已有）；「一处声明」的契约由 task-5 的 codegen 兑现后加 `MOD006` |
 | A2 | 分层单向依赖 | `app/admin/model` 25 个文件里 **4 个 import gin**；全仓无 `domain`/`application`/`infrastructure` 目录 | domain 零框架依赖；`gin.Context` 不出 api 层 | 新域 `LAY001`（model 层 import 框架 = ERROR）、`LAY002`（跨模块直接引用内部包 = ERROR） |
-| A3 | 权限粒度 | `grep -c 'Casbin\|Enforce('` = **0**；中间件只有 `Gate()`；`modules/sys/menu/model.go` **无 perms 字段**。即：只有 JWT 认证 + 路由存在性，没有按钮级/数据级鉴权 | **按钮级权限**：`sys_menu` 加 perms 字段，handler 声明所需权限，一处声明式中间件校验。这是「万能后台」与「一堆能跑的 CRUD」的分界线 | 新域 `AUTH001`：handler 声明的 perms 未登记进 `sys_menu`，或该 perms 没有中间件覆盖 = ERROR。存量按 baseline 记，只减不增 |
+| A3 | 权限粒度 | `grep -c 'Casbin\|Enforce('` = **0**；中间件只有 `Gate()`；`modules/sys/menu/model.go` **无 perms 字段**。即：只有 JWT 认证 + 路由存在性，没有按钮级/数据级鉴权 | **按钮级权限**：`sys_menu` 加 perms 字段，handler 声明所需权限，一处声明式中间件校验。这是「万能后台」与「一堆能跑的 CRUD」的分界线 | `not_applicable`：判据依赖 `sys_menu.perms` 与校验中间件，两者都不存在。先在实现里落能力，同日上线断言（登记在 `platform.py` 的 `WAITING`） |
 | A4 | 事务边界 | `grep -c 'Transaction('` = **0**；写操作无显式事务。task-1 修的「新建用户带 roleIds → 500 但 user 行留下」是这个缺口的症状，不是根因 | application 层显式事务；跨表写入要么全成要么全不成 | 新域 `TXN001`（`model` 层出现跨 3 张以上表的写链且无事务 = WARN→ERROR） |
 | A5 | 统一错误码 | `grep -c 'errors.Is\|errors.As'` = **0**；裸 `err.Error()` 透传 **223 处** | 统一错误码 + 链式包装，客户端不见裸 err | 新域 `ERR001`（`api` 层把 `err.Error()` 直接塞进响应 = ERROR），先按存量记 baseline |
-| A6 | 外键先决行 | `sys_role_actor.aid`、`sys_post_actor.aid` 都有外键指向 `sys_actor(id)`（`thooh-go.sql:486`、`:722`），但 HEAD 只有**读** `sys_actor`，没有一处 INSERT。角色侧已由 `4dd93b1` 补 `ensureActor`；**岗位侧同坑未修** | 所有带外键的写链都要有先决行保证，且该保证只写一处 | 新域 `DBI001`（有外键的表在没有先决行写入方时被写 = ERROR），需要一个「外键 → 先决写入方」的登记表 |
-| A7 | 审计日志 | `mon_oper_log` 表与 `modules/mon/oper` model 存在；写入点未核 | 增删改全覆盖，含操作人/IP/耗时 | 新域 `AUD001`（登记「哪些写接口必须落审计」的表，缺一 = ERROR） |
+| A6 | 外键先决行 | `sys_role_actor.aid`、`sys_post_actor.aid` 都有外键指向 `sys_actor(id)`（`thooh-go.sql:486`、`:722`），但 HEAD 只有**读** `sys_actor`，没有一处 INSERT。角色侧已由 `4dd93b1` 补 `ensureActor`；**岗位侧同坑未修** | 所有带外键的写链都要有先决行保证，且该保证只写一处 | `not_applicable`：Go 侧写入多数走 gorm `Create`，表名不出现在语句里，正则分不清「读这张表」与「写这张表」。**缺陷本身进看板**，不在这里假装能判 |
+| A7 | 审计日志 | `mon_oper_log` 表与 `modules/mon/oper` model 存在；写入点未核 | 增删改全覆盖，含操作人/IP/耗时 | `not_applicable`：缺少「哪些写接口必须落审计」的登记表；登记表不定，判据就是猜 |
 | A8 | 导入导出 | `app/admin/model/tools/excelize.go` 一处，只有用户导入；导出未见通用实现 | **不承诺**（2026-11-20 裁决） | `not_applicable`：只有一个真实导入需求，抽象要由第二个需求驱动。出现第二个导入时，把本格从 not_applicable 改成断言 |
 | A9 | 代码生成 | `grep -c codegen` = **0**；无生成器 | `make module-new`：从一处声明生成 `api/model/router/service/vo.go` 并写注册表 | task-5 的契约文档 + `CMD00x` 三方对账 |
 | A10 | OpenAPI 契约 | `docs/` 三份元数据（`docs.go`、`swagger.json`、`swagger.yaml`）+ 各 handler 的 `@Router` 注解 | 注解、三份元数据、实际路由三者一致 | `STL002`（已有）；缺的是「注解 ↔ 真实路由」一致，加 `STL006` |
-| A11 | 列表/分页约定 | 未核（本轮未扫，**不是「已统一」**）——统一前必须先补扫，否则断言无从写起 | **统一** `pageNum`/`pageSize` 与返回形状（2026-11-20 裁决）。没有统一形状，task-5 的生成器只能生成 N 种形状 + N 个例外 | 新域 `PAGE001`：模块列表 handler 的入参不是统一分页结构 = ERROR；存量入 baseline |
+| A11 | 列表/分页约定 | 未核（本轮未扫，**不是「已统一」**）——统一前必须先补扫，否则断言无从写起 | **统一** `pageNum`/`pageSize` 与返回形状（2026-11-20 裁决）。没有统一形状，task-5 的生成器只能生成 N 种形状 + N 个例外 | `not_applicable`：统一分页结构尚不存在，判据的前提物缺失；结构落地当天同步上线断言 |
 
 ## B. 前端
 
 | 格 | 能力 | 现状（2026-11-20 扫描） | 目标 | 判定 |
 | --- | --- | --- | --- | --- |
-| B1 | 前端产物可追溯 | `web/` 只有构建产物（`admin/`、`mobile/`、`mobile_old/`、`template/`）；git 全历史 **0 个 `.vue` / `package.json`**；无 `.map`。T-42 已证实源码三处不可得 | **产物即契约 + 版本戳**（2026-11-20 裁决）：`web/` 里写一份版本戳，记录构建源 commit 与构建时间；源码仓将来可选，不阻塞本仓 | 新域 `WEB001`：`web/` 产物目录缺版本戳，或版本戳里的 commit 在 git 历史中不存在 = ERROR |
+| B1 | 前端产物可追溯 | `web/` 只有构建产物（`admin/`、`mobile/`、`mobile_old/`、`template/`）；git 全历史 **0 个 `.vue` / `package.json`**；无 `.map`。T-42 已证实源码三处不可得 | **产物即契约 + 版本戳**（2026-11-20 裁决）：`web/` 里写一份版本戳，记录构建源 commit 与构建时间；源码仓将来可选，不阻塞本仓 | `not_applicable`：`web/` 产物侧还没有版本戳文件，判据的前提物缺失。版本戳文件与 `WEB001` 同一天上线 |
 | B2 | 菜单 ↔ 产物模块 | `T-42` 已 done：浏览器点遍 28 个菜单，25 个报 `Cannot find module`；已按授权从 dump 摘掉 23 条菜单，`sys_menu` 43 → 20 行 | 每个 `sys_menu` 行要么指向真实产物键，要么不存在 | 新域 `MENU001`：`sys_menu.component` 的每个懒加载键必须在 `web/admin/static/js` 里命中 |
 | B3 | 死产物 | `web/mobile_old/` 在 `r.Static` 挂载表里**没有**对应项 | 未挂载的产物目录被删或登记用途 | 新域 `STL007`（`web/` 下未被任何 `r.Static` 覆盖的目录 = WARN，逐个登记） |
 | B4 | 静态资产挂载 | `app/core/routers/routers.go:45-48` 挂 4 条：`/profile`→`./static/images`（**目录不存在**）、`/admin`→`./web/admin`、`/static`→`./web/mobile/static`、`/favicon.ico` | 每个挂载点目标必须存在 | `STL001`（已有，覆盖 `/admin` 等）；`./static/images` 由 `T-9` 决定（blocked 等你回答「静态资源是否入库」） |
