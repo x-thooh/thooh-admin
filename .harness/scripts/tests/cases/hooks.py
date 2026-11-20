@@ -95,4 +95,8 @@ def cases():
     sc_hooks.check_matrix_refs(new_root({".harness/specs/universal-platform.md":
                                          "| 格 | 判定 |\n| --- | --- |\n| A1 | `GOOD001` |\n| B1 | `not_applicable` |\n"}), mods, f)
     out.append(("HOOK007n", "正对照：引用的 code 已登记、判不了的那格写 not_applicable", "HOOK007" in codes_of(f)))
+    f = []
+    sc_hooks.check_matrix_refs(new_root({".harness/specs/universal-platform.md":
+                                         "| 格 | 判定 |\n| --- | --- |\n| A9 | `CMD00x` |\n"}), mods, f)
+    out.append(("HOOK007b", "矩阵用了 CMD00x 这种占位符编号", "HOOK007" in codes_of(f)))
     return out

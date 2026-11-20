@@ -30,7 +30,7 @@
 | A6 | 外键先决行 | `sys_role_actor.aid`、`sys_post_actor.aid` 都有外键指向 `sys_actor(id)`（`thooh-go.sql:486`、`:722`），但 HEAD 只有**读** `sys_actor`，没有一处 INSERT。角色侧已由 `4dd93b1` 补 `ensureActor`；**岗位侧同坑未修** | 所有带外键的写链都要有先决行保证，且该保证只写一处 | `not_applicable`：Go 侧写入多数走 gorm `Create`，表名不出现在语句里，正则分不清「读这张表」与「写这张表」。**缺陷本身进看板**，不在这里假装能判 |
 | A7 | 审计日志 | `mon_oper_log` 表与 `modules/mon/oper` model 存在；写入点未核 | 增删改全覆盖，含操作人/IP/耗时 | `not_applicable`：缺少「哪些写接口必须落审计」的登记表；登记表不定，判据就是猜 |
 | A8 | 导入导出 | `app/admin/model/tools/excelize.go` 一处，只有用户导入；导出未见通用实现 | **不承诺**（2026-11-20 裁决） | `not_applicable`：只有一个真实导入需求，抽象要由第二个需求驱动。出现第二个导入时，把本格从 not_applicable 改成断言 |
-| A9 | 代码生成 | `grep -c codegen` = **0**；无生成器 | `make module-new`：从一处声明生成 `api/model/router/service/vo.go` 并写注册表 | task-5 的契约文档 + `CMD00x` 三方对账 |
+| A9 | 代码生成 | 本轮前快照：`grep -c codegen` = **0**，无生成器。现在已有 `.harness/scripts/module_new.py` | `make module-new` 生成 `api.go`/`model.go`/`router.go` **三个**文件并写注册表；`service.go`/`vo.go` 不生成（标准 CRUD 用不上，需要时手写） | `CMD002`（target 必须进命令表）、`CMD003`（Makefile 引用的脚本必须在磁盘上）、`BLD003`（生成物要能编译）。**改判定留痕**：原写一个字母后缀的占位符编号（不可核验，HOOK007 现在会拦）与「五个文件」（与 `module_new.py` 实际产出不符），本轮一并订正 |
 | A10 | OpenAPI 契约 | `docs/` 三份元数据（`docs.go`、`swagger.json`、`swagger.yaml`）+ 各 handler 的 `@Router` 注解 | 注解、三份元数据、实际路由三者一致 | `STL001`（已有：注解文本 ↔ swagger.json ↔ swagger.yaml 三方一致）。**改判定留痕**：原写 `STL002`（那判的是 index.html 的静态引用）并称「加 STL006」——`STL006` 已被「挂载目标存在」占用，注解↔真实路由一致登记为 `not_applicable`（全仓 0 条 `@Router`） |
 | A11 | 列表/分页约定 | 未核（本轮未扫，**不是「已统一」**）——统一前必须先补扫，否则断言无从写起 | **统一** `pageNum`/`pageSize` 与返回形状（2026-11-20 裁决）。没有统一形状，task-5 的生成器只能生成 N 种形状 + N 个例外 | `not_applicable`：统一分页结构尚不存在，判据的前提物缺失；结构落地当天同步上线断言 |
 
@@ -74,6 +74,6 @@
 
 ## 本轮扫描的额外结论
 
-- **T-9 的阻塞理由已过期**：看板写「`main.go` 里 `r.Static()`」，实际在 `app/core/routers/routers.go:45`，且该任务自己的 detail 已写明「挂载点实为 routers.go:45，不在 main.go」。标题与 detail 矛盾，收尾时按 `STATE00x` 订正。
+- **T-9 的阻塞理由已过期**：看板写「`main.go` 里 `r.Static()`」，实际在 `app/core/routers/routers.go:45`，且该任务自己的 detail 已写明「挂载点实为 routers.go:45，不在 main.go」。标题与 detail 矛盾，收尾时按 `STATE003`（`done` 必须带可核验证据、`blocked` 必须写等什么）的口径订正。
 - **`.git/hooks/` 未装**：硬规则说「提交时钩子跑同一套判据」，实际没跑。真实缺口，已登记 D4。
 - **岗位侧外键缺口**：A6 里 `sys_post_actor` 与角色侧同构，本轮未修（一次只做一类改动），留给 A6 的断言把两处一起绑住。

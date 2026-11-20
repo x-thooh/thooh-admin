@@ -198,6 +198,8 @@ def check_hooks_path(root, findings):
 
 
 MATRIX_REL = ".harness/specs/universal-platform.md"
+# 形如 CMD00x / STATE00x 的占位符：不是编号，机器永远核验不到它
+PLACEHOLDER = re.compile(r"\b([A-Z]{3,6}[0-9]{2}[A-Za-z])\b")
 
 
 def check_matrix_refs(root, mods, findings):
@@ -219,6 +221,12 @@ def check_matrix_refs(root, mods, findings):
         for code in sorted(set(CODE_RE.findall(line)) - registered):
             add(findings, "ERROR", NAME, MATRIX_REL, lineno, "HOOK007",
                 f"矩阵这一格引用 {code}，但没有任何域的 REFLECT 登记它：文档在承诺一条不存在的断言")
+        # 占位符编号（CMD00x）比「引用了不存在的 code」更隐蔽：它不是合法编号，
+        # CODE_RE 匹配不到，于是绿门禁替它兜着——审计就是这么抓到 A9 的。
+        for token in sorted(set(PLACEHOLDER.findall(line))):
+            add(findings, "ERROR", NAME, MATRIX_REL, lineno, "HOOK007",
+                f"矩阵这一格用 `{token}` 这种占位符编号：它不是可核验的断言编号，"
+                "要么填真实 code，要么写 not_applicable")
 
 
 def run(ctx, findings):

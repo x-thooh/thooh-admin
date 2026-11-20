@@ -362,7 +362,7 @@
   ① 一个模块内部固定四层，名字不许自创：`api.go`（interface，唯一允许 import gin 的地方）、
      `service.go`（application，事务边界只在这里）、`model.go`（持久化，gorm 模型与查询）、
      `domain.go`（可选，纯业务规则与类型，零框架 import）。依赖单向：api → service → model/domain。
-  ② 模块挂载声明收敛到一处 `module.go`（导出 `Module{Name, Prefix, Init}`），
+  ② 模块挂载声明收敛到一处 `module.go`（导出 `Module{Name, Prefix, Init}`），**【本条已被 D-31 作废，以 D-31 为准】**
      `app/admin/router.go` 的注册段由 `make module-new` 生成，标 `// codegen:modules begin/end`；
      人不再手写 import + `xxx.Init(e)` 两处。
   ③ 跨模块只许三种引用：对方导出的共享模型包（如 `modules/sys/actor`）、`common/`、`pkg/`；
@@ -375,7 +375,7 @@
   （编译期注册可 grep、可审、出错在编译期）。
 - 代价：① 存量模块里 model 层直接做业务（如 `AddRolesByUser` 里 panic、`SaveUser` 里 defer 补偿）
   要逐个下沉到 service，`LAY001` 上线当天就有存量命中，只能进 baseline 逐条递减；
-  ② `module.go` 是新增文件，codegen 初版只覆盖标准 CRUD 形状，非标准模块仍手写；
+  ② ~~`module.go` 是新增文件，codegen 初版只覆盖标准 CRUD 形状，非标准模块仍手写~~（随第②条一同作废，见 D-31；实际代价是「非标准模块仍手写」这一半，仍在）；
   ③ 跨模块复用逻辑要从 api 层搬成独立包，短期出现重复代码。
 - written_by: goal task-3 / version: 1 / supersedes: — / status: active
 ## D-27 断言落点：快域优先，前提物缺失就登记 not_applicable
@@ -452,6 +452,19 @@
 - 何时重开：客户机数量增长到「手工 ALTER 变成运维事故」时，把 migrate 扩成全量，或引入版本化
   迁移工具（那时 dump 退化成「基线快照」而不是唯一来源）。
 - written_by: goal task-8 / version: 1 / supersedes: — / status: active
+## D-31 放弃 module.go 声明文件，注册改由 codegen 块承担
+
+- 决策：D-26 的第②条（模块挂载声明收敛到 `module.go`，导出 `Module{Name, Prefix, Init}`）**作废**。
+  实际落地的是 `app/admin/router.go` 里的两段 codegen 块
+  （`// codegen:imports begin/end`、`// codegen:modules begin/end`），由 `make module-new` 写入，块内禁手改。
+- 理由：写 D-26 时假设「一处声明」必须先有一个声明文件；真正动手后看清了，注册的唯一困难是
+  「漏改第二处」，而两段 codegen 块加生成器已经消除漏改，再引入 `module.go` 只是多一层生成物
+  与一层间接。D-28 的被否项写的是同一结论——两条 ADR 因此互相矛盾，以本条为准（审计 2026-11-20 指出）。
+- 被否：保留 `module.go` 但不让生成器写它（等于两个注册源，谁对谁错无法判）；删掉 codegen 块、只留
+  `module.go`（那就得引入反射或运行期扫描才能挂载路由，错误从编译期推到启动期）。
+- 代价：`router.go` 的注册段是「生成器拥有」的，人改会被覆盖——所以 `modules/AGENTS.md` 明写禁手改。
+- written_by: goal 审计返工 / version: 1 / supersedes: D-26 第②条 / status: active
+
 
 
 
