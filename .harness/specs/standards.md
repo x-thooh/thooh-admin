@@ -19,7 +19,7 @@
 | `platform` | 后端契约线：分层（LAY）、错误透传（ERR）、事务欠账代理（TXN）、GOPATH 泄漏（PLT）；产物侧引用：挂载点存在（STL006）、死产物与保留清单（STL007）、菜单↔产物键（MENU001）。产物三条是从 `webrefs` 折回本域的，code 前缀随出生地保留 | 快 | `scripts/scopes/platform.py` |
 | `secret` | 凭据入库、弱默认、本地覆盖文件 | 快 | `scripts/scopes/secret.py` |
 | `stale` | swagger 三方一致、web 产物引用、生成物时效 | 快 | `scripts/scopes/stale.py` |
-| `webassets` | 产物侧引用：`r.Static()` 挂载点存在（STL006）、死产物与保留清单（STL007）、菜单↔产物键（MENU001） | 快 | `scripts/scopes/webassets.py` |
+| `git` | 直接 `git -C` 的调用要么摘掉钩子环境（env=gitenv.clean()），要么注明目标就是本仓库 | 快 | `scripts/scopes/git.py` |
 | `state` | 状态层是真的：看板形状与闭集、完成态可核验证据、INDEX 与现算一致 | 快 | `scripts/scopes/state.py` |
 | `worktree` | 一个任务一棵树是真的：树—分支—看板三边对得上，收尾不半途 | 快 | `scripts/scopes/worktree.py` |
 | `build` | go build / vet / gofmt / go 指令 / 证据时效 | 慢 | `scripts/scopes/build.py` |
@@ -43,7 +43,7 @@
 | 3 | 提交前 `make check` 退出码 0；合并前 `make check-all` | `scope=build`：BLD003 编译/vet 失败、BLD005 未 gofmt；BLD001/BLD002 证据缺失与过期为 WARN（留痕是流程账，不当提交门）。`.harness/git-hooks/pre-commit` 由 `make init` 通过 `core.hooksPath` 装上，跑快域 `scope=hooks`：HOOK006 `core.hooksPath` 没指向 `.harness/git-hooks`（判 WARN：钩子装机是每台机器的状态，新克隆天生没装，判 ERROR 会让干净检出永远是红的） | ERROR / WARN | BLD003、BLD005、BLD001、BLD002、HOOK006 + 正对照 |
 | 4 | go 指令不低于 `go_version_min` | `scope=build`：BLD006 | ERROR | BLD006 + BLD006n |
 | 5 | 密钥与本地覆盖配置不入库 | `scope=secret`：SEC001 高熵、SEC002 弱默认（WARN）、SEC003 覆盖文件被跟踪、SEC004 样本为 0、SEC005 高熵键只在 gitignore 排除的本地文件里（WARN，点名不判入库） | ERROR / WARN | SEC001、SEC001b（未跟踪且没被排除→仍算入库）、SEC002、SEC003、SEC004、SEC005 + SEC00n（`${...}` 占位符不报） |
-| 6 | 生成物跟着源码走 | `scope=stale`：STL001 三方元数据一致、STL002 产物引用齐全、STL003 时效（限时）、STL004 paths 空（WARN）、STL005 样本为 0、STL006 `r.Static()` 的挂载目标不存在（WARN）、STL007 `web/` 下有目录没被任何 `r.Static()` 覆盖且没在 `.harness/specs/web-artifacts.json` 里逐条写理由保留（WARN）、MENU001 `sys_menu.component` 的键在 `web/admin` 产物里不存在、MIG001 model 的 `TableName()` 在 dump 里没有 `CREATE TABLE` | ERROR / WARN | STL001、STL002、STL004、STL005、STL00n、STL006、STL006n、STL007、STL007n（保留清单里的目录不报）、MENU001、MENU001n、MIG001、MIG001n。**STL003 无样本**：要跨天提交才造得出来，见下「判不了」 |
+| 6 | 生成物跟着源码走 | `scope=stale`：STL001 三方元数据一致、STL002 产物引用齐全、STL003 时效（限时）、STL004 paths 空（WARN）、STL005 样本为 0；`scope=platform`：STL006 `r.Static()` 的挂载目标不存在（WARN）、STL007 `web/` 下有目录没被任何 `r.Static()` 覆盖且没在 `.harness/specs/web-artifacts.json` 里逐条写理由保留（WARN）、MENU001 `sys_menu.component` 的键在 `web/admin` 产物里不存在、MIG001 model 的 `TableName()` 在 dump 里没有 `CREATE TABLE` | ERROR / WARN | STL001、STL002、STL004、STL005、STL00n、STL006、STL006n、STL007、STL007n（保留清单里的目录不报）、MENU001、MENU001n、MIG001、MIG001n。**STL003 无样本**：要跨天提交才造得出来，见下「判不了」 |
 | 7 | 账本只减不增、豁免要盖章 | `scope=baseline`：BASE011 格式/必填、BASE012 过期、BASE013 上升、BASE014 可刷新（WARN） | ERROR / WARN | BASE011、BASE011b、BASE012、BASE013 + BASE00n 零基线正对照 |
 | 8 | 入口与磁盘对齐 | `scope=entry`：ENT001/002 header、ENT003 行数、ENT004 地图双向、ENT005 规则无载体、ENT006 未注册 scope、ENT007 派生索引、ENT008 样本为 0、ENT009 入口里点名的 `.sql`/`.sh` 必须真存在（判据只认这两类：照着做会先撞墙的那一类） | ERROR | ENT001–ENT009 + ENT00n / ENT009n 正对照 |
 | 9 | 结论 = 命令 + 退出码 + 完整输出 | `scope=build`：BLD001/BLD002 管证据在不在、新不新；证据内容本身是不是真的判不了（脚本不能替人相信一句话） | WARN | BLD001、BLD002 |

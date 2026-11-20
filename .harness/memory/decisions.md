@@ -464,6 +464,21 @@
   `module.go`（那就得引入反射或运行期扫描才能挂载路由，错误从编译期推到启动期）。
 - 代价：`router.go` 的注册段是「生成器拥有」的，人改会被覆盖——所以 `modules/AGENTS.md` 明写禁手改。
 - written_by: goal 审计返工 / version: 1 / supersedes: D-26 第②条 / status: active
+## D-32 证据只留最新一份：陈旧快照不许冒充现状
+
+- 决策：`.harness/deliverables/evidence/` 只保留最近一次的 `verify-*.txt`；产生新证据时删掉旧的。
+  **例外**：被看板 `evidence: path:…` 引用的那份不能删——删了 `STATE006` 会当场报「文件没了，这条 done 就没人认」。
+  删之前先 `grep path: .harness/tasks/board.json`，把被引用的挑出来留。
+  旧快照在 git 历史里仍可查（`git log -- .harness/deliverables/evidence/`），不丢证据链。
+- 理由：证据是「那一刻门禁打印了什么」的快照，不是现状陈述。但一个已入库、又被后续修复推翻的
+  断言留在目录里，第三方 grep 到的就是一句假话——审计正是这样抓到「全仓 0 条 @Router」在 4 份
+  旧证据里存活。**留最新 = 唯一权威，留全部 = 每个旧结论都要读者自己判断哪份算数。**
+- 被否：给旧证据加「已过期」前缀或头注（快照被改就不再是快照，篡改证据比删证据更坏）；
+  全删（那等于没有证据，停机判据失效）。
+- 代价：中间过程的逐次数字不可在目彔里直接对比，只能翻 git 历史；因此每次结论变化都要在
+  `decisions.md` 或提交信息里写明「从什么改到什么、为什么」。
+- written_by: goal 审计返工 / version: 1 / supersedes: — / status: active
+
 
 
 
