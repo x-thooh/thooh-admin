@@ -95,7 +95,11 @@ evidence: ## 把一次全量校验的完整输出存成证据
 	  echo "# 退出码契约：0 = 无 ERROR，1 = 有 ERROR，2 = 前置条件不满足"; \
 	  echo; \
 	  $(PY) $(VERIFY) --root $(ROOT) --all; echo "exit=$$?"; } > $$out; \
-	tail -3 $$out; echo "已存：$$out"
+	tail -3 $$out; echo "已存：$$out"; \
+	# D-32：证据只留最新一份，被看板 `path:` 引用的那份除外——规则由这里执行，不靠人记
+	for f in $$(ls -t $(HARNESS)/deliverables/evidence/verify-*.txt | tail -n +2); do \
+	  grep -q "$$(basename $$f)" $(HARNESS)/tasks/board.json || { echo "裁剪陈旧证据：$$(basename $$f)"; rm -f $$f; }; \
+	done
 
 retro: ## 复盘事实底板：只算数字（ERROR 环比、看板、手册行数），不写结论
 	@$(PY) $(RETRO) --root $(ROOT)

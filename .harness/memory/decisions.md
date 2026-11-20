@@ -469,6 +469,7 @@
 - 决策：`.harness/deliverables/evidence/` 只保留最近一次的 `verify-*.txt`；产生新证据时删掉旧的。
   **例外**：被看板 `evidence: path:…` 引用的那份不能删——删了 `STATE006` 会当场报「文件没了，这条 done 就没人认」。
   删之前先 `grep path: .harness/tasks/board.json`，把被引用的挑出来留。
+  这条规则由 `make evidence` 自己执行（生成新证据后立刻裁掉旧的），不靠人记。
   旧快照在 git 历史里仍可查（`git log -- .harness/deliverables/evidence/`），不丢证据链。
 - 理由：证据是「那一刻门禁打印了什么」的快照，不是现状陈述。但一个已入库、又被后续修复推翻的
   断言留在目录里，第三方 grep 到的就是一句假话——审计正是这样抓到一条被撤回的注解计数在 4 份
