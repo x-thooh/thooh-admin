@@ -57,25 +57,6 @@ def cases():
     out.append(("STL00n", "正对照：三方一致 + 产物齐全 + 条件注释不参与判定",
                 bool([c for c in codes_of(f) if c != "STL004"])))
 
-    dump = "INSERT INTO `sys_menu` VALUES (1, b'1', b'0', '%s', NULL);\n"
-    js = 'var p="./real/index";\n'
-    root = new_root({"thooh-go.sql": dump % "ghost/index",
-                     "web/admin/static/js/app.bbb.js": js})
-    f = []
-    sc_stale.run(ctx_for(root, {}), f)
-    out.append(("MENU001", "sys_menu 指向的键产物里没有", "MENU001" in codes_of(f)))
-    root = new_root({"thooh-go.sql": dump % "real/index",
-                     "web/admin/static/js/app.bbb.js": js})
-    f = []
-    sc_stale.run(ctx_for(root, {}), f)
-    out.append(("MENU001n", "正对照：component 在产物键里", "MENU001" in codes_of(f)))
-
-    root = new_root({"app/core/routers/routers.go": 'r.Static("/admin", "./web/admin")',
-                     "web/admin/index.html": "x", "web/orphan/index.html": "x"})
-    f = []
-    sc_stale.run(ctx_for(root, {}), f)
-    out.append(("STL007", "web/ 下有目录没被挂载", "STL007" in codes_of(f)))
-
     model = 'package x\nfunc (A) TableName() string {\n\treturn "%s"\n}\n'
     root = new_root({"thooh-go.sql": "CREATE TABLE `real` (id int);\n",
                      "modules/x/model.go": model % "ghost"})

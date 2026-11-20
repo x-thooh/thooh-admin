@@ -19,6 +19,7 @@
 | `platform` | 后端三条契约线：分层（LAY）、错误透传（ERR）、事务欠账代理（TXN） | 快 | `scripts/scopes/platform.py` |
 | `secret` | 凭据入库、弱默认、本地覆盖文件 | 快 | `scripts/scopes/secret.py` |
 | `stale` | swagger 三方一致、web 产物引用、生成物时效 | 快 | `scripts/scopes/stale.py` |
+| `webassets` | 产物侧引用：`r.Static()` 挂载点存在（STL006）、死产物与保留清单（STL007）、菜单↔产物键（MENU001） | 快 | `scripts/scopes/webassets.py` |
 | `state` | 状态层是真的：看板形状与闭集、完成态可核验证据、INDEX 与现算一致 | 快 | `scripts/scopes/state.py` |
 | `worktree` | 一个任务一棵树是真的：树—分支—看板三边对得上，收尾不半途 | 快 | `scripts/scopes/worktree.py` |
 | `build` | go build / vet / gofmt / go 指令 / 证据时效 | 慢 | `scripts/scopes/build.py` |
@@ -35,12 +36,13 @@
 | 2 | 模块要在两处登记 | `scope=modules`：MOD001 未注册、MOD002 死引用、MOD003 只 import 不挂、MOD004 形状不完整、MOD005 样本为 0 | ERROR | `make selftest`：MOD001–MOD005、MOD003c（注释里的挂载不算）、MOD00n 正对照 |
 | 2a | 全局鉴权门不能被删或挪后 | `scope=modules`：GTE001（`r.Use(jwt.Gate())` 缺失或在 html/admin.Routers 之后） | ERROR | `make selftest`：GTE001（注释掉）、GTE001b（顺序颠倒）、GTE001n 正对照 |
 | 2b | 分层单向：`gin.Context` 只进 api 层，模块之间不引对方本体（D-26） | `scope=platform`：LAY001 持久化层 import gin（WARN，存量 4 个文件）、LAY002 模块 import 另一个含 api.go/service.go 的模块包（ERROR，现零命中） | ERROR / WARN | `make selftest`：LAY001 造 `model.go` 带 gin、LAY002 造跨模块 import、LAY001n/LAY002n 正对照（引共享模型包不报） |
+| 2e | 能力矩阵引用的断言必须真实存在 | `scope=hooks`：HOOK007（矩阵「判定」列里的 code 没有任何 `REFLECT` 登记 = ERROR） | ERROR | HOOK007（矩阵写 GHOST999）+ HOOK007n 正对照（引用的 code 已登记且矩阵里也写清 `not_applicable`） |
 | 2d | 仓库内不许出现 GOPATH 泄漏（`.go/`） | `scope=platform`：PLT001（判 WARN；`.gitignore` 的 `.*` 挡住了入库，但一次 `git add -A` 就会把上万个模块缓存写进 `.git`） | WARN | PLT001 + PLT001n 正对照 |
 | 2c | 错误不裸透传；原子性靠事务而不是回删补偿（D-26） | `scope=platform`：ERR001 api 层把 `err.Error()` 直接塞进返回（WARN，存量 223 处）、TXN001 `model.go`/`service.go` 用 `defer`+`recover()` 兜底补偿（WARN）。**判不了**：「这一次写了几张表、该不该开事务」静态分析判不了，留待 application 层落地后加断言 | WARN | ERR001、TXN001 各一例；ERR001n（service 层写日志的 `err.Error()` 不报）、TXN001n（只有 defer 无 recover 不报） |
 | 3 | 提交前 `make check` 退出码 0；合并前 `make check-all` | `scope=build`：BLD003 编译/vet 失败、BLD005 未 gofmt；BLD001/BLD002 证据缺失与过期为 WARN（留痕是流程账，不当提交门）。`.harness/git-hooks/pre-commit` 由 `make init` 通过 `core.hooksPath` 装上，跑快域 `scope=hooks`：HOOK006 `core.hooksPath` 没指向 `.harness/git-hooks`（判 WARN：钩子装机是每台机器的状态，新克隆天生没装，判 ERROR 会让干净检出永远是红的） | ERROR / WARN | BLD003、BLD005、BLD001、BLD002、HOOK006 + 正对照 |
 | 4 | go 指令不低于 `go_version_min` | `scope=build`：BLD006 | ERROR | BLD006 + BLD006n |
 | 5 | 密钥与本地覆盖配置不入库 | `scope=secret`：SEC001 高熵、SEC002 弱默认（WARN）、SEC003 覆盖文件被跟踪、SEC004 样本为 0、SEC005 高熵键只在 gitignore 排除的本地文件里（WARN，点名不判入库） | ERROR / WARN | SEC001、SEC001b（未跟踪且没被排除→仍算入库）、SEC002、SEC003、SEC004、SEC005 + SEC00n（`${...}` 占位符不报） |
-| 6 | 生成物跟着源码走 | `scope=stale`：STL001 三方元数据一致、STL002 产物引用齐全、STL003 时效（限时）、STL004 paths 空（WARN）、STL005 样本为 0、STL007 `web/` 下有目录没被任何 `r.Static()` 覆盖（WARN）、MENU001 `sys_menu.component` 的键在 `web/admin` 产物里不存在、MIG001 model 的 `TableName()` 在 dump 里没有 `CREATE TABLE` | ERROR / WARN | STL001、STL002、STL004、STL005、STL00n、STL007、MENU001、MENU001n、MIG001、MIG001n。**STL003 无样本**：要跨天提交才造得出来，见下「判不了」 |
+| 6 | 生成物跟着源码走 | `scope=stale`：STL001 三方元数据一致、STL002 产物引用齐全、STL003 时效（限时）、STL004 paths 空（WARN）、STL005 样本为 0、STL006 `r.Static()` 的挂载目标不存在（WARN）、STL007 `web/` 下有目录没被任何 `r.Static()` 覆盖且没在 `.harness/specs/web-artifacts.json` 里逐条写理由保留（WARN）、MENU001 `sys_menu.component` 的键在 `web/admin` 产物里不存在、MIG001 model 的 `TableName()` 在 dump 里没有 `CREATE TABLE` | ERROR / WARN | STL001、STL002、STL004、STL005、STL00n、STL006、STL006n、STL007、STL007n（保留清单里的目录不报）、MENU001、MENU001n、MIG001、MIG001n。**STL003 无样本**：要跨天提交才造得出来，见下「判不了」 |
 | 7 | 账本只减不增、豁免要盖章 | `scope=baseline`：BASE011 格式/必填、BASE012 过期、BASE013 上升、BASE014 可刷新（WARN） | ERROR / WARN | BASE011、BASE011b、BASE012、BASE013 + BASE00n 零基线正对照 |
 | 8 | 入口与磁盘对齐 | `scope=entry`：ENT001/002 header、ENT003 行数、ENT004 地图双向、ENT005 规则无载体、ENT006 未注册 scope、ENT007 派生索引、ENT008 样本为 0、ENT009 入口里点名的 `.sql`/`.sh` 必须真存在（判据只认这两类：照着做会先撞墙的那一类） | ERROR | ENT001–ENT009 + ENT00n / ENT009n 正对照 |
 | 9 | 结论 = 命令 + 退出码 + 完整输出 | `scope=build`：BLD001/BLD002 管证据在不在、新不新；证据内容本身是不是真的判不了（脚本不能替人相信一句话） | WARN | BLD001、BLD002 |

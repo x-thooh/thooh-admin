@@ -27,7 +27,7 @@ from .common import add, go_files, quality_get
 NAME = "stale"
 PLAN = "会过期的引用：前端产物里被 `r.Static()` 挂载的资产还存不存在、swagger 三份元数据" \
     "（注解 / docs.go / json / yaml）是否互相一致、文档时效是否越过告警线"
-REFLECT = ("STL001", "STL002", "STL003", "STL004", "STL005", "STL007", "MENU001", "MIG001")
+REFLECT = ("STL001", "STL002", "STL003", "STL004", "STL005", "MIG001")
 ANNOTATION_KEYS = {"title": "@title", "version": "@version", "description": "@description",
                    "host": "@host", "basePath": "@BasePath"}
 STATIC_MOUNT_RE = re.compile(r'\.Static\(\s*"([^"]+)"\s*,\s*".?/?([^"]*)"')
@@ -200,14 +200,9 @@ def check_swag_staleness(root, quality, findings, na):
 
 
 
-MENU_INSERT = re.compile(r"INSERT INTO `sys_menu` VALUES \((.*?)\);", re.S)
-MENU_TOKEN = re.compile(r"(b'[01]'|'[^']*'|NULL|-?\d+)")
-MENU_KEY = re.compile(r'"\./([A-Za-z0-9_/\-]+/index)"')
-MENU_SKIP = frozenset({"", "Layout", "ParentView", "InnerLink"})
 TABLE_NAME = re.compile(r'func \([^)]*\) TableName\(\) string \{\s*return "([^"]+)"')
 CREATE_TABLE = re.compile(r"CREATE TABLE `([^`]+)`")
 DUMP_REL = "thooh-go.sql"
-WEB_REL = "web"
 
 
 def dump_text(root):
@@ -215,51 +210,6 @@ def dump_text(root):
     if not path.is_file():
         return None
     return path.read_text(encoding="utf-8", errors="replace")
-
-
-def check_menu(root, findings, na):
-    """sys_menu.component 里的懒加载键必须在 web/admin 产物里真的存在。
-
-    为什么用正则从压缩 js 里抽键：产物没有 sourcemap（T-42 已核实全仓 0 个 .map），
-    唯一的证据就是产物自己出现了这个键。抽不到键时登记 not_applicable，不当作通过。
-    """
-    text = dump_text(root)
-    if text is None:
-        na.append("MENU001(没有 dump，判不了 sys_menu 的 component)")
-        return
-    comps = []
-    for body in MENU_INSERT.findall(text):
-        tokens = MENU_TOKEN.findall(body)
-        if len(tokens) > 3:
-            comps.append(tokens[3].strip("'"))
-    need = {c.lstrip("./") for c in comps if c not in MENU_SKIP}
-    keys = set()
-    for js in (Path(root) / "web" / "admin" / "static" / "js").rglob("*.js"):
-        keys |= set(MENU_KEY.findall(js.read_text(encoding="utf-8", errors="replace")))
-    if not need or not keys:
-        na.append(f"MENU001(component {len(need)} 条、产物键 {len(keys)} 个：样本缺一头，判不了)")
-        return
-    for comp in sorted(need - keys):
-        add(findings, "ERROR", NAME, DUMP_REL, 1, "MENU001",
-            f"sys_menu 指向 `{comp}`，但 web/admin 产物里没有这个键：点开就是 Cannot find module")
-
-
-def check_web_dirs(root, findings):
-    """web/ 下的目录必须被某条 r.Static() 挂载覆盖，否则是死产物。"""
-    mount_file = Path(root) / MOUNT_FILE
-    if not mount_file.is_file():
-        return
-    mounted = {m.group(2).lstrip("./") for m in STATIC_MOUNT_RE.finditer(
-        mount_file.read_text(encoding="utf-8", errors="replace"))}
-    web = Path(root) / WEB_REL
-    if not web.is_dir():
-        return
-    for child in sorted(p for p in web.iterdir() if p.is_dir()):
-        rel = f"{WEB_REL}/{child.name}"
-        if any(m == rel or m.startswith(rel + "/") for m in mounted):
-            continue
-        add(findings, "WARN", NAME, rel, 1, "STL007",
-            "web/ 下这个目录没有任何 r.Static() 挂载覆盖：是死产物，删掉或登记它的用途")
 
 
 def check_migrations(root, findings, na):
@@ -290,6 +240,4 @@ def run(ctx, findings):
     check_meta(root, quality, findings)
     check_assets(root, quality, findings)
     check_swag_staleness(root, quality, findings, na)
-    check_menu(root, findings, na)
-    check_web_dirs(root, findings)
     check_migrations(root, findings, na)

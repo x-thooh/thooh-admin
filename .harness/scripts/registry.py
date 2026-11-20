@@ -21,6 +21,7 @@ from scopes import (
     secret,
     stale,
     state,
+    webrefs,
     workflow,
     worktree,
 )
@@ -37,6 +38,7 @@ SCOPES = (
     platform,
     secret,
     stale,
+    webrefs,
     state,
     worktree,
     build,
