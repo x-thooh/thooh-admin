@@ -355,3 +355,26 @@
 - 理由：定时任务是运维动作，样例会随 dump 进客户库，容易变成「没人要的僵尸任务」。
 - 被否：代码里写死默认任务（客户库口径不可控）；dump 送样例（同上）。
 - written_by: goal 收尾 / version: 1 / supersedes: — / status: active
+
+## D-26 模块内四层固定命名，gin 只进 api.go；模块声明收敛到一处
+
+- 选了什么：
+  ① 一个模块内部固定四层，名字不许自创：`api.go`（interface，唯一允许 import gin 的地方）、
+     `service.go`（application，事务边界只在这里）、`model.go`（持久化，gorm 模型与查询）、
+     `domain.go`（可选，纯业务规则与类型，零框架 import）。依赖单向：api → service → model/domain。
+  ② 模块挂载声明收敛到一处 `module.go`（导出 `Module{Name, Prefix, Init}`），
+     `app/admin/router.go` 的注册段由 `make module-new` 生成，标 `// codegen:modules begin/end`；
+     人不再手写 import + `xxx.Init(e)` 两处。
+  ③ 跨模块只许三种引用：对方导出的共享模型包（如 `modules/sys/actor`）、`common/`、`pkg/`；
+     不许 import 对方 `api.go`/`service.go` 里的符号。
+- 理由：现状是「加模块改两处、漏一处编译照过路由静默不存在」（20 个 `router.go`、106 处注册全靠手写），
+  且 `app/admin/model` 25 个文件里 4 个 import gin——框架对象已渗到持久化层。矩阵 A1/A2 是「万能」的地基：
+  加一个模块的成本必须是一处声明，纠正一处分层错误必须能被断言抓住。
+- 被否：在模块里另造空 `domain/` 目录（空层只是装饰，A2 的断言会立刻把它变成噪音）；
+  引入 Wire 生成 DI（当前无多实现、无生命周期，收益不抵生成物）；运行时反射扫描注册
+  （编译期注册可 grep、可审、出错在编译期）。
+- 代价：① 存量模块里 model 层直接做业务（如 `AddRolesByUser` 里 panic、`SaveUser` 里 defer 补偿）
+  要逐个下沉到 service，`LAY001` 上线当天就有存量命中，只能进 baseline 逐条递减；
+  ② `module.go` 是新增文件，codegen 初版只覆盖标准 CRUD 形状，非标准模块仍手写；
+  ③ 跨模块复用逻辑要从 api 层搬成独立包，短期出现重复代码。
+- written_by: goal task-3 / version: 1 / supersedes: — / status: active
