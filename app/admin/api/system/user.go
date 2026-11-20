@@ -812,7 +812,6 @@ func ChangeUserStatus(context *gin.Context) {
 
 func GetAuthUserRole(context *gin.Context) {
 	userIdStr := context.Param("userId")
-	userId, _ := strconv.Atoi(userIdStr)
 	uIdStr, _ := context.Get("userId")
 	uId := utils2.GetInterfaceToStr(uIdStr)
 	// 登录者的权限
@@ -823,7 +822,7 @@ func GetAuthUserRole(context *gin.Context) {
 		roles = system.SelectRolePermissionByUserId(userIdStr)
 	}
 
-	user := system.FindUserById(userId)
+	user := system.FindUserById(userIdStr) // WHy: sys_user.id 是 varchar，不能用 Atoi 出来的 int
 
 	context.JSON(http.StatusOK, gin.H{
 		"msg":   "操作成功",
