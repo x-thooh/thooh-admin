@@ -7,12 +7,12 @@
 ## 模块形状（四件事同时成立才算数）
 
 1. 目录里有 `api.go`（gin handler）、`model.go`（gorm 模型 + `TableName()`）、
-   `router.go`（`func Init(e *gin.Engine)`）。`scope=modules`
+   `router.go`（`func Init(e *gin.Engine)`）。用 `make module-new NAME=<name>` 生成，
+   三个文件按下面分层给好骨架。`scope=modules`
 2. `router.go` 里**只**注册路由，业务写在 `api.go`/`service.go`；`service.go` 可选。`scope=modules`
-3. `app/admin/router.go` 里 import 这个包并调用 `alias.Init(e)`。当前要改两处，
-   漏一处编译照过、路由静默不存在。**目标态是一处声明**：`module.go` 导出
-   `Module{Name, Prefix, Init}`，注册段由 `make module-new` 生成（`// codegen:modules begin/end`）。
-   在 task-5 落地前，仍按两处手改，别以为已经自动化了。`scope=modules`
+3. 注册交给 `make module-new`：它把 import 与 `xxx.Init(e)` 写进 `app/admin/router.go` 的
+   两段 `// codegen:imports begin/end` 与 `// codegen:modules begin/end`。**块内禁手改**
+   ——下次生成会覆盖；块外照旧由人维护。手改的代价是「编译照过、路由静默不存在」。`scope=modules`
 4. 模型要进 `cmd/migrate` 的迁移清单，全量表结构变更同步根目录 `thooh-go.sql`。
    无断言（人判）：AutoMigrate 覆盖不到的索引/约束改动只有 dump 能说清。
 

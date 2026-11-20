@@ -20,6 +20,7 @@ WT := $(SCRIPTS)/wt.py
 GO_FILES := $(SCRIPTS)/go_files.py
 TRACKED := $(SCRIPTS)/tracked.py
 RETRO := $(SCRIPTS)/retro.py
+MODULE_NEW := $(SCRIPTS)/module_new.py
 PY ?= python3
 
 export GOPATH := $(HOME)/.go
@@ -29,7 +30,7 @@ export GOFLAGS := -buildvcs=false
 
 .DEFAULT_GOAL := help
 .PHONY: help migrate init check check-all check-json check-strict fix guide index ignored evidence retro selftest commit-msg \
-	task-new task-done task-list build vet fmt test go-all up down clean
+	task-new task-done task-list module-new build vet fmt test go-all up down clean
 
 help: ## 列出可用命令
 	@echo "用法：make <目标>"
@@ -69,6 +70,9 @@ guide: ## 重新生成 .harness/codebase-guide/（派生，禁手改）
 
 index: ## 重新生成 .harness/INDEX.md（派生：下一步、没人守的规则、流程装机状态）
 	@$(PY) $(DISCOVERY) --root $(ROOT)
+
+module-new: ## 生成一个业务模块骨架并写进注册表：NAME=<模块名>
+	@$(PY) $(MODULE_NEW) --root $(ROOT) $(NAME)
 
 task-new: ## 给看板里已登记的任务开一棵工作树：TASK=<看板 id>
 	@$(PY) $(WT) --root $(ROOT) task-new $(TASK)

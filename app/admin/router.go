@@ -26,6 +26,8 @@ import (
 	dict "github.com/x-thooh/thooh-admin/modules/tool/dict/main"
 	"github.com/x-thooh/thooh-admin/modules/tool/form"
 	"github.com/x-thooh/thooh-admin/modules/tool/num"
+	// codegen:imports begin —— make module-new 往这一段里加 import，别手改这一段
+	// codegen:imports end
 
 	"github.com/gin-gonic/gin"
 )
@@ -72,6 +74,8 @@ func Routers(e *gin.Engine) {
 
 	/*business业务路由*/
 	utils.InitIdGenerator()
+	// codegen:modules begin —— make module-new 往这一段里加 xxx.Init(e)，别手改这一段
+	// codegen:modules end
 	auth.Init(e)
 	pub.Init(e)
 

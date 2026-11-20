@@ -378,3 +378,39 @@
   ② `module.go` 是新增文件，codegen 初版只覆盖标准 CRUD 形状，非标准模块仍手写；
   ③ 跨模块复用逻辑要从 api 层搬成独立包，短期出现重复代码。
 - written_by: goal task-3 / version: 1 / supersedes: — / status: active
+## D-27 断言落点：快域优先，前提物缺失就登记 not_applicable
+
+- 选了什么：
+  ① 断言落在 `make check` 跑得到的快域里。所以「仓库根漏进 `.go/`」判在 `platform`
+     （PLT001）而不是 `build`——`build` 是慢域，`check` 跳过它，泄漏在提交时不可见。
+  ② 判据的前提物不存在时，登记 `not_applicable` 并写清「等什么」，**不**判 WARN、
+     不**进**账本、不**进**豁免。矩阵里 A3/A6/A7/A8/A11/B1 六格走这条。
+  ③ 判不了的理由写在 `platform.py` 的 `WAITING` 里，跟着代码走，不和文档分家。
+- 理由：`baseline.txt` 首版必须为空（「开张即免罪」是它明确禁止的用法）；`accepted.json`
+  是逐条盖章用的，不该拿它收纳「以后可能能判」的格子。前提物缺失与「通过」必须分得开：
+  一次 `make check` 的输出里这两件事长得一样，人就会把后者当前者。
+- 被否：给未实现的断言先判 WARN 占位（WARN 会被当成「已知旧账」，而它其实是「判不了」）；
+  把六格塞进 accepted.json（那是给存量缺陷盖章，不是给缺失的判据盖章）。
+- 代价：`not_applicable` 会一直挂在输出里直到对应能力落地；谁想让它消失，只能真去实现能力。
+- written_by: goal task-4 / version: 1 / supersedes: — / status: active
+
+## D-28 make module-new：注册表由生成器写，块内禁手改
+
+- 选了什么：
+  ① `make module-new NAME=<name>` 生成 `modules/<name>/{api,model,router}.go`，并把
+     import 与 `<name>.Init(e)` 写进 `app/admin/router.go` 的两段 codegen 块
+     （`// codegen:imports begin/end`、`// codegen:modules begin/end`）。
+  ② 块内禁手改：下次生成会覆盖。块外照旧由人维护。
+  ③ 生成物天生过 D-26 的断言：`model.go` 不 import gin（LAY001）、`api.go` 不把
+     `err.Error()` 交给客户端（ERR001）、不生成 `defer`+`recover` 兜底（TXN001）。
+  ④ 生成器自己就是守卫：找不到两段 codegen 块、模块目录已存在、模块名不合规，一律拒绝并说明，
+    不猜位置硬插——硬插的后果正是「编译照过、路由静默不存在」的另一种形状。
+- 理由：A1 的「两处改」是这批断言里唯一靠人记性的一环，MOD001/MOD003 只能事后报，
+  不能在落笔时拦。把注册交给生成器，就把「漏一处」从流程问题变成不可能事件。
+- 被否：运行时反射扫描自动注册（编译期可见的注册表可 grep、可审，反射把错误推到启动时）；
+  引入 `module.go` 声明文件 + 代码生成注册表（多一层生成物，收益与 ① 相同而文件更多）。
+- 代价：① codegen 只覆盖标准 CRUD 形状，非标准模块仍要手写，手写时仍要自己写进 codegen 块；
+  ② 块内被手改后生成器会覆盖，改动会静默丢失——所以 `modules/AGENTS.md` 里明写禁手改；
+  ③ 生成器不建表、不写 dump、不生成菜单，那三件事仍由 MIG001/MENU001 事后判。
+- written_by: goal task-5 / version: 1 / supersedes: — / status: active
+

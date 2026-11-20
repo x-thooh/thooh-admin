@@ -22,7 +22,7 @@
 
 | 格 | 能力 | 现状（2026-11-20 扫描） | 目标 | 判定 |
 | --- | --- | --- | --- | --- |
-| A1 | 模块插件一处声明 | 20 个 `router.go`、106 处路由注册；新增模块要改两处（建目录 + `app/admin/router.go` 里 import 与 `xxx.Init(e)`），漏一处**静默不存在**、编译照过 | 一处声明，注册表由 `make module-new` 写入 | `MOD001`–`MOD005`（已有）；「一处声明」的契约由 task-5 的 codegen 兑现后加 `MOD006` |
+| A1 | 模块插件一处声明 | 20 个 `router.go`、106 处路由注册；新增模块要改两处（建目录 + `app/admin/router.go` 里 import 与 `xxx.Init(e)`），漏一处**静默不存在**、编译照过 | 一处声明，注册表由 `make module-new` 写入 | `MOD001`–`MOD005`（已有，事后报）+ `make module-new` 写注册（落笔时拦，见 D-28）。**改判定留痕**：原写「MOD006」，实际不需要新 code——「一处声明」由生成器保证，注册结果仍由 MOD001/MOD003 判 |
 | A2 | 分层单向依赖 | `app/admin/model` 25 个文件里 **4 个 import gin**；全仓无 `domain`/`application`/`infrastructure` 目录 | domain 零框架依赖；`gin.Context` 不出 api 层 | 新域 `LAY001`（model 层 import 框架 = ERROR）、`LAY002`（跨模块直接引用内部包 = ERROR） |
 | A3 | 权限粒度 | `grep -c 'Casbin\|Enforce('` = **0**；中间件只有 `Gate()`；`modules/sys/menu/model.go` **无 perms 字段**。即：只有 JWT 认证 + 路由存在性，没有按钮级/数据级鉴权 | **按钮级权限**：`sys_menu` 加 perms 字段，handler 声明所需权限，一处声明式中间件校验。这是「万能后台」与「一堆能跑的 CRUD」的分界线 | `not_applicable`：判据依赖 `sys_menu.perms` 与校验中间件，两者都不存在。先在实现里落能力，同日上线断言（登记在 `platform.py` 的 `WAITING`） |
 | A4 | 事务边界 | `grep -c 'Transaction('` = **0**；写操作无显式事务。task-1 修的「新建用户带 roleIds → 500 但 user 行留下」是这个缺口的症状，不是根因 | application 层显式事务；跨表写入要么全成要么全不成 | 新域 `TXN001`（`model` 层出现跨 3 张以上表的写链且无事务 = WARN→ERROR） |
