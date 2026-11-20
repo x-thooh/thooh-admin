@@ -439,8 +439,9 @@
   ① 全新库以 `thooh-go.sql` 为准：compose 用 initdb 把它挂进容器，**只在数据目录为空时执行**；
   ② 已有库的升级走 `make migrate`（`cmd/migrate`），当前只覆盖 `sys_group`/`sys_group_cate`/
      `sys_group_actor` 三张；其余表的变更要手写 `ALTER` 并同步 dump；
-  ③ compose 三件（`webapp`、`mysql:8.0`、`redis:7-alpine`）**不发布宿主机端口**，
-     数据库与缓存只在 compose 内部网络可达；
+  ③ compose 三件里只有 `webapp` 发布宿主机端口（`"${THOOH_PUBLIC_PORT:-8080}:8080"`，`docker-compose.yml:16`）；
+     `mysql:8.0` 与 `redis:7-alpine` 不发布任何端口，只在 compose 内部网络可达。
+     **改事实留痕**：原文写「三件都不发布宿主机端口」，与 `webapp` 的 `ports:` 相反——审计据此推翻；
   ④ 服务启动不做 `AutoMigrate`（改表是显式动作，不是副作用）。
 - 理由：交付一个可复现的库状态（一份 dump），比交付一串必须按顺序执行的迁移脚本更容易在客户机
   验证——客户机只需要 docker，不需要 Go，也不需要记得跑第几步。
@@ -448,7 +449,8 @@
   改列类型有丢数据风险，而且会与 dump 互相打脸（同一张表，两处口径）。
 - 代价：① 已有库升级仍需人工判断哪些表要 `ALTER`——这个缺口已登记看板 `T-43`，本轮只登记不实施；
   ② 改了 dump 必须清数据卷才生效，而那条命令**会删库**，误操作代价极高；
-  ③ 不发布端口意味着本机 `go run` 连不上 compose 起的 mysql，只能在容器里跑 `make up`。
+  ③ `mysql`/`redis` 不发布端口，意味着本机 `go run` 连不上 compose 起的库与缓存，只能在容器里跑 `make up`；
+     对外只有 `webapp` 那一个端口。
 - 何时重开：客户机数量增长到「手工 ALTER 变成运维事故」时，把 migrate 扩成全量，或引入版本化
   迁移工具（那时 dump 退化成「基线快照」而不是唯一来源）。
 - written_by: goal task-8 / version: 1 / supersedes: — / status: active

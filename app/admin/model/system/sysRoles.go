@@ -231,9 +231,10 @@ func AddRolesByUser(user SysUserParm) {
 }
 
 // ensureActor 保证 sys_actor 里有这一行。
-// WHY: sys_role_actor.aid 上有外键指向 sys_actor(id)（dump 的 FKfny0antg5w2x6no0kw63c6xm3），
-// 但全仓没有一处写 sys_actor：新建用户后绑定角色必然 1452，且用户行已经提交，留下半成品
-// （审计实测 POST /system/user 带 roleIds → 500 但 user/list 多出一行）。
+// WHY: sys_role_actor.aid 与 sys_post_actor.aid 都有外键指向 sys_actor(id)（dump :785 / :722），
+// 而在补这一行之前，全仓只读 sys_actor、没有一处写入：新建用户后绑定角色必然 1452，
+// 且用户行已经提交，留下半成品（审计实测 POST /system/user 带 roleIds → 500 但 user/list 多出一行）。
+// 下面这条 INSERT 就是那个缺失的写入方；岗位侧（AddPostByUser）还没有同款保证。
 func ensureActor(userId, name string) error {
 	return mysql.MysqlDb().Exec(
 		"INSERT INTO sys_actor (id, name, type) VALUES (?, ?, 2) ON DUPLICATE KEY UPDATE name = VALUES(name)",

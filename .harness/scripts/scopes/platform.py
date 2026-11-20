@@ -11,7 +11,7 @@
   223 处；`SaveUser` 的 defer 补偿）。把它们判成 ERROR 会让 `make check` 从第一天起就是红的，
   而 `baseline.txt` 首版必须是空的——「把当天的错误整表灌进来不是记账，是开张即免罪」。
   所以存量走 WARN：看得见、不阻断、`make check-strict` 后可升 ERROR。
-  LAY002 现在零命中，从第一天就是 ERROR——新欠当场就拦。
+  LAY002 判 ERROR：存量 8 条已逐条盖章进 `accepted.json`（`WARN 基线内`，复查 2026-12-31），新欠当场就拦。
 
 判据边界（判不了的不硬判）：
   * LAY001 只看「持久化层」这两个形状（`model.go` 与 `*/model/*.go`），不猜 `api.go` 里
