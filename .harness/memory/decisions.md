@@ -433,5 +433,25 @@
   产物目录指纹，而不是只判「有没有这个文件」。
 - 何时重开：拿到真实前端源码，或拿到授权按 dump 口径重建 `web/admin`。
 - written_by: goal task-6 / version: 1 / supersedes: — / status: active
+## D-30 部署形态：dump 是交付基线，migrate 只是补丁通道
+
+- 选了什么：
+  ① 全新库以 `thooh-go.sql` 为准：compose 用 initdb 把它挂进容器，**只在数据目录为空时执行**；
+  ② 已有库的升级走 `make migrate`（`cmd/migrate`），当前只覆盖 `sys_group`/`sys_group_cate`/
+     `sys_group_actor` 三张；其余表的变更要手写 `ALTER` 并同步 dump；
+  ③ compose 三件（`webapp`、`mysql:8.0`、`redis:7-alpine`）**不发布宿主机端口**，
+     数据库与缓存只在 compose 内部网络可达；
+  ④ 服务启动不做 `AutoMigrate`（改表是显式动作，不是副作用）。
+- 理由：交付一个可复现的库状态（一份 dump），比交付一串必须按顺序执行的迁移脚本更容易在客户机
+  验证——客户机只需要 docker，不需要 Go，也不需要记得跑第几步。
+- 被否：把 41 张表全部塞进 `AutoMigrate`。它对索引/约束/列改类型的表达力不如手写 SQL，
+  改列类型有丢数据风险，而且会与 dump 互相打脸（同一张表，两处口径）。
+- 代价：① 已有库升级仍需人工判断哪些表要 `ALTER`——这个缺口已登记看板 `T-43`，本轮只登记不实施；
+  ② 改了 dump 必须清数据卷才生效，而那条命令**会删库**，误操作代价极高；
+  ③ 不发布端口意味着本机 `go run` 连不上 compose 起的 mysql，只能在容器里跑 `make up`。
+- 何时重开：客户机数量增长到「手工 ALTER 变成运维事故」时，把 migrate 扩成全量，或引入版本化
+  迁移工具（那时 dump 退化成「基线快照」而不是唯一来源）。
+- written_by: goal task-8 / version: 1 / supersedes: — / status: active
+
 
 
