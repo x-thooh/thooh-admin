@@ -40,6 +40,9 @@ func Init() *gin.Engine {
 	// 全局鉴权门：默认要 token，登录前需要可达的面在 gate.go 里显式列出。
 	// 放在这里（而不是每个模块自己挂）是刻意的——新增模块不会自动变成免鉴权。
 	r.Use(jwt.Gate())
+	// 权限门必须紧跟 Gate：它读 Gate 放进上下文的 userId。只管高危写接口，
+	// 覆盖面与取舍见 perm.go 与看板 T-43。
+	r.Use(permGate())
 	r.HTMLRender = createRender()
 
 	r.Static("/profile", "./static/images")

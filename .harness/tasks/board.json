@@ -454,11 +454,12 @@
     {
       "id": "T-43",
       "title": "鉴权门只校验 token 不校验权限：任何登录用户可调用全部写接口",
-      "status": "open",
+      "status": "doing",
       "priority": "high",
       "detail": "实测（2026-12-02，8081 上跑本工作树代码）：thooh 账号只有 3 条 bpmbus 权限、角色「普通用户」，却能用 DELETE /sys/user/:ids 与 DELETE /system/user/:id 直接打穿。根因：app/core/utils/jwt/gate.go 的 Gate() 只校验 token 与 redis 会话，全局中间件链（routers.go:30-42）里没有一处按 perm 校验；perm 只在前端 hasPermi 里起作用，属纯展示层的门。覆盖面：已注册变更类路由 129 条（POST 49 / DELETE 41 / PUT 39），全部无服务端权限校验。本任务按方案 A 收口：只保护高危写接口（/sys/* 与 /system/* 的 user/role/menu/config/api/dept/post/notice/dict），权限映射在 Go 里显式声明；admin 走已存在的 GetMenuPermission（本就有 IsAdmin→*:*:* 短路，非新增特判）。未纳入本轮：monitor/* 与 tool/* 的写接口、129 条全覆盖、sys_api 加 path/method 列——后者会牵动 DB 迁移与 dump，另开任务。依赖关系：不加 admin 短路就开校验会让 admin 自锁，因 sys_api 缺 9 条 system:*:add（登记在 T-44 备查）。",
       "owner": "thooh",
-      "scope": "modules"
+      "scope": "modules",
+      "worktree": "T-43"
     }
   ]
 }
