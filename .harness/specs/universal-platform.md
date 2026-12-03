@@ -48,7 +48,7 @@
 | 格 | 能力 | 现状（2026-11-20 扫描） | 目标 | 判定 |
 | --- | --- | --- | --- | --- |
 | C1 | 一键起整套 | `docker-compose.yml` 三件（`webapp`、`mysql:8.0`、`redis:7-alpine`）+ `thooh-mysql` 卷；`Dockerfile` 在镜像内编译，客户机只需 docker | 保持 | `make up` 可跑；`check` 不覆盖。**改判定留痕**：原文只写「暂 not_applicable」而脚本输出里没有它——自相矛盾。现登记进 `platform.py` 的 `WAITING`，运行输出的「判不了」段里能查到 |
-| C2 | 迁移可控 | `cmd/migrate` 只 `AutoMigrate` 3 张表（`SysGroup`、`SysGroupCate`、`SysGroupActor`）；服务启动不再改表 | 全表迁移 + up/down 可逆 | `MIG001`（ERROR）：`TableName()` 声明的表必须在 `thooh-go.sql` 里有 `CREATE TABLE`。**本格只覆盖「表存不存在」这一半**——「up/down 可逆」没有断言（`cmd/migrate` 用的是 `AutoMigrate`，不产出 down），`migrate` 覆盖面见 `T-43`；**改判定留痕**：原文还写「不在 migrate 清单」——实现没比 migrate，那个缺口登记在看板 `T-43`，不在这条断言里 |
+| C2 | 迁移可控 | `cmd/migrate` 只 `AutoMigrate` 3 张表（`SysGroup`、`SysGroupCate`、`SysGroupActor`）；服务启动不再改表 | 全表迁移 + up/down 可逆 | `MIG001`（ERROR）：`TableName()` 声明的表必须在 `thooh-go.sql` 里有 `CREATE TABLE`。**本格只覆盖「表存不存在」这一半**——「up/down 可逆」没有断言（`cmd/migrate` 用的是 `AutoMigrate`，不产出 down），`migrate` 覆盖面见 `T-45`；**改判定留痕**：原文还写「不在 migrate 清单」——实现没比 migrate，那个缺口登记在看板 `T-45`，不在这条断言里 |
 | C3 | dump 口径 | 磁盘唯一 dump 是 `thooh-go.sql`；`admin/AGENTS.md:12` 却写「进 `vben-go.sql` 的样例表」——**指向不存在的文件**。→ **本轮已订正**：`ENT009` 上线即抓到两处入口的这个引用，均已改为 `thooh-go.sql` | 文档提到的文件必须存在 | 新域 `ENT009`（AGENTS.md 里出现的 `.sql`/脚本文件名必须存在）。这是本轮扫描发现的**真缺陷**，不是假设 |
 | C4 | GOPATH 不泄漏 | 仓库根出现 `.go/`（`./.go/pkg/mod/google.golang.org/protobuf@v1.30.0/`）。`.gitignore` 的 `.*` 挡住了入库，但目录本身违反「GOPATH 钉在仓库外」 | 仓库内出现 `.go/` 即报警 | `PLT001`（WARN）。**改格子留痕**：原计划落在 `build` 域——但 `build` 是慢域，`make check` 会跳过它，泄漏在提交时根本不可见。改落 `platform`，因为它跑在快域。见 `decisions.md` D-27 |
 
