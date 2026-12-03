@@ -7,8 +7,23 @@
 `baseline` 必须最后：它读其它域已经报出来的 findings。
 """
 
-from scopes import baseline, budget, build, cmd, commit, entry, git, hooks, modules, secret, stale, state, workflow, worktree
-
+from scopes import (
+    baseline,
+    budget,
+    build,
+    cmd,
+    commit,
+    entry,
+    git,
+    hooks,
+    modules,
+    platform,
+    secret,
+    stale,
+    state,
+    workflow,
+    worktree,
+)
 SCOPES = (
     entry,
     git,
@@ -18,6 +33,7 @@ SCOPES = (
     hooks,
     budget,
     modules,
+    platform,
     secret,
     stale,
     state,

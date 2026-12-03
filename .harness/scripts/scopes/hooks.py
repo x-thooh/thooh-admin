@@ -21,7 +21,7 @@ from scopes.common import add, rel_to
 NAME = "hooks"
 
 PLAN = "动手前每个域说清自己管什么（PLAN）、复盘时能报哪些 code（REFLECT）；这张表与 scopes/ 源码逐条对账"
-REFLECT = ("HOOK001", "HOOK002", "HOOK003", "HOOK004", "HOOK005")
+REFLECT = ("HOOK001", "HOOK002", "HOOK003", "HOOK004", "HOOK005", "HOOK006", "HOOK007", "HOOK008")
 
 CODE_RE = re.compile(r"\b([A-Z]{3,6}[0-9]{3})\b")
 # 不是 scope，但里面的 code 字面量同样算「有人宣称会报这条」
@@ -162,6 +162,110 @@ def check_registration(mods, root, sd, findings):
             )
 
 
+
+def hooks_path(root):
+    """`.git/config` 里 `core.hooksPath` 的值；没有这一项返回 None。
+
+    直接读文件而不调 git：少一次子进程，也就不用为 GTE001 的那条约定解释目标是谁。
+    """
+    try:
+        lines = (Path(root) / ".git" / "config").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    section, value = "", None
+    for raw in lines:
+        line = raw.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip().lower()
+            continue
+        if section == "core" and line.lower().startswith("hookspath"):
+            value = line.partition("=")[2].strip()
+    return value
+
+
+def check_hooks_path(root, findings):
+    """钩子装机状态：`make init` 把 core.hooksPath 指到 .harness/git-hooks 才算装上。
+
+    判 WARN 而不是 ERROR，理由是「判据不属仓库内容」：新克隆的仓库天生没装钩子，
+    判 ERROR 会让每一次干净检出都是红的——那种门禁的结局是被 --no-verify 绕过去。
+    """
+    value = hooks_path(root)
+    if value and value.rstrip("/").endswith(".harness/git-hooks"):
+        return
+    add(findings, "WARN", NAME, ".git/config", 1, "HOOK006",
+        "`core.hooksPath` 没指向 .harness/git-hooks：钩子没装机，落笔时的 commit-msg/pre-commit 其实没跑（make init 装）")
+
+
+
+MATRIX_REL = ".harness/specs/universal-platform.md"
+# 形如 CMD00x / STATE00x 的占位符：不是编号，机器永远核验不到它
+PLACEHOLDER = re.compile(r"\b([A-Z]{3,6}[0-9]{2}[A-Za-z])\b")
+
+
+def check_matrix_refs(root, mods, findings):
+    """能力矩阵的「判定」列引用的 code 必须真的有人登记。
+
+    为什么要有它：矩阵写「这一格由某条断言判」而那条断言不存在，是最难发现的一种漂移——
+    `make check` 全绿，因为没有任何断言判「文档引用的断言是否存在」，第三方只能人工 grep。
+    本轮审计就是这么抓到三格指错、一格指向不存在的 code，所以把它变成机器判据。
+    """
+    path = Path(root) / MATRIX_REL
+    if not path.is_file():
+        return
+    registered = set()
+    for mod in mods:
+        registered |= set(getattr(mod, "REFLECT", None) or ())
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.startswith("|"):
+            continue
+        for code in sorted(set(CODE_RE.findall(line)) - registered):
+            add(findings, "ERROR", NAME, MATRIX_REL, lineno, "HOOK007",
+                f"矩阵这一格引用 {code}，但没有任何域的 REFLECT 登记它：文档在承诺一条不存在的断言")
+        # 占位符编号（CMD00x）比「引用了不存在的 code」更隐蔽：它不是合法编号，
+        # CODE_RE 匹配不到，于是绿门禁替它兜着——审计就是这么抓到 A9 的。
+        for token in sorted(set(PLACEHOLDER.findall(line))):
+            add(findings, "ERROR", NAME, MATRIX_REL, lineno, "HOOK007",
+                f"矩阵这一格用 `{token}` 这种占位符编号：它不是可核验的断言编号，"
+                "要么填真实 code，要么写 not_applicable")
+
+
+
+SEV_CLAIM = re.compile(r"`([A-Z]{3,6}[0-9]{3})`（(ERROR|WARN)）")
+SEV_IN_SRC = re.compile(r'add\(\s*findings,\s*"(ERROR|WARN)"[^)]*?"([A-Z]{3,6}[0-9]{3})"', re.S)
+
+
+def source_severity(mods):
+    """源码里每个 code 实际用过的严重度。"""
+    out = {}
+    for mod in mods:
+        try:
+            src = module_source(mod).read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for m in SEV_IN_SRC.finditer(src):
+            out.setdefault(m.group(2), set()).add(m.group(1))
+    return out
+
+
+def check_severity_claims(root, mods, findings):
+    """矩阵里明写的严重度（`` `CODE`（WARN） `` 这种紧贴写法）必须与源码一致。
+
+    为什么只认这一种写法：散文里的「= ERROR」会有历史留痕、有多种限定，正则判不准；
+    而「code 后紧跟括号严重度」是无歧义的声明，可以机器判。所以矩阵里要声明的，用这个写法写。
+    """
+    path = Path(root) / MATRIX_REL
+    if not path.is_file():
+        return
+    actual = source_severity(mods)
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        for code, sev in SEV_CLAIM.findall(line):
+            real = actual.get(code)
+            if not real or sev in real:
+                continue
+            add(findings, "ERROR", NAME, MATRIX_REL, lineno, "HOOK008",
+                f"矩阵写 {code} 是 {sev}，源码里它只报 {'/'.join(sorted(real))}：严重度声明与实现不符")
+
+
 def run(ctx, findings):
     root = Path(ctx["root"])
     sd = scopes_dir(root)
@@ -169,3 +273,6 @@ def run(ctx, findings):
     registry_rel = rel_to(root, Path(inspect.getfile(registry_module)))
     reconcile(root, sd, mods, registry_rel, findings)
     check_registration(mods, root, sd, findings)
+    check_hooks_path(root, findings)
+    check_matrix_refs(root, mods, findings)
+    check_severity_claims(root, mods, findings)

@@ -78,4 +78,49 @@ def cases():
     sc_hooks.reconcile(clean, csd, mods, "registry.py", f)
     sc_hooks.check_registration(mods, clean, csd, f)
     out.append(("HOOK00n", "正对照：目录与登记一一对应、code 全认领时不该报", bool(codes_of(f))))
+
+    f = []
+    sc_hooks.check_hooks_path(new_root({}), f)
+    out.append(("HOOK006", "core.hooksPath 没指到 .harness/git-hooks", "HOOK006" in codes_of(f)))
+    f = []
+    sc_hooks.check_hooks_path(new_root({".git/config": "[core]\n\thooksPath = .harness/git-hooks\n"}), f)
+    out.append(("HOOK006n", "正对照：hooksPath 已指向 .harness/git-hooks", "HOOK006" in codes_of(f)))
+
+    mods = [FakeScope("good", sd / "good.py", reflect=("GOOD001",))]
+    f = []
+    sc_hooks.check_matrix_refs(new_root({".harness/specs/universal-platform.md":
+                                         "| 格 | 判定 |\n| --- | --- |\n| A1 | `GHOST999` |\n"}), mods, f)
+    out.append(("HOOK007", "矩阵引用了没人登记的 code", "HOOK007" in codes_of(f)))
+    f = []
+    sc_hooks.check_matrix_refs(new_root({".harness/specs/universal-platform.md":
+                                         "| 格 | 判定 |\n| --- | --- |\n| A1 | `GOOD001` |\n| B1 | `not_applicable` |\n"}), mods, f)
+    out.append(("HOOK007n", "正对照：引用的 code 已登记、判不了的那格写 not_applicable", "HOOK007" in codes_of(f)))
+    f = []
+    sc_hooks.check_matrix_refs(new_root({".harness/specs/universal-platform.md":
+                                         "| 格 | 判定 |\n| --- | --- |\n| A9 | `CMD00x` |\n"}), mods, f)
+    out.append(("HOOK007b", "矩阵用了 CMD00x 这种占位符编号", "HOOK007" in codes_of(f)))
+
+    sev_root = new_root({
+        ".harness/scripts/scopes/sevdemo.py":
+            'NAME = "sevdemo"\n\n'
+            'def run(ctx, findings):\n'
+            '    add(findings, "WARN", NAME, "x", 1, "SEV001", "只报 WARN")\n',
+        ".harness/specs/universal-platform.md":
+            "| 格 | 判定 |\n| --- | --- |\n| A1 | `SEV001`（ERROR） |\n",
+        ".harness/scripts/scopes/common.py": "",
+    })
+    sev_mods = [FakeScope("sevdemo", sev_root / ".harness/scripts/scopes/sevdemo.py", reflect=("SEV001",))]
+    f = []
+    sc_hooks.check_severity_claims(sev_root, sev_mods, f)
+    out.append(("HOOK008", "矩阵写 ERROR 而源码只报 WARN", "HOOK008" in codes_of(f)))
+    f = []
+    sc_hooks.check_severity_claims(new_root({
+        ".harness/scripts/scopes/sevdemo.py":
+            'NAME = "sevdemo"\n\n'
+            'def run(ctx, findings):\n'
+            '    add(findings, "WARN", NAME, "x", 1, "SEV001", "只报 WARN")\n',
+        ".harness/specs/universal-platform.md":
+            "| 格 | 判定 |\n| --- | --- |\n| A1 | `SEV001`（WARN） |\n",
+    }), sev_mods, f)
+    out.append(("HOOK008n", "正对照：矩阵写的 WARN 与源码一致", "HOOK008" in codes_of(f)))
     return out

@@ -23,7 +23,7 @@ from .common import add, blank_strings, code_lines, go_package, quality_get
 NAME = "modules"
 PLAN = "业务模块清单与 `app/admin/router.go` 的注册表双向对账：多一个没注册的模块、" \
     "少一个还在注册的文件都算缺陷；模块骨架（api.go/model.go/router.go）齐不齐也在这里判"
-REFLECT = ("MOD001", "MOD002", "MOD003", "MOD004", "MOD005", "GTE001")
+REFLECT = ("MOD001", "MOD002", "MOD003", "MOD004", "MOD005", "MOD006", "PAGE001", "GTE001")
 IMPORT_RE = re.compile(r'^(?:(?P<alias>[\w.]+|\.)\s+)?"(?P<path>[^"]+)"$')
 INIT_RE = re.compile(r"\b(?P<alias>[A-Za-z_]\w*)\.Init\w*\(")
 SHAPE_FILES = ("api.go", "model.go", "router.go")
@@ -116,6 +116,55 @@ def check_gate(root, gate_rel, findings):
             "`r.Use(jwt.Gate())` 在 html/admin.Routers 之后——gin 的 Use 只对其后注册的路由生效")
 
 
+
+CODEGEN_BLOCKS = (
+    ("// codegen:imports begin", "// codegen:imports end", "import"),
+    ("// codegen:modules begin", "// codegen:modules end", "Init 调用"),
+)
+
+
+def check_codegen_blocks(registry, registry_rel, findings):
+    """`make module-new` 往两段 codegen 块里写注册；块没了，生成器就无处可写。
+
+    为什么这条要常驻：A9 的「加一个模块 = 一处声明」全靠这两段块。生成器自己会拒绝写入
+    缺失的块，但那只在有人跑 `make module-new` 时才报——块被误删后，仓库可以静默退回
+    「手改两处」的状态，而没有任何东西会响。
+    """
+    text = registry.read_text(encoding="utf-8", errors="replace")
+    for begin, end, what in CODEGEN_BLOCKS:
+        if begin in text and end in text:
+            continue
+        add(findings, "ERROR", NAME, registry_rel, 1, "MOD006",
+            f"缺 codegen 标记块（`{begin}` … `{end}`）：`make module-new` 无处写 {what} 注册，"
+            "「一处声明」静默退回手改两处")
+
+
+
+PAGE_NUM = re.compile(r'DefaultQuery\(\s*"pageNum"')
+PAGINATE = "r.Paginate("
+
+
+def check_pagination(root, findings):
+    """列表 handler 解析了 pageNum，就必须走 `r.Paginate`。
+
+    WHY: `common/r/page.go` 已经给出唯一的列表形状（`PaginationQuery` / `PageData[T]` / `Paginate`），
+    `modules/` 下 16 个目录 16/16 都在用它（集合完全相等）。另起一套解析再自己拼响应，就把
+    「统一分页」退回 N 种形状，codegen 也只能生成 N 个例外。`app/admin/api` 那套
+    `SearchTableDataParam` 是历史包袱，不在本断言范围——它要统一是另一件事。
+    """
+    base = root / "modules"
+    if not base.is_dir():
+        return
+    for api in sorted(base.rglob("api.go")):
+        try:
+            body = api.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if PAGE_NUM.search(body) and PAGINATE not in body:
+            add(findings, "ERROR", NAME, api.relative_to(root).as_posix(), 1, "PAGE001",
+                "解析了 pageNum 却没用 r.Paginate：列表形状另起一套，统一分页与 codegen 都跟着失效")
+
+
 def run(ctx, findings):
     root = Path(ctx["root"])
     quality = ctx.get("quality") or {}
@@ -130,6 +179,9 @@ def run(ctx, findings):
         add(findings, "ERROR", NAME, str(registry_rel), 1, "MOD005",
             f"路由注册表 {registry_rel} 不存在——所有对账都失去了事实源")
         return
+
+    check_codegen_blocks(registry, str(registry_rel), findings)
+    check_pagination(root, findings)
 
     prefix = module_prefix(root)
     present = find_modules(root, roots)

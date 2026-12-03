@@ -1,1 +1,74 @@
-[]
+[
+  {
+    "scope": "platform",
+    "path": "modules/auth/api.go",
+    "fingerprint": "LAY002:模块 `auth` import 了 `mon/login`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体",
+    "reason": "auth 写登录日志复用 mon/login 的 model；同上",
+    "owner": "thooh",
+    "review_by": "2026-12-31",
+    "count": 1
+  },
+  {
+    "scope": "platform",
+    "path": "modules/auth/service.go",
+    "fingerprint": "LAY002:模块 `auth` import 了 `sys/config`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体",
+    "reason": "auth 要读 sys_config 决定登录策略（验证码/锁定）；同上，抽共享包未在本轮做",
+    "owner": "thooh",
+    "review_by": "2026-12-31",
+    "count": 1
+  },
+  {
+    "scope": "platform",
+    "path": "modules/auth/service.go",
+    "fingerprint": "LAY002:模块 `auth` import 了 `sys/menu`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体",
+    "reason": "auth 建会话时按 sys_menu 生成权限树；同上",
+    "owner": "thooh",
+    "review_by": "2026-12-31",
+    "count": 1
+  },
+  {
+    "scope": "platform",
+    "path": "modules/auth/service.go",
+    "fingerprint": "LAY002:模块 `auth` import 了 `sys/org`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体",
+    "reason": "auth 与 pub 都要读 sys_org 的数据范围；同上",
+    "owner": "thooh",
+    "review_by": "2026-12-31",
+    "count": 1
+  },
+  {
+    "scope": "platform",
+    "path": "modules/auth/service.go",
+    "fingerprint": "LAY002:模块 `auth` import 了 `sys/user`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体",
+    "reason": "auth 的登录与改密流程必须读 sys_user 校验口令；把用户模型抽成共享包属于 A2 的整改，本轮只出契约不动代码",
+    "owner": "thooh",
+    "review_by": "2026-12-31",
+    "count": 1
+  },
+  {
+    "scope": "platform",
+    "path": "modules/auth/vo.go",
+    "fingerprint": "LAY002:模块 `auth` import 了 `sys/org`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体",
+    "reason": "auth 与 pub 都要读 sys_org 的数据范围；同上",
+    "owner": "thooh",
+    "review_by": "2026-12-31",
+    "count": 1
+  },
+  {
+    "scope": "platform",
+    "path": "modules/pub/api.go",
+    "fingerprint": "LAY002:模块 `pub` import 了 `sys/menu`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体",
+    "reason": "auth 建会话时按 sys_menu 生成权限树；同上",
+    "owner": "thooh",
+    "review_by": "2026-12-31",
+    "count": 1
+  },
+  {
+    "scope": "platform",
+    "path": "modules/pub/service.go",
+    "fingerprint": "LAY002:模块 `pub` import 了 `sys/menu`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体",
+    "reason": "auth 建会话时按 sys_menu 生成权限树；同上",
+    "owner": "thooh",
+    "review_by": "2026-12-31",
+    "count": 1
+  }
+]

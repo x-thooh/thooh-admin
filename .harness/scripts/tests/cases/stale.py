@@ -56,4 +56,16 @@ def cases():
     sc_stale.run(ctx_for(root, quality), f)
     out.append(("STL00n", "正对照：三方一致 + 产物齐全 + 条件注释不参与判定",
                 bool([c for c in codes_of(f) if c != "STL004"])))
+
+    model = 'package x\nfunc (A) TableName() string {\n\treturn "%s"\n}\n'
+    root = new_root({"thooh-go.sql": "CREATE TABLE `real` (id int);\n",
+                     "modules/x/model.go": model % "ghost"})
+    f = []
+    sc_stale.run(ctx_for(root, {}), f)
+    out.append(("MIG001", "model 的表在 dump 里没有 CREATE TABLE", "MIG001" in codes_of(f)))
+    root = new_root({"thooh-go.sql": "CREATE TABLE `real` (id int);\n",
+                     "modules/x/model.go": model % "real"})
+    f = []
+    sc_stale.run(ctx_for(root, {}), f)
+    out.append(("MIG001n", "正对照：表在 dump 里", "MIG001" in codes_of(f)))
     return out

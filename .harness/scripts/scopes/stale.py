@@ -7,7 +7,7 @@
   STL004  swagger `paths` 为空：文档里一条接口都没有（WARN，说明生成没跑或注解全缺）
   STL005  一个产物都没扫到（路径写错、web/ 改名）——扫不到与全绿同形（断言坑 #11）
 
-STL003 在注解集为空时登记 `not_applicable` 而不是「通过」：本仓库目前 0 条 `@Router`，
+STL003 在注解集为空时登记 `not_applicable` 而不是「通过」：本仓库现有 10 条 `@Router`（`3ac4b79` 之后），
 重新生成 swagger 是空转，拿「docs 比源码旧 260 天」当 ERROR 是假信号——会逼人把
 一条判不了的事情修成看起来修好了。判不了就说判不了。
 
@@ -27,7 +27,7 @@ from .common import add, go_files, quality_get
 NAME = "stale"
 PLAN = "会过期的引用：前端产物里被 `r.Static()` 挂载的资产还存不存在、swagger 三份元数据" \
     "（注解 / docs.go / json / yaml）是否互相一致、文档时效是否越过告警线"
-REFLECT = ("STL001", "STL002", "STL003", "STL004", "STL005")
+REFLECT = ("STL001", "STL002", "STL003", "STL004", "STL005", "MIG001")
 ANNOTATION_KEYS = {"title": "@title", "version": "@version", "description": "@description",
                    "host": "@host", "basePath": "@BasePath"}
 STATIC_MOUNT_RE = re.compile(r'\.Static\(\s*"([^"]+)"\s*,\s*".?/?([^"]*)"')
@@ -199,6 +199,40 @@ def check_swag_staleness(root, quality, findings, na):
         "跑 swag init 重新生成")
 
 
+
+TABLE_NAME = re.compile(r'func \([^)]*\) TableName\(\) string \{\s*return "([^"]+)"')
+CREATE_TABLE = re.compile(r"CREATE TABLE `([^`]+)`")
+DUMP_REL = "thooh-go.sql"
+
+
+def dump_text(root):
+    path = Path(root) / DUMP_REL
+    if not path.is_file():
+        return None
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def check_migrations(root, findings, na):
+    """model 声明的表必须能在 dump 里找到 CREATE TABLE。"""
+    names = set()
+    for go in go_files(Path(root), include_tests=False):
+        if "/.go/" in go.as_posix():
+            continue
+        try:
+            names |= set(TABLE_NAME.findall(go.read_text(encoding="utf-8", errors="replace")))
+        except OSError:
+            continue
+    text = dump_text(root)
+    if not names or text is None:
+        na.append(f"MIG001(表名 {len(names)} 个、dump {'有' if text else '无'}：判不了一半)")
+        return
+    tables = set(CREATE_TABLE.findall(text))
+    for name in sorted(names - tables):
+        add(findings, "ERROR", NAME, DUMP_REL, 1, "MIG001",
+            f"model 声明了表 `{name}`，dump 里没有它的 CREATE TABLE："
+            "全新库导入后这张表不存在，只有跑过 AutoMigrate 的机器才有")
+
+
 def run(ctx, findings):
     root = Path(ctx["root"])
     quality = ctx.get("quality") or {}
@@ -206,3 +240,4 @@ def run(ctx, findings):
     check_meta(root, quality, findings)
     check_assets(root, quality, findings)
     check_swag_staleness(root, quality, findings, na)
+    check_migrations(root, findings, na)

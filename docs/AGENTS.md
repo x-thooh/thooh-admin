@@ -11,5 +11,5 @@
 断言按三方对账判：`main.go` 注解 ↔ `swagger.json` ↔ `swagger.yaml`，谁少了一截就报，
 以 `main.go` 为准。`scope=stale`
 
-现状：全库 0 条 `@Router`，所以 `paths` 为空、时效判定登记为「判不了」而不是通过。
+现状（2026-11-20 实测）：全库 **10 条** `@Router`，集中在 `modules/auth/api.go` 与 `modules/sys/user/api.go`；`swagger.json` 的 `paths` 有 **8 条**。所以 `paths` 不为空，「时效判定」走的是 STL003 的正常分支；**注解覆盖率**（20 个 `router.go` 里只有 2 个有注解）才是没判据的那件事，见能力矩阵 A10。
 补注解是单独一轮（每个模块的 handler 都要写），别在功能提交里顺手加。

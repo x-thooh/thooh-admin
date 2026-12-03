@@ -16,12 +16,12 @@
 import re
 from pathlib import Path
 
-from .common import LOCAL_ARTIFACTS, add, build_guide, code_lines, load_json
+from .common import LOCAL_ARTIFACTS, add, build_guide, code_lines, load_json, rel_to
 
 NAME = "entry"
 PLAN = "入口文件（根与各目录 AGENTS.md）自己站得住：头部 scope/parent、目录地图与磁盘双向比对、" \
     "每条规则指向真存在的 code、派生索引不过期"
-REFLECT = ("ENT001", "ENT002", "ENT003", "ENT004", "ENT005", "ENT006", "ENT007", "ENT008")
+REFLECT = ("ENT001", "ENT002", "ENT003", "ENT004", "ENT005", "ENT006", "ENT007", "ENT008", "ENT009")
 HEADER = re.compile(r"<!--\s*agents:\s*scope=(\S+)\s+parent=(\S*)\s*-->")
 RULE_LINE = re.compile(r"^\s*(\d+)\.\s+(.*)$")
 SCOPE_TAG = re.compile(r"`scope=([A-Za-z_][A-Za-z0-9_]*)`")
@@ -161,7 +161,9 @@ def check_rules(root, findings, quality, registered):
             "硬规则节里没有编号条目——扫到 0 条规则与全绿长得一样（断言坑 #11）")
         return
     for block in blocks:
-        num = RULE_LINE.match(block).group(1)
+        # 分块取不到编号说明正则与文件形状已经脱节：报出来，不要靠 AttributeError 崩掉整个门禁
+        match = RULE_LINE.match(block)
+        num = match.group(1) if match else ""
         tags = SCOPE_TAG.findall(block)
         if not tags and "无断言" not in block:
             add(findings, "ERROR", NAME, "AGENTS.md", 1, "ENT005",
@@ -199,6 +201,31 @@ def _fix_guide(root):
 FIXERS = {"ENT007": (_fix_guide, GUIDE_REL)}
 
 
+
+REF_FILE = re.compile(r"`([\w./-]+\.(?:sql|sh))`")
+
+
+def check_refs(root, files, findings):
+    """入口里点名的 .sql / .sh 必须真的存在。
+
+    为什么只认这两类：它们是「照着做会先撞墙」的那一类文件（导入 dump、跑启动脚本）。
+    其余路径由 ENT002 的目录地图与各域自己的断言管；在这里连带判会变成一条永远在误伤的规则。
+    """
+    for path in files:
+        rel = rel_to(root, path)
+        try:
+            body = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for name in sorted(set(REF_FILE.findall(body))):
+            if (root / name).exists():
+                continue
+            if list(Path(root).rglob(Path(name).name)):
+                continue
+            add(findings, "ERROR", NAME, rel, 1, "ENT009",
+                f"入口点名了 `{name}`，但仓库里没有这个文件：照着做的人会先撞墙")
+
+
 def run(ctx, findings):
     root = Path(ctx["root"])
     quality = ctx.get("quality") or {}
@@ -211,3 +238,4 @@ def run(ctx, findings):
     check_map(root, findings)
     check_rules(root, findings, quality, set(ctx.get("registry") or ()))
     check_guide(root, findings)
+    check_refs(root, files, findings)

@@ -18,7 +18,7 @@ from scopes.common import build_guide  # noqa: E402
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("-h", "--help"):
-        print(__doc__.strip())
+        print((__doc__ or "").strip())
         return 0
     # `--root X` 与位置参数都收：Makefile 统一用 `--root`，人手敲的路径也别报错。
     if argv[:1] == ["--root"]:

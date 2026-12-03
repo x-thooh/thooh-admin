@@ -16,8 +16,10 @@
 | `hooks` | 每个域的 `PLAN`/`REFLECT` 与 scopes/ 源码逐条对账 | 快 | `scripts/scopes/hooks.py` |
 | `budget` | 工具层按角色的行数额度 | 快 | `scripts/scopes/budget.py` |
 | `modules` | 功能模块 ↔ `app/admin/router.go` 双向对账 | 快 | `scripts/scopes/modules.py` |
+| `platform` | 后端契约线：分层（LAY）、错误透传（ERR）、事务欠账代理（TXN）、GOPATH 泄漏（PLT）；产物侧引用：挂载点存在（STL006）、死产物与保留清单（STL007）、菜单↔产物键（MENU001）。产物三条曾单独成域，因为新建域名让 pyright 的包解析一直失败（见提交 310ff11），已并回本域；code 前缀随出生地保留 | 快 | `scripts/scopes/platform.py` |
 | `secret` | 凭据入库、弱默认、本地覆盖文件 | 快 | `scripts/scopes/secret.py` |
 | `stale` | swagger 三方一致、web 产物引用、生成物时效 | 快 | `scripts/scopes/stale.py` |
+| `git` | 直接 `git -C` 的调用要么摘掉钩子环境（env=gitenv.clean()），要么注明目标就是本仓库 | 快 | `scripts/scopes/git.py` |
 | `state` | 状态层是真的：看板形状与闭集、完成态可核验证据、INDEX 与现算一致 | 快 | `scripts/scopes/state.py` |
 | `worktree` | 一个任务一棵树是真的：树—分支—看板三边对得上，收尾不半途 | 快 | `scripts/scopes/worktree.py` |
 | `build` | go build / vet / gofmt / go 指令 / 证据时效 | 慢 | `scripts/scopes/build.py` |
@@ -31,14 +33,19 @@
 | # | 规则 | 断言 | 严重度 | 反向样本 |
 | --- | --- | --- | --- | --- |
 | 1 | 命令只从 `Makefile` 走 | `scope=cmd`：CMD001 表里有 target 里没有、CMD002 target 有表里没登记、CMD003 Makefile 指向不存在的脚本、CMD004 脚本既不当命令也不被引用、CMD005 样本为 0 或缺输入 | ERROR | CMD001–CMD005（各一条独立夹具）+ CMD00n 三方一致正对照 |
-| 2 | 模块要在两处登记 | `scope=modules`：MOD001 未注册、MOD002 死引用、MOD003 只 import 不挂、MOD004 形状不完整、MOD005 样本为 0 | ERROR | `make selftest`：MOD001–MOD005、MOD003c（注释里的挂载不算）、MOD00n 正对照 |
+| 2 | 模块要在两处登记 | `scope=modules`：MOD001 未注册、MOD002 死引用、MOD003 只 import 不挂、MOD004 形状不完整、MOD005 样本为 0、MOD006 缺 codegen 标记块（`make module-new` 无处写注册）、PAGE001 `modules/` 下的列表 handler 解析了 `pageNum` 却没走 `r.Paginate`（另起一套列表形状） | ERROR | `make selftest`：MOD001–MOD006、PAGE001、MOD003c（注释里的挂载不算）、MOD00n / MOD006n / PAGE001n 正对照 |
 | 2a | 全局鉴权门不能被删或挪后 | `scope=modules`：GTE001（`r.Use(jwt.Gate())` 缺失或在 html/admin.Routers 之后） | ERROR | `make selftest`：GTE001（注释掉）、GTE001b（顺序颠倒）、GTE001n 正对照 |
-| 3 | 提交前 `make check` 退出码 0；合并前 `make check-all` | `scope=build`：BLD003 编译/vet 失败、BLD005 未 gofmt；BLD001/BLD002 证据缺失与过期为 WARN（留痕是流程账，不当提交门）。`.harness/git-hooks/pre-commit` 由 `make init` 通过 `core.hooksPath` 装上，跑快域 | ERROR / WARN | BLD003、BLD005、BLD001、BLD002 + 两条正对照 |
+| 2b | 分层单向：`gin.Context` 只进 api 层，模块之间不引对方本体（D-26） | `scope=platform`：LAY001 持久化层 import gin（WARN，存量 4 个文件）、LAY002 模块 import 另一个含 api.go/service.go 的模块包（ERROR；存量 **8 条**已逐条盖章进 `accepted.json`，复查 2026-12-31，门禁显示为 `WARN 基线内`；新欠当场拦） | ERROR / WARN | `make selftest`：LAY001 造 `model.go` 带 gin、LAY002 造跨模块 import、LAY001n/LAY002n 正对照（引共享模型包不报） |
+| 2f | 矩阵明写的严重度必须与断言实现一致 | `scope=hooks`：HOOK008（矩阵里 `` `CODE`（WARN） `` 紧贴写法声明严重度、与源码实际报的不符 = ERROR） | ERROR | HOOK008（矩阵写 GOOD001 是 ERROR，源码只报 WARN）+ HOOK008n 正对照 |
+| 2e | 能力矩阵引用的断言必须真实存在 | `scope=hooks`：HOOK007 两支——矩阵「判定」列引用的 code 没有任何 `REFLECT` 登记（ERROR）、用 `CMD00x` 这类字母后缀占位符当编号（ERROR，机器永远核验不到它） | ERROR | HOOK007（矩阵写 GHOST999）、HOOK007b（矩阵写 CMD00x 占位符）+ HOOK007n 正对照 |
+| 2d | 仓库内不许出现 GOPATH 泄漏（`.go/`） | `scope=platform`：PLT001（判 WARN；`.gitignore` 的 `.*` 挡住了入库，但一次 `git add -A` 就会把上万个模块缓存写进 `.git`） | WARN | PLT001 + PLT001n 正对照 |
+| 2c | 错误不裸透传；原子性靠事务而不是回删补偿（D-26） | `scope=platform`：ERR001 api 层把 `err.Error()` 直接塞进返回（WARN，存量 223 处）、TXN001 `model.go`/`service.go` 用 `defer`+`recover()` 兜底补偿（WARN）。**判不了**：「这一次写了几张表、该不该开事务」静态分析判不了，留待 application 层落地后加断言 | WARN | ERR001、TXN001 各一例；ERR001n（service 层写日志的 `err.Error()` 不报）、TXN001n（只有 defer 无 recover 不报） |
+| 3 | 提交前 `make check` 退出码 0；合并前 `make check-all` | `scope=build`：BLD003 编译/vet 失败、BLD005 未 gofmt；BLD001/BLD002 证据缺失与过期为 WARN（留痕是流程账，不当提交门）。`.harness/git-hooks/pre-commit` 由 `make init` 通过 `core.hooksPath` 装上，跑快域 `scope=hooks`：HOOK006 `core.hooksPath` 没指向 `.harness/git-hooks`（判 WARN：钩子装机是每台机器的状态，新克隆天生没装，判 ERROR 会让干净检出永远是红的） | ERROR / WARN | BLD003、BLD005、BLD001、BLD002、HOOK006 + 正对照 |
 | 4 | go 指令不低于 `go_version_min` | `scope=build`：BLD006 | ERROR | BLD006 + BLD006n |
 | 5 | 密钥与本地覆盖配置不入库 | `scope=secret`：SEC001 高熵、SEC002 弱默认（WARN）、SEC003 覆盖文件被跟踪、SEC004 样本为 0、SEC005 高熵键只在 gitignore 排除的本地文件里（WARN，点名不判入库） | ERROR / WARN | SEC001、SEC001b（未跟踪且没被排除→仍算入库）、SEC002、SEC003、SEC004、SEC005 + SEC00n（`${...}` 占位符不报） |
-| 6 | 生成物跟着源码走 | `scope=stale`：STL001 三方元数据一致、STL002 产物引用齐全、STL003 时效（限时）、STL004 paths 空（WARN）、STL005 样本为 0 | ERROR / WARN | STL001、STL002、STL004、STL005、STL00n。**STL003 无样本**：要跨天提交才造得出来，见下「判不了」 |
+| 6 | 生成物跟着源码走 | `scope=stale`：STL001 三方元数据一致、STL002 产物引用齐全、STL003 时效（限时）、STL004 paths 空（WARN）、STL005 样本为 0；`scope=platform`：STL006 `r.Static()` 的挂载目标不存在（WARN）、STL007 `web/` 下有目录没被任何 `r.Static()` 覆盖且没在 `.harness/specs/web-artifacts.json` 里逐条写理由保留（WARN）、MENU001 `sys_menu.component` 的键在 `web/admin` 产物里不存在、MIG001 model 的 `TableName()` 在 dump 里没有 `CREATE TABLE` | ERROR / WARN | STL001、STL002、STL004、STL005、STL00n、STL006、STL006n、STL007、STL007n（保留清单里的目录不报）、MENU001、MENU001n、MIG001、MIG001n。**STL003 无样本**：要跨天提交才造得出来，见下「判不了」 |
 | 7 | 账本只减不增、豁免要盖章 | `scope=baseline`：BASE011 格式/必填、BASE012 过期、BASE013 上升、BASE014 可刷新（WARN） | ERROR / WARN | BASE011、BASE011b、BASE012、BASE013 + BASE00n 零基线正对照 |
-| 8 | 入口与磁盘对齐 | `scope=entry`：ENT001/002 header、ENT003 行数、ENT004 地图双向、ENT005 规则无载体、ENT006 未注册 scope、ENT007 派生索引、ENT008 样本为 0 | ERROR | ENT001–ENT008 + ENT00n 正对照 |
+| 8 | 入口与磁盘对齐 | `scope=entry`：ENT001/002 header、ENT003 行数、ENT004 地图双向、ENT005 规则无载体、ENT006 未注册 scope、ENT007 派生索引、ENT008 样本为 0、ENT009 入口里点名的 `.sql`/`.sh` 必须真存在（判据只认这两类：照着做会先撞墙的那一类） | ERROR | ENT001–ENT009 + ENT00n / ENT009n 正对照 |
 | 9 | 结论 = 命令 + 退出码 + 完整输出 | `scope=build`：BLD001/BLD002 管证据在不在、新不新；证据内容本身是不是真的判不了（脚本不能替人相信一句话） | WARN | BLD001、BLD002 |
 | 10 | 一次一类修改；一个任务一棵树，看板先登记再开树 | `scope=worktree`：WKT001 任务已 done 而树还在（收尾做了一半；**按「这份工作合进主树没有」分两档**——还没合进去是 ERROR，done 与未落地互相矛盾、撤它就是删掉没做的事；已合进去只 WARN，因为提交途中的树本来就是 dirty，把「脏」也当 ERROR 会把「标记 done 再提交」这一步自己挡在门外）、WKT002 树在看板里没人登记或任务还挂 open/blocked（顺序反了）、WKT004 树的分支既不是 `task/<id>` 也不是目录名。**判不了**：「忘了开树」（任务可能在别人机器上做）、「改前 `git status` 干净」 | ERROR / WARN | WKT001（已合并 → WARN 且消息点名 `make task-done`）、WKT001b（已合并但还有没提交的东西 → 仍 WARN，消息要点名那笔改动）、WKT001c（未合并 → ERROR）、WKT002（无对应任务 + status=open 两式）、WKT003、WKT004 + WKT00n 树—分支—看板对齐正对照 |
 | 11 | 判不了就说判不了 | 各域的样本守卫（MOD005 / SEC004 / STL005 / ENT008 / CMD005 / MSG005）+ `not_applicable` 清单；BLD004 两条分支——Go 工具链缺失、排除本地产物后没有 .go 可判——都走 WARN 并登记 | ERROR / WARN | 每条样本守卫都在 selftest 里单独造一例「目录为空」；BLD004 造得出「没有 .go」这一支，「工具链缺失」那一支故意不造（等于依赖坏环境） |
@@ -70,7 +77,7 @@ code 的命名本身也是一条规矩：**3–6 个大写字母 + 三位数字*
 
 | 情形 | 现在怎么处理 |
 | --- | --- |
-| `@Router` 注解为 0（当前全库如此） | STL003 登记 `stale:swagger 时效` 为判不了，不拿「docs 比源码旧」当 ERROR |
+| `@Router` 注解只有 10 条、集中在 2 个文件（`modules/auth/api.go`、`modules/sys/user/api.go`），而模块有 20 个 `router.go` | 注解集非空，STL003 走正常分支（时效该判就判）；**覆盖率不足**与「注解↔真实路由一致」没有判据，登记在能力矩阵 A10 |
 | `--scope baseline` 单查 | 上游没跑，降级与新欠判不了；调度器输出里明说 |
 | 没有 git（导出、裸文件目录） | BASE013、BLD002、STL003 全报 WARN + 判不了；STATE006 的 `commit:` 证据同此处理 |
 | 拿不到 worktree 清单，或某棵树读不出分支 | WKT003 报 WARN 并登记 `worktree:…` 为判不了——有树却对不上账时不许沉默 |
@@ -89,7 +96,8 @@ code 的命名本身也是一条规矩：**3–6 个大写字母 + 三位数字*
 - `.harness/baseline.txt`：首版为空（零基线）。bootstrap 当天的 ERROR 要么修掉，要么逐条进 `accepted.json`。
 - `.harness/accepted.json`：`scope`/`path`/`fingerprint`/`count`/`reason`/`owner`/`review_by` 全必填。
   指纹 = `code:` + 消息里数字抹成 `#`；改消息措辞等于作废一条已盖章的豁免（BASE012/BASE011 会追）。
-- 现存 0 条。原有的一条（`config.yaml` 的 `jwt.secret`，SEC001 高熵入库）在 T-19a 之后**没有对应的
+- 账本 `.harness/baseline.txt` 现存 **0 条**；豁免 `.harness/accepted.json` 现存 **8 条**（全部是 `platform`/LAY002 的跨模块耦合，见能力矩阵 A2）。两本账分开读，别把 0 与 8 当成矛盾。
+- baseline 的历史：原有的一条（`config.yaml` 的 `jwt.secret`，SEC001 高熵入库）在 T-19a 之后**没有对应的
   发现了**，于是刷掉（前后条数 1 → 0，写在门记录 20261029T012600Z）。刷它是因为豁免的前提没了，
   不是因为密钥问题解决了——轮换与历史值仍挂看板 T-6，见上「判不了」表。
 

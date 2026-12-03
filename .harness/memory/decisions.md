@@ -355,3 +355,137 @@
 - 理由：定时任务是运维动作，样例会随 dump 进客户库，容易变成「没人要的僵尸任务」。
 - 被否：代码里写死默认任务（客户库口径不可控）；dump 送样例（同上）。
 - written_by: goal 收尾 / version: 1 / supersedes: — / status: active
+
+## D-26 模块内四层固定命名，gin 只进 api.go；模块声明收敛到一处
+
+- 选了什么：
+  ① 一个模块内部固定四层，名字不许自创：`api.go`（interface，唯一允许 import gin 的地方）、
+     `service.go`（application，事务边界只在这里）、`model.go`（持久化，gorm 模型与查询）、
+     `domain.go`（可选，纯业务规则与类型，零框架 import）。依赖单向：api → service → model/domain。
+  ② 模块挂载声明收敛到一处 `module.go`（导出 `Module{Name, Prefix, Init}`），**【本条已被 D-31 作废，以 D-31 为准】**
+     `app/admin/router.go` 的注册段由 `make module-new` 生成，标 `// codegen:modules begin/end`；
+     人不再手写 import + `xxx.Init(e)` 两处。
+  ③ 跨模块只许三种引用：对方导出的共享模型包（如 `modules/sys/actor`）、`common/`、`pkg/`；
+     不许 import 对方 `api.go`/`service.go` 里的符号。
+- 理由：现状是「加模块改两处、漏一处编译照过路由静默不存在」（20 个 `router.go`、106 处注册全靠手写），
+  且 `app/admin/model` 25 个文件里 4 个 import gin——框架对象已渗到持久化层。矩阵 A1/A2 是「万能」的地基：
+  加一个模块的成本必须是一处声明，纠正一处分层错误必须能被断言抓住。
+- 被否：在模块里另造空 `domain/` 目录（空层只是装饰，A2 的断言会立刻把它变成噪音）；
+  引入 Wire 生成 DI（当前无多实现、无生命周期，收益不抵生成物）；运行时反射扫描注册
+  （编译期注册可 grep、可审、出错在编译期）。
+- 代价：① 存量模块里 model 层直接做业务（如 `AddRolesByUser` 里 panic、`SaveUser` 里 defer 补偿）
+  要逐个下沉到 service，`LAY001` 上线当天就有存量命中，只能进 baseline 逐条递减；
+  ② ~~`module.go` 是新增文件，codegen 初版只覆盖标准 CRUD 形状，非标准模块仍手写~~（随第②条一同作废，见 D-31；实际代价是「非标准模块仍手写」这一半，仍在）；
+  ③ 跨模块复用逻辑要从 api 层搬成独立包，短期出现重复代码。
+- written_by: goal task-3 / version: 1 / supersedes: — / status: active
+## D-27 断言落点：快域优先，前提物缺失就登记 not_applicable
+
+- 选了什么：
+  ① 断言落在 `make check` 跑得到的快域里。所以「仓库根漏进 `.go/`」判在 `platform`
+     （PLT001）而不是 `build`——`build` 是慢域，`check` 跳过它，泄漏在提交时不可见。
+  ② 判据的前提物不存在时，登记 `not_applicable` 并写清「等什么」，**不**判 WARN、
+     不**进**账本、不**进**豁免。矩阵里 A3/A6/A7/A8/B1 五格走这条（A11 已升为 `PAGE001` 断言，不再属此列）。
+  ③ 判不了的理由写在 `platform.py` 的 `WAITING` 里，跟着代码走，不和文档分家。
+- 理由：`baseline.txt` 首版必须为空（「开张即免罪」是它明确禁止的用法）；`accepted.json`
+  是逐条盖章用的，不该拿它收纳「以后可能能判」的格子。前提物缺失与「通过」必须分得开：
+  一次 `make check` 的输出里这两件事长得一样，人就会把后者当前者。
+- 被否：给未实现的断言先判 WARN 占位（WARN 会被当成「已知旧账」，而它其实是「判不了」）；
+  把六格塞进 accepted.json（那是给存量缺陷盖章，不是给缺失的判据盖章）。
+- 代价：`not_applicable` 会一直挂在输出里直到对应能力落地；谁想让它消失，只能真去实现能力。
+- written_by: goal task-4 / version: 1 / supersedes: — / status: active
+
+## D-28 make module-new：注册表由生成器写，块内禁手改
+
+- 选了什么：
+  ① `make module-new NAME=<name>` 生成 `modules/<name>/{api,model,router}.go`，并把
+     import 与 `<name>.Init(e)` 写进 `app/admin/router.go` 的两段 codegen 块
+     （`// codegen:imports begin/end`、`// codegen:modules begin/end`）。
+  ② 块内禁手改：下次生成会覆盖。块外照旧由人维护。
+  ③ 生成物天生过 D-26 的断言：`model.go` 不 import gin（LAY001）、`api.go` 不把
+     `err.Error()` 交给客户端（ERR001）、不生成 `defer`+`recover` 兜底（TXN001）。
+  ④ 生成器自己就是守卫：找不到两段 codegen 块、模块目录已存在、模块名不合规，一律拒绝并说明，
+    不猜位置硬插——硬插的后果正是「编译照过、路由静默不存在」的另一种形状。
+- 理由：A1 的「两处改」是这批断言里唯一靠人记性的一环，MOD001/MOD003 只能事后报，
+  不能在落笔时拦。把注册交给生成器，就把「漏一处」从流程问题变成不可能事件。
+- 被否：运行时反射扫描自动注册（编译期可见的注册表可 grep、可审，反射把错误推到启动时）；
+  引入 `module.go` 声明文件 + 代码生成注册表（多一层生成物，收益与 ① 相同而文件更多）。
+- 代价：① codegen 只覆盖标准 CRUD 形状，非标准模块仍要手写，手写时仍要自己写进 codegen 块；
+  ② 块内被手改后生成器会覆盖，改动会静默丢失——所以 `modules/AGENTS.md` 里明写禁手改；
+  ③ 生成器不建表、不写 dump、不生成菜单，那三件事仍由 MIG001/MENU001 事后判。
+- written_by: goal task-5 / version: 1 / supersedes: — / status: active
+## D-29 前端产物即契约：源码不可得，用版本戳把产物对回构建源
+
+- 推荐方案（2026-11-20 采纳）：`web/` 产物即契约。在 web 侧写一份版本戳（`web/admin/BUILD.txt`：
+  构建源 commit 或「不可知」+ 首次入库 commit + UTC 时间 + 构建工具版本）。源码仓将来可选，
+  不阻塞本仓交付。判据 `WEB001`（产物目录缺版本戳 = ERROR）与版本戳同一天上线。
+- 替代方案与被否理由：
+  ① 源码入库单仓（本仓直接收前端源码）：**不可执行**。T-42 的三处证据——本机无 `src/` 与
+     `package.json`、git 全历史 0 个 `.vue`、上游 `zsvg-com/vben-web` 与 `thooh` 系列公开仓
+     的路由键体系都不匹配本产物。
+  ② 独立源码仓 + 产物入库：比推荐方案多一条「能重建」，但需要真实源码仓与凭据；
+     拿到即升级为这一方案，不推翻推荐方案（两者拍的入场物相同，只是多一个上游）。
+  ③ 明确不承诺前端：等于丢掉「万能后台」的界面那一半，`MENU001`（菜单↔产物键）也失去意义。
+- 回滚路径：版本戳是纯新增文件，删掉即回到今天的状态；在 `WEB001` 上线之前，产物变更没有
+  任何自动化守卫，回滚手段只有 `git revert` 那一笔提交。
+- 落地代价：① 页面内容无源码可审、无 `.map` 可追，定位只能靠产物二分与浏览器实测；
+  ② 版本戳只回答「产物对应哪个构建源」，回答不了「这行为什么这么写」；
+  ③ 每次产物更新都要手工改版本戳，忘改就等于版本戳撒谎——所以 `WEB001` 上线时要同时判
+  产物目录指纹，而不是只判「有没有这个文件」。
+- 何时重开：拿到真实前端源码，或拿到授权按 dump 口径重建 `web/admin`。
+- written_by: goal task-6 / version: 1 / supersedes: — / status: active
+## D-30 部署形态：dump 是交付基线，migrate 只是补丁通道
+
+- 选了什么：
+  ① 全新库以 `thooh-go.sql` 为准：compose 用 initdb 把它挂进容器，**只在数据目录为空时执行**；
+  ② 已有库的升级走 `make migrate`（`cmd/migrate`），当前只覆盖 `sys_group`/`sys_group_cate`/
+     `sys_group_actor` 三张；其余表的变更要手写 `ALTER` 并同步 dump；
+  ③ compose 三件里只有 `webapp` 发布宿主机端口（`"${THOOH_PUBLIC_PORT:-8080}:8080"`，`docker-compose.yml:16`）；
+     `mysql:8.0` 与 `redis:7-alpine` 不发布任何端口，只在 compose 内部网络可达。
+     **改事实留痕**：原文把三类服务一并说成不发布端口，与 `webapp` 的 `ports:` 相反——审计据此推翻；
+  ④ 服务启动不做 `AutoMigrate`（改表是显式动作，不是副作用）。
+- 理由：交付一个可复现的库状态（一份 dump），比交付一串必须按顺序执行的迁移脚本更容易在客户机
+  验证——客户机只需要 docker，不需要 Go，也不需要记得跑第几步。
+- 被否：把 41 张表全部塞进 `AutoMigrate`。它对索引/约束/列改类型的表达力不如手写 SQL，
+  改列类型有丢数据风险，而且会与 dump 互相打脸（同一张表，两处口径）。
+- 代价：① 已有库升级仍需人工判断哪些表要 `ALTER`——这个缺口已登记看板 `T-45`，本轮只登记不实施；
+  ② 改了 dump 必须清数据卷才生效，而那条命令**会删库**，误操作代价极高；
+  ③ `mysql`/`redis` 不发布端口，意味着本机 `go run` 连不上 compose 起的库与缓存，只能在容器里跑 `make up`；
+     对外只有 `webapp` 那一个端口。
+- 何时重开：客户机数量增长到「手工 ALTER 变成运维事故」时，把 migrate 扩成全量，或引入版本化
+  迁移工具（那时 dump 退化成「基线快照」而不是唯一来源）。
+- written_by: goal task-8 / version: 1 / supersedes: — / status: active
+## D-31 放弃 module.go 声明文件，注册改由 codegen 块承担
+
+- 决策：D-26 的第②条（模块挂载声明收敛到 `module.go`，导出 `Module{Name, Prefix, Init}`）**作废**。
+  实际落地的是 `app/admin/router.go` 里的两段 codegen 块
+  （`// codegen:imports begin/end`、`// codegen:modules begin/end`），由 `make module-new` 写入，块内禁手改。
+- 理由：写 D-26 时假设「一处声明」必须先有一个声明文件；真正动手后看清了，注册的唯一困难是
+  「漏改第二处」，而两段 codegen 块加生成器已经消除漏改，再引入 `module.go` 只是多一层生成物
+  与一层间接。D-28 的被否项写的是同一结论——两条 ADR 因此互相矛盾，以本条为准（审计 2026-11-20 指出）。
+- 被否：保留 `module.go` 但不让生成器写它（等于两个注册源，谁对谁错无法判）；删掉 codegen 块、只留
+  `module.go`（那就得引入反射或运行期扫描才能挂载路由，错误从编译期推到启动期）。
+- 代价：`router.go` 的注册段是「生成器拥有」的，人改会被覆盖——所以 `modules/AGENTS.md` 明写禁手改。
+- written_by: goal 审计返工 / version: 1 / supersedes: D-26 第②条 / status: active
+## D-32 证据只留最新一份：陈旧快照不许冒充现状
+
+- 决策：`.harness/deliverables/evidence/` 只保留最近一次的 `verify-*.txt`；产生新证据时删掉旧的。
+  **例外**：被看板 `evidence: path:…` 引用的那份不能删——删了 `STATE006` 会当场报「文件没了，这条 done 就没人认」。
+  删之前先 `grep path: .harness/tasks/board.json`，把被引用的挑出来留。
+  这条规则由 `make evidence` 自己执行（生成新证据后立刻裁掉旧的），不靠人记。
+- **历史记录不可改**：`.harness/deliverables/gates/` 下的门记录被看板 `path:` 引用，删了就触发 `STATE006`；
+  它们记的是「当时门禁打印了什么」，与当前事实不同是正常的，**不构成现状陈述**。
+  所以拿它们去核对现状会读到过期结论——要核现状读矩阵与最新一份证据。
+  旧快照在 git 历史里仍可查（`git log -- .harness/deliverables/evidence/`），不丢证据链。
+- 理由：证据是「那一刻门禁打印了什么」的快照，不是现状陈述。但一个已入库、又被后续修复推翻的
+  断言留在目录里，第三方 grep 到的就是一句假话——审计正是这样抓到一条被撤回的注解计数在 4 份
+  旧证据里存活。**留最新 = 唯一权威，留全部 = 每个旧结论都要读者自己判断哪份算数。**
+- 被否：给旧证据加「已过期」前缀或头注（快照被改就不再是快照，篡改证据比删证据更坏）；
+  全删（那等于没有证据，停机判据失效）。
+- 代价：中间过程的逐次数字不可在目彔里直接对比，只能翻 git 历史；因此每次结论变化都要在
+  `decisions.md` 或提交信息里写明「从什么改到什么、为什么」。
+- written_by: goal 审计返工 / version: 1 / supersedes: — / status: active
+
+
+
+
+
