@@ -5,7 +5,7 @@
 
 ## 下一步（看板）
 
-- 看板更新于 2026-12-03，共 44 条：open 1、doing 1、blocked 1、done 41
+- 看板更新于 2026-12-03，共 46 条：open 3、doing 1、blocked 1、done 41
 - 高优先级未完成（逐条点名，不写概括句）：
   - `T-43` 鉴权门只校验 token 不校验权限：任何登录用户可调用全部写接口
   - `T-45` make migrate 只覆盖 3 张表，README 却写「升级已有库前先跑 make migrate」
