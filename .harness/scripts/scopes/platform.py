@@ -5,25 +5,17 @@
   ERR001  `err.Error()` 被直接塞进响应（裸错误透传）：客户端看到的报错不可判类型
   TXN001  `model.go` / `service.go` 用 `defer` + `recover()` 兜底补偿：事务欠账的代理形态
 
-严重度为什么不全用 ERROR（D-26 的代价栏已写明，这里是它的落地）：
+严重度为什么不全用 ERROR：LAY001/ERR001/TXN001 落地当天就有存量（4 个文件 import gin、223 处裸
+`err.Error()`、`SaveUser` 的 defer 补偿），判 ERROR 会让 `make check` 第一天就红，而账本首版必须为空，
+所以存量走 WARN（`check-strict` 后可升）。LAY002 判 ERROR：8 条存量已逐条盖章进 `accepted.json`。
 
-  LAY001 / ERR001 / TXN001 在落地当天就有存量（model 层 4 个文件 import gin；裸 `err.Error()`
-  223 处；`SaveUser` 的 defer 补偿）。把它们判成 ERROR 会让 `make check` 从第一天起就是红的，
-  而 `baseline.txt` 首版必须是空的——「把当天的错误整表灌进来不是记账，是开张即免罪」。
-  所以存量走 WARN：看得见、不阻断、`make check-strict` 后可升 ERROR。
-  LAY002 判 ERROR：存量 8 条已逐条盖章进 `accepted.json`（`WARN 基线内`，复查 2026-12-31），新欠当场就拦。
-
-判据边界（判不了的不硬判）：
-  * LAY001 只看「持久化层」这两个形状（`model.go` 与 `*/model/*.go`），不猜 `api.go` 里
-    那些本来就该持有 `gin.Context` 的文件。
-  * ERR001 只认 `api` 这一层（`api.go` 与 `*/api/*.go`），不判 `service`/`model` 内部
-    写日志时的 `err.Error()`——那里是排障用的，不是给客户端的。
-  * TXN001 判的是「用 recover 兜底」这个形态，不是「该不该开事务」。一次写了几张表、
-    要不要原子，静态分析判不了，那条留在能力矩阵 A4 里等 application 层落地。
+判据边界：LAY001 只看 `model.go` 与 `*/model/*.go`；ERR001 只认 `api.go` 与 `*/api/*.go`；
+TXN001 判「用 recover 兜底」这个形态，不是「该不该开事务」（后者静态判不了，留在矩阵 A4）。
 """
 
 import json
 import re
+import subprocess
 from pathlib import Path
 
 from scopes.common import add, go_files, go_imports, go_src, rel_to
@@ -36,7 +28,7 @@ PLAN = ("后端契约线：持久化层不许 import gin（LAY001）、模块之
         "产物引用：r.Static 挂载点必须存在（STL006）、web/ 下未被挂载的目录要么删要么登记保留（STL007）、"
         "sys_menu 指向的前端模块键必须在产物里存在（MENU001）")
 
-REFLECT = ("LAY001", "LAY002", "ERR001", "TXN001", "PLT001",
+REFLECT = ("LAY001", "LAY002", "ERR001", "TXN001", "PLT001", "PLT002",
            "STL006", "STL007", "MENU001")
 
 GO_CODES = ("LAY001", "LAY002", "ERR001", "TXN001", "PLT001")
@@ -203,6 +195,44 @@ WAITING = (
 )
 
 
+
+MATRIX_REL = ".harness/specs/universal-platform.md"
+NUM_LINE = re.compile(r"^(find|grep)\b.*#\s*(\d+)\s")
+PIPE_HEADS = frozenset({"find", "grep", "wc", "sort", "head", "cut", "uniq"})
+
+
+def cmd_is_safe(cmd):
+    """只放行白名单起头的管道段，禁 `;`/`&&`/`$(`：跑的是文档里的命令，范围必须比 shell 小。"""
+    bare = re.sub(r"'[^']*'|\"[^\"]*\"", "", cmd)  # 引号内的竖线是 grep 交替式，不是管道
+    if re.search(r";|&&|\$\(", bare):
+        return False
+    return all(h in PIPE_HEADS for h in re.findall(r"(?:^|\|)\s*([A-Za-z]+)", bare))
+
+
+def check_matrix_numbers(root, findings):
+    """矩阵「复核命令」块的期望值必须与实跑一致——「现状」栏全是这些数字，靠人手跑必然漂。"""
+    path = root / MATRIX_REL
+    if not path.is_file():
+        return
+    for lineno, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        m = NUM_LINE.match(raw.strip())
+        if not m:
+            continue
+        cmd = raw.split("#", 1)[0].strip()
+        if not cmd_is_safe(cmd):
+            add(findings, "ERROR", NAME, MATRIX_REL, lineno, "PLT002",
+                "复核命令越过白名单（只许 find/grep 起头，禁 `;` `&&` `$(`）")
+            continue
+        # WHY 用 shell：复核命令自带管道；边界由 cmd_is_safe 的白名单与禁令牌给，cwd 钉仓库根。
+        # nosemgrep: python.lang.security.audit.subprocess-shell-true.subprocess-shell-true
+        proc = subprocess.run(cmd, shell=True, cwd=str(root), capture_output=True, text=True)
+        words = (proc.stdout or "").split()
+        got = words[-1] if words else ""
+        if got != m.group(2):
+            add(findings, "ERROR", NAME, MATRIX_REL, lineno, "PLT002",
+                f"复核命令期望 {m.group(2)}，实跑 {got or '空'}：数字漂了")
+
+
 def run(ctx, findings):
     root = Path(ctx["root"])
     na = ctx.setdefault("not_applicable", [])
@@ -211,6 +241,7 @@ def run(ctx, findings):
     check_mount_targets(root, findings)
     check_web_dirs(root, findings, na)
     check_menu(root, findings, na)
+    check_matrix_numbers(root, findings)
     leak = root / ".go"
     if leak.is_dir():
         add(findings, "WARN", NAME, ".go", 1, "PLT001",

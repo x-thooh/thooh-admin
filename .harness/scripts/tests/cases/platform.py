@@ -103,4 +103,14 @@ def cases():
         ("MENU001n", "正对照：component 在产物键里",
          "MENU001" in codes({"thooh-go.sql": DUMP % "real/index",
                              "web/admin/static/js/app.js": JS})),
+
+        ("PLT002", "复核命令的期望值与实跑不符",
+         "PLT002" in codes({".harness/specs/universal-platform.md":
+                            "```bash\ngrep -c a f.txt  # 9   A1\n```\n", "f.txt": "a\na\n"})),
+        ("PLT002n", "正对照：期望值与实跑一致",
+         "PLT002" in codes({".harness/specs/universal-platform.md":
+                            "```bash\ngrep -c a f.txt  # 2   A1\n```\n", "f.txt": "a\na\n"})),
+        ("PLT002b", "复核命令越过白名单",
+         "PLT002" in codes({".harness/specs/universal-platform.md":
+                            "```bash\ngrep -c a f.txt | sh  # 2   A1\n```\n", "f.txt": "a\na\n"})),
         ]
