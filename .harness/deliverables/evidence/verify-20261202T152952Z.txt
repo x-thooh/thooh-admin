@@ -1,9 +1,0 @@
-# 命令：make check-all
-# UTC：2026-12-02T15:29:52Z
-# commit: 73e72408d37a03e1fdbc18e78afc00e55443e381
-# 工作区：
-# 首条未提交改动：
-# 退出码契约：0 = 无 ERROR，1 = 有 ERROR，2 = 前置条件不满足
-
-0 ERROR, 0 WARN  (scopes: entry, git, commit, cmd, workflow, hooks, budget, modules, secret, stale, state, worktree, build, baseline; mode: normal)  无断言项见 AGENTS.md「硬规则」与 .harness/specs/standards.md
-exit=0
