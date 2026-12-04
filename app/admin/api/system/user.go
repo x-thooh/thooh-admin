@@ -295,8 +295,7 @@ func AvatarHandler(context *gin.Context) {
 
 	file, errLoad := context.FormFile("avatarfile")
 	if errLoad != nil {
-		msg := "获取上传文件错误:" + errLoad.Error()
-		context.JSON(http.StatusOK, R.ReturnFailMsg(msg))
+		R.FailParam(context, errLoad)
 		return
 	}
 
@@ -512,8 +511,7 @@ func ExportExport(context *gin.Context) {
 func ImportUserData(context *gin.Context) {
 	file, _, errLoad := context.Request.FormFile("file")
 	if errLoad != nil {
-		msg := "获取上传文件错误:" + errLoad.Error()
-		context.JSON(http.StatusOK, R.ReturnFailMsg(msg))
+		R.FailParam(context, errLoad)
 		return
 	}
 

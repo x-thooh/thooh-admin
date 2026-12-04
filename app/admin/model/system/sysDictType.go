@@ -90,7 +90,7 @@ func FindTypeDictById(dictId string) SysDictType {
 	var dictType SysDictType
 	err := mysql.MysqlDb().Where("id = ?", dictId).First(&dictType).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return dictType
 }
@@ -101,7 +101,7 @@ func SaveType(dictType SysDictType) R.Result {
 	}
 	err := mysql.MysqlDb().Model(&SysDictType{}).Create(&dictType).Error
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -109,7 +109,7 @@ func SaveType(dictType SysDictType) R.Result {
 func UpdateType(dictType SysDictType) R.Result {
 	err := mysql.MysqlDb().Updates(&dictType).Error
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -120,7 +120,7 @@ func DeleteDataType(dictIds string) R.Result {
 		id := ids[i]
 		err := mysql.MysqlDb().Where("id = ?", id).Delete(&SysDictType{}).Error
 		if err != nil {
-			return R.ReturnFailMsg(err.Error())
+			return R.FailResult(err)
 		}
 	}
 	return R.ReturnSuccess("操作成功")
@@ -130,7 +130,7 @@ func GetOptionSelect() R.Result {
 	var sysdictType []SysDictType
 	err := mysql.MysqlDb().Find(&sysdictType).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess(sysdictType)
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/x-thooh/thooh-admin/app/admin/model/constants"
 	"github.com/x-thooh/thooh-admin/app/admin/model/monitor"
+	"github.com/x-thooh/thooh-admin/app/core/utils/R"
 	"github.com/x-thooh/thooh-admin/pkg/cache/redisCache"
 	"github.com/x-thooh/thooh-admin/pkg/redis"
 )
@@ -85,10 +86,8 @@ func GetCacheKeysHandler(context *gin.Context) {
 	cacheName := context.Param("cacheName")
 	keys, _, err := redisCache.NewRedisCache().Scan(0, cacheName+"*", constants.ScanCountMax)
 	if err != nil {
-		context.JSON(http.StatusOK, gin.H{
-			"msg":  err.Error(),
-			"code": http.StatusInternalServerError,
-		})
+		R.FailErr(context, err)
+		return
 	}
 	context.JSON(http.StatusOK, gin.H{
 		"msg":  "操作成功",
@@ -102,10 +101,8 @@ func GetCacheValueHandler(context *gin.Context) {
 	cacheKey := context.Param("cacheKey")
 	value, err := redisCache.NewRedisCache().Get(cacheKey)
 	if err != nil {
-		context.JSON(http.StatusOK, gin.H{
-			"msg":  err.Error(),
-			"code": http.StatusInternalServerError,
-		})
+		R.FailErr(context, err)
+		return
 	}
 	var cache = monitor.SysCache{
 		CacheName:  cacheName,
@@ -123,10 +120,8 @@ func ClearCacheNameHandler(context *gin.Context) {
 	cacheName := context.Param("cacheName")
 	keys, _, err := redisCache.NewRedisCache().Scan(0, cacheName+"*", constants.ScanCountMax)
 	if err != nil {
-		context.JSON(http.StatusOK, gin.H{
-			"msg":  err.Error(),
-			"code": http.StatusInternalServerError,
-		})
+		R.FailErr(context, err)
+		return
 	}
 	for i := range keys {
 		redisCache.NewRedisCache().Del(keys[i])
@@ -141,10 +136,7 @@ func ClearCacheKeyHandler(context *gin.Context) {
 	cacheKey := context.Param("cacheKey")
 	_, err := redisCache.NewRedisCache().Del(cacheKey)
 	if err != nil {
-		context.JSON(http.StatusOK, gin.H{
-			"msg":  err.Error(),
-			"code": http.StatusInternalServerError,
-		})
+		R.FailErr(context, err)
 		return
 	}
 	context.JSON(http.StatusOK, gin.H{
@@ -156,10 +148,8 @@ func ClearCacheKeyHandler(context *gin.Context) {
 func ClearCacheAllHandler(context *gin.Context) {
 	keys, _, err := redisCache.NewRedisCache().Scan(0, "*", constants.ScanCountMax)
 	if err != nil {
-		context.JSON(http.StatusOK, gin.H{
-			"msg":  err.Error(),
-			"code": http.StatusInternalServerError,
-		})
+		R.FailErr(context, err)
+		return
 	}
 	for i := range keys {
 		redisCache.NewRedisCache().Del(keys[i])

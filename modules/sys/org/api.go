@@ -47,7 +47,7 @@ func GetTree(c *gin.Context) {
 	var list []r.Stree
 	err := mysql.MysqlDb().Raw(sql).Scan(&list).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	tree := r.TreeBuild(list)
@@ -68,7 +68,7 @@ func GetInfo(c *gin.Context) {
 func Post(c *gin.Context) {
 	var main SysOrg
 	if err := c.ShouldBindBodyWith(&main, binding.JSON); err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailParam(c, err)
 		return
 	}
 	main.Id = utils.NextIdStr()
@@ -76,7 +76,7 @@ func Post(c *gin.Context) {
 	main.Uptim = main.Crtim
 	err := mysql.MysqlDb().Create(&main).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	var sysActor actor.SysActor
@@ -85,7 +85,7 @@ func Post(c *gin.Context) {
 	sysActor.Type = 1
 	err = mysql.MysqlDb().Create(&sysActor).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, r.Ok(main.Id))
@@ -95,13 +95,13 @@ func Post(c *gin.Context) {
 func Put(c *gin.Context) {
 	var main SysOrg
 	if err := c.ShouldBindBodyWith(&main, binding.JSON); err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailParam(c, err)
 		return
 	}
 	main.Uptim = timex.Time(time.Now())
 	err := mysql.MysqlDb().Select("*").Omit("crtim,cruid").Updates(&main).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	mysql.MysqlDb().Model(&actor.SysActor{}).Where("id = ?", main.Id).Update("name", main.Name)
@@ -115,7 +115,7 @@ func Delete(c *gin.Context) {
 	for i := 0; i < len(arr); i++ {
 		err := mysql.MysqlDb().Where("id = ?", arr[i]).Delete(&SysOrg{}).Error
 		if err != nil {
-			c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+			R.FailErr(c, err)
 			return
 		}
 	}

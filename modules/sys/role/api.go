@@ -45,17 +45,17 @@ func GetInfo(c *gin.Context) {
 	var actorSql = "select t.id,t.name from sys_actor t inner join sys_role_actor a on a.aid=t.id where a.rid=?"
 	err := mysql.MysqlDb().Raw(actorSql, main.Id).Scan(&main.Actors).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	err = mysql.MysqlDb().Raw("select mid id from sys_role_menu where rid=?", main.Id).Scan(&main.Menus).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	err = mysql.MysqlDb().Raw("select aid id from sys_role_api where rid=?", main.Id).Scan(&main.Apis).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, r.Ok(main))
@@ -64,7 +64,7 @@ func GetInfo(c *gin.Context) {
 func Post(c *gin.Context) {
 	var main SysRole
 	if err := c.ShouldBindBodyWith(&main, binding.JSON); err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailParam(c, err)
 		return
 	}
 	main.Id = utils.NextId()
@@ -72,11 +72,11 @@ func Post(c *gin.Context) {
 	main.Uptim = main.Crtim
 	err := mysql.MysqlDb().Create(&main).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	if err := insertMapping(main); err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, r.Ok(main.Id))
@@ -130,7 +130,7 @@ func insertMapping(main SysRole) error {
 func Put(c *gin.Context) {
 	var main SysRole
 	if err := c.ShouldBindBodyWith(&main, binding.JSON); err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailParam(c, err)
 		return
 	}
 	main.Uptim = timex.Time(time.Now())
@@ -138,12 +138,12 @@ func Put(c *gin.Context) {
 	mysql.MysqlDb().Exec("delete from sys_role_menu where rid = ?", main.Id)
 	mysql.MysqlDb().Exec("delete from sys_role_api where rid = ?", main.Id)
 	if err := insertMapping(main); err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	err := mysql.MysqlDb().Select("*").Omit("crtim,cruid").Updates(&main).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, r.Ok(main.Id))
@@ -156,7 +156,7 @@ func Delete(c *gin.Context) {
 	for i := 0; i < len(arr); i++ {
 		err := mysql.MysqlDb().Where("id = ?", arr[i]).Delete(&SysRole{}).Error
 		if err != nil {
-			c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+			R.FailErr(c, err)
 			return
 		}
 	}
@@ -168,7 +168,7 @@ func GetPerms(c *gin.Context) {
 	var menus []MenuVo
 	err := mysql.MysqlDb().Raw(menuSql).Scan(&menus).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 
@@ -176,7 +176,7 @@ func GetPerms(c *gin.Context) {
 	var apis []ApiVo
 	err = mysql.MysqlDb().Raw(apiSql).Scan(&apis).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 

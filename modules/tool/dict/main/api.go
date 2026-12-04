@@ -36,7 +36,7 @@ func GetList(c *gin.Context) {
 	var list []r.LidName
 	err := mysql.MysqlDb().Raw(sql).Scan(&list).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, r.Ok(list))
@@ -48,7 +48,7 @@ func GetData(c *gin.Context) {
 	var list []DictDataVo
 	err := mysql.MysqlDb().Raw(sql, code).Scan(&list).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, r.Ok(list))
@@ -68,7 +68,7 @@ func GetInfo(c *gin.Context) {
 func Post(c *gin.Context) {
 	var main ToolDict
 	if err := c.ShouldBindBodyWith(&main, binding.JSON); err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailParam(c, err)
 		return
 	}
 	main.Id = utils.NextId()
@@ -76,7 +76,7 @@ func Post(c *gin.Context) {
 	main.Uptim = main.Crtim
 	err := mysql.MysqlDb().Create(&main).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, r.Ok(main.Id))
@@ -86,13 +86,13 @@ func Post(c *gin.Context) {
 func Put(c *gin.Context) {
 	var main ToolDict
 	if err := c.ShouldBindBodyWith(&main, binding.JSON); err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailParam(c, err)
 		return
 	}
 	main.Uptim = timex.Time(time.Now())
 	err := mysql.MysqlDb().Select("*").Omit("crtim,cruid").Updates(&main).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, r.Ok(main.Id))
@@ -104,7 +104,7 @@ func Delete(c *gin.Context) {
 	for i := 0; i < len(arr); i++ {
 		err := mysql.MysqlDb().Where("id = ?", arr[i]).Delete(&ToolDict{}).Error
 		if err != nil {
-			c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+			R.FailErr(c, err)
 			return
 		}
 	}

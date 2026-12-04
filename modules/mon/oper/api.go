@@ -44,13 +44,13 @@ func GetInfo(c *gin.Context) {
 func Post(c *gin.Context) {
 	var main MonOperLog
 	if err := c.ShouldBindBodyWith(&main, binding.JSON); err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailParam(c, err)
 		return
 	}
 	main.Id = utils.NextId()
 	err := mysql.MysqlDb().Create(&main).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, r.Ok(main.Id))
@@ -63,7 +63,7 @@ func Delete(c *gin.Context) {
 	for i := 0; i < len(arr); i++ {
 		err := mysql.MysqlDb().Where("id = ?", arr[i]).Delete(&MonOperLog{}).Error
 		if err != nil {
-			c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+			R.FailErr(c, err)
 			return
 		}
 	}

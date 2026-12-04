@@ -195,7 +195,7 @@ func DetectConfig(context *gin.Context) {
 func RefreshCacheConfig(context *gin.Context) {
 	err := cache.DeleteAllSysConfigCache()
 	if err != nil {
-		context.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(context, err)
 		return
 	}
 	cache.InitSysConfigCache()

@@ -375,7 +375,7 @@ func RefreshCache(context *gin.Context) {
 	/*删除缓存*/
 	err := cache.DeleteAllDictCache()
 	if err != nil {
-		context.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(context, err)
 		return
 	}
 	/*重新赋值初始化参数*/

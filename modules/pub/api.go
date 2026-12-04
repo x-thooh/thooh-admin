@@ -23,7 +23,7 @@ func GetActor(c *gin.Context) {
 	}
 	err := mysql.MysqlDb().Raw(userActorSQL, uid).Scan(&list).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, r.Ok(list))
@@ -71,7 +71,7 @@ func GetUser(c *gin.Context) {
 	var user User
 	err := db.Raw("select u.id useid,u.name nicna,u.orgid,u.email,u.monum,u.gender,u.avatar from sys_user u where u.id=?", uid).Scan(&user).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	if user.Useid == "" {
@@ -81,7 +81,7 @@ func GetUser(c *gin.Context) {
 	user.Usena = user.Nicna
 	var rids []int64
 	if err = db.Raw("select rid from sys_role_actor where aid=?", uid).Scan(&rids).Error; err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	var vo UserInfoVo
@@ -108,7 +108,7 @@ func GetMenus(c *gin.Context) {
 	}
 	err := mysql.MysqlDb().Raw(userMenuSQL, uid).Scan(&menuList).Error
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	menuList = GetChildPerms(menuList, 0)

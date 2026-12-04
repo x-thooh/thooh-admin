@@ -111,7 +111,7 @@ func GetDeptInfo(deptId string) SysDept {
 	var dept SysDept
 	err := mysql.MysqlDb().Where("id = ?", deptId).First(&dept).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return dept
 }
@@ -123,7 +123,7 @@ func SaveDept(sysDept SysDept) R.Result {
 	}
 	err := mysql.MysqlDb().Model(&sysDept).Create(&sysDept).Error
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -131,7 +131,7 @@ func SaveDept(sysDept SysDept) R.Result {
 func UpDataDept(sysDept SysDept) R.Result {
 	err := mysql.MysqlDb().Updates(&sysDept).Error
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -149,7 +149,7 @@ func DeleteDept(deptId string) R.Result {
 	//是否有数据权限
 	err := mysql.MysqlDb().Where("id = ?", deptId).Delete(&SysDept{}).Error
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -165,7 +165,7 @@ func SelectDeptTreeList() []TreeSelect {
 	var depts []SysDept
 	err := mysql.MysqlDb().Order("pid, ornum").Find(&depts).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 
 	for i := 0; i < len(depts); i++ {

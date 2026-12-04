@@ -118,7 +118,7 @@ func GenBatchCode(table []string, fileName string) string {
 	dst := pwd + "/view/template/thooh-go"
 
 	if err := DirExistAndMake(dst); err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 
 	// 获取所有表的数据
@@ -145,7 +145,7 @@ func GenBatchCode(table []string, fileName string) string {
 
 	archive, err := os.Create(filePath)
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	defer archive.Close()
 	zipWriter := zip.NewWriter(archive)
@@ -166,7 +166,7 @@ func GenBatchCode(table []string, fileName string) string {
 	for _, tv := range autoData { //数据列表
 		for _, fv := range allTempFile { // 文件列表
 			if err := autocodeFile(tv, fv, zipWriter, dst); err != nil {
-				panic(R.ReturnFailMsg(err.Error()))
+				panic(R.FailResult(err))
 			}
 		}
 	}
@@ -175,7 +175,7 @@ func GenBatchCode(table []string, fileName string) string {
 
 	err = DirExistAndDel(dst)
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 
 	return filePath
@@ -186,7 +186,7 @@ func getTemplateList(dir string) []string {
 
 	files, err := os.ReadDir(dir) // 找出所有模板文件
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	var allTempFile []string
 	for _, v := range files {
@@ -217,7 +217,7 @@ func autocodeFile(tv tools.GenTableVO, fv string, zipWriter *zip.Writer, dst str
 	f := dst + "/" + s + "/"
 
 	if err := DirExistAndMake(f); err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 
 	file, _ := os.OpenFile(f+tv.BusinessName+".go", os.O_APPEND|os.O_CREATE|os.O_WRONLY|os.O_RDWR, 0644)
@@ -235,7 +235,7 @@ func autocodeFile(tv tools.GenTableVO, fv string, zipWriter *zip.Writer, dst str
 
 	w1, _ := zipWriter.Create(fileName)
 	if _, err := io.Copy(w1, f1); err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 
 	return nil
@@ -287,7 +287,7 @@ func SelectDbTableListByNames(tableName []string) []tools.GenTable {
 		Where("table_name IN ?", tableName)
 
 	if err := query.Scan(&tableVo).Error; err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return tableVo
 }
@@ -301,7 +301,7 @@ func selectDbTableColumnsByName(tableName string) []tools.GenTableColumn {
 		" FROM INFORMATION_SCHEMA.COLUMNS c WHERE table_name = ? AND table_schema = (select database()) order by ordinal_position"
 	err := mysql.MysqlDb().Raw(sql, tableName).Scan(&tableColumn).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return tableColumn
 }
@@ -375,7 +375,7 @@ func ImportGenTable(genTables []tools.GenTable, userId int) {
 			err := tx.Model(&tools.GenTableColumn{}).Create(&tableColumn).Error
 			if err != nil {
 				tx.Rollback()
-				panic(R.ReturnFailMsg(err.Error()))
+				panic(R.FailResult(err))
 			}
 		}
 	}
@@ -385,7 +385,7 @@ func ImportGenTable(genTables []tools.GenTable, userId int) {
 
 func DeleteGenTableByIds(tableIds string) R.Result {
 	if err := mysql.MysqlDb().Model(&tools.GenTable{}).Delete("id in (?)", tableIds).Error; err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -393,7 +393,7 @@ func DeleteGenTableByIds(tableIds string) R.Result {
 func DeleteGenTableColumnByIds(tableIds string) R.Result {
 	sql := "delete from tool_code_field where tabid in ( ? )"
 	if err := mysql.MysqlDb().Exec(sql, tableIds).Error; err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -426,7 +426,8 @@ func getAutocodeFileData(tv tools.GenTableVO, fv string, dst string) string {
 
 	files, err := template.ParseFiles(fv)
 	if err != nil {
-		return err.Error()
+		R.FailResult(err) // 原始错误进日志（FailResult 里打），预览里只给稳定文案
+		return "模板解析失败，详情见服务端日志"
 	}
 	index := strings.LastIndex(fv, "/") + 1
 
@@ -437,14 +438,15 @@ func getAutocodeFileData(tv tools.GenTableVO, fv string, dst string) string {
 	f := dst + "/cache/" + s + "/"
 
 	if err := DirExistAndMake(f); err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 
 	file, _ := os.OpenFile(f+tv.BusinessName+".go", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	/*初始化*/
 	err = files.Execute(file, tv)
 	if err != nil {
-		return err.Error()
+		R.FailResult(err)
+		return "模板渲染失败，详情见服务端日志"
 	}
 
 	defer file.Close()
@@ -477,7 +479,7 @@ func selectGenTableInfoById(tableId string) tools.EditGenTableVO {
 
 	err := mysql.MysqlDb().Model(&tools.GenTable{}).Where("id = ?", tableId).First(&genTable).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 
 	copier.Copy(&editGenTableVO, genTable)
@@ -497,7 +499,7 @@ func selectGenTableAllInfoById() []tools.EditGenTableVO {
 
 	err := mysql.MysqlDb().Model(&tools.GenTable{}).Find(&genTable).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 
 	list := make([]tools.EditGenTableVO, 0, len(genTable))
@@ -528,14 +530,14 @@ func UpdateGenTableService(tableParam tools.EditGenTableVO) R.Result {
 	genTable := tools.GenTable{}
 	err := copier.Copy(&genTable, tableParam)
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 
 	genTable.UpdateTime = utils2.JsonTime{Time: time.Now()}
 	err = tx.Model(&tools.GenTable{}).Where("id = ?", genTable.TableId).Updates(&genTable).Error
 	if err != nil {
 		tx.Rollback()
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	genTableColumnVOs := tableParam.Columns
 	for _, genTableColumnVO := range genTableColumnVOs {
@@ -543,13 +545,13 @@ func UpdateGenTableService(tableParam tools.EditGenTableVO) R.Result {
 		err := copier.Copy(&genTableColumn, genTableColumnVO)
 		if err != nil {
 			tx.Rollback()
-			return R.ReturnFailMsg(err.Error())
+			return R.FailResult(err)
 		}
 		genTableColumn.UpdateTime = utils2.JsonTime{Time: time.Now()}
 		err = tx.Model(&tools.GenTableColumn{}).Where("id = ?", genTableColumnVO.ColumnId).Updates(&genTableColumn).Error
 		if err != nil {
 			tx.Rollback()
-			return R.ReturnFailMsg(err.Error())
+			return R.FailResult(err)
 		}
 	}
 

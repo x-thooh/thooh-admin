@@ -146,7 +146,7 @@ func FindPostInfoById(postId string) SysPost {
 	var post SysPost
 	err := mysql.MysqlDb().Where("id = ?", postId).First(&post).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return post
 }
@@ -157,7 +157,7 @@ func SavePost(post SysPost) R.Result {
 	}
 	err := mysql.MysqlDb().Model(&SysPost{}).Create(&post).Error
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -165,7 +165,7 @@ func SavePost(post SysPost) R.Result {
 func EditPost(sysPost SysPost) R.Result {
 	err := mysql.MysqlDb().Updates(&sysPost).Error
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -173,7 +173,7 @@ func EditPost(sysPost SysPost) R.Result {
 func DeletePost(postIds string) R.Result {
 	err := mysql.MysqlDb().Where("id in (?)", utils.Split(postIds)).Delete(&SysPost{}).Error
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }

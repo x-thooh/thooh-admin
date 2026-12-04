@@ -111,17 +111,17 @@ func GetInfo(c *gin.Context) {
 	userId := c.GetString("userId")
 	u, err := findUserById(userId)
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	roles, err := roleNames(userId)
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	permissions, err := permissionCodes(userId)
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -151,7 +151,7 @@ func GetInfo(c *gin.Context) {
 func GetRouters(c *gin.Context) {
 	granted, err := grantedMenus(c.GetString("userId"))
 	if err != nil {
-		c.JSON(http.StatusOK, R.ReturnFailMsg(err.Error()))
+		R.FailErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{

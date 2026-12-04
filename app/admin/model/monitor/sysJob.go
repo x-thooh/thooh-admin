@@ -106,7 +106,7 @@ func FindJobById(jobId string) SysJob {
 	var job SysJob
 	err := mysql.MysqlDb().Where("id = ?", jobId).First(&job).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return job
 }
@@ -122,7 +122,7 @@ func SaveJob(jobParam SysJobParam, userId interface{}) R.Result {
 	}
 	err = mysql.MysqlDb().Model(&SysJob{}).Create(&job).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -138,7 +138,7 @@ func UploadJob(jobParam SysJob, userId interface{}) R.Result {
 	}
 	err = mysql.MysqlDb().Model(&SysJob{}).Create(&jobParam).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -180,7 +180,7 @@ func FindJobLogById(id string) R.Result {
 	var jobLog SysJobLog
 	err := mysql.MysqlDb().Where("id = ?", id).First(&jobLog).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess(jobLog)
 }
@@ -191,34 +191,34 @@ func (param *SysJobLog) JobLogAdd() R.Result {
 		param.JobLogId = int(utils2.NextIntId())
 	}
 	if err := mysql.MysqlDb().Model(&SysJobLog{}).Create(&param).Error; err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
 func DetectJob(jobIds string) {
 	if err := mysql.MysqlDb().Where("id in ( ? )", jobIds).Delete(&SysJob{}).Error; err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 }
 
 func ChangeStatus(jobId string, status string) {
 	err := mysql.MysqlDb().Model(&SysJob{}).Where("id", jobId).Updates("status=" + status).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 }
 
 func DetectJobLog(ids string) {
 	err := mysql.MysqlDb().Where("id in ( ? )", utils2.Split(ids)).Delete(&SysJobLog{}).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 }
 
 func ClearJobLog() R.Result {
 	if err := mysql.MysqlDb().Exec("truncate table mon_job_log").Error; err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
