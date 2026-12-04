@@ -5,7 +5,7 @@
 
 ## 下一步（看板）
 
-- 看板更新于 2026-12-04，共 52 条：open 5、blocked 1、done 46
+- 看板更新于 2026-12-04，共 52 条：open 4、doing 1、blocked 1、done 46
 - 高优先级未完成（逐条点名，不写概括句）：
   - `T-45` make migrate 只覆盖 3 张表，README 却写「升级已有库前先跑 make migrate」
 - `T-9` main.go 里 r.Static() 挂载的 ./static/images 目录不存在：blocked，等 使用者回答：静态资源是否入库
@@ -28,7 +28,7 @@
 | `stale` | 会过期的引用：前端产物里被 `r.Static()` 挂载的资产还存不存在、swagger 三份元数据（注解 / docs.go / json / yaml）是否互相一致、文档时效是否越过告警线 | STL001, STL002, STL003, STL004, STL005, MIG001 |
 | `state` | 状态层是事实不是装饰：看板每条有形状与闭集取值、完成态带可核验证据，INDEX 与磁盘现算一致 | STATE001, STATE002, STATE003, STATE004, STATE005, STATE006, STATE007, STATE008, STATE009 |
 | `worktree` | 任务级隔离是真的：每棵任务树在看板里有对应的进行中任务、分支名与树对得上、任务做完树就撤 | WKT001, WKT002, WKT003, WKT004, WKT005 |
-| `build` | 慢域：go.mod 的工具链下限、`go build` / `go vet` 是否真的跑过并留下带 commit 的证据、证据是否过期、gofmt 是否干净 | BLD001, BLD002, BLD003, BLD004, BLD005, BLD006 |
+| `build` | 慢域：go.mod 的工具链下限、`go build` / `go vet` 是否真的跑过并留下带 commit 的证据、证据是否过期、gofmt 是否干净 | BLD001, BLD002, BLD003, BLD004, BLD005, BLD006, BLD007 |
 | `baseline` | 存量欠账的账本：老账逐条标「基线内 / 新欠」，总数只减不增；accepted 豁免必须有理由、负责人和未过期的复查日期 | BASE011, BASE012, BASE013, BASE014 |
 
 ## 没有断言兜着的规则

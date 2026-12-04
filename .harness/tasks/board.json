@@ -542,13 +542,14 @@
     {
       "id": "T-52",
       "title": "mise.toml 把 GOPATH 钉在仓库根的 .go/，与 Makefile 的 $HOME/.go 相反",
-      "status": "open",
+      "status": "doing",
       "priority": "medium",
       "owner": "thooh",
       "scope": "cmd",
       "waiting_on": "",
       "detail": "`mise.toml` 的 `[env] GOPATH = \"{{config_root}}/.go\"` 把模块缓存放进仓库根：用 mise 激活的 shell 里直接跑 `go build`/`go vet`/`golangci-lint`，缓存就写进 `./.go`，而 `.gitignore` 的 `.*` 只是让它不出现在 `git status`——`git add -A` 一次能把上万个游离对象写进 `.git`（lessons L-1 的现场）。`Makefile` 另行钉死 `GOPATH=$(HOME)/.go`，两处口径相反：`make build` 干净、`go build` 脏。`PLT001` 一直在报仓库根的 `.go/`，根因就是这一行。做法：把 mise 的 GOPATH 改成 `{{env.HOME}}/.go`（或删掉这行，交给 Makefile），删掉仓库根的 `.go/`，并补一条断言：`mise.toml` 的 GOPATH 不许落在仓库内（`PLT001` 只能事后发现，事前判更省事）。",
-      "evidence": ""
+      "evidence": "",
+      "worktree": "T-52"
     },
     {
       "id": "T-53",
