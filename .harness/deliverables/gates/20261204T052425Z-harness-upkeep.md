@@ -33,9 +33,15 @@ platform, secret, stale, state, worktree, build, baseline; mode: normal)
 | --- | --- |
 | `secret SEC002` `.deploy/config.yaml:46` xxl-job.job_upass | 该文件 gitignore 排除，任务树里不存在。**不是修好了**——主树跑仍然会报，见下文「没做的」 |
 | `secret SEC005` `.deploy/config.yaml:15` 两个高熵键 | 同上 |
-| `hooks HOOK006` `core.hooksPath` 没指向 `.harness/git-hooks` | **假阳，已修**：断言读 `<root>/.git/config`，而任务树的 `.git` 是文件，真正的 config 经 `commondir` 在主仓。修后任务树与主树读同一份 config |
+| `platform PLT001` 仓库根出现 `.go/` | 模块缓存只在主树里有（`mise.toml` 的 GOPATH 指进仓库），任务树是干净检出。**不是修好了**——根因登记在 T-52 |
 
 剩余 40 条与改前同源：ERR001 26、LAY002 8（accepted 内）、LAY001 4、TXN001 1、STL006 1。
+
+订正（2026-12-04 复核，同一轮内）：这张表原先写的第三条是 `HOOK006`，那是笔误。当时的实况是
+**主树 43 / 任务树 41**：任务树少了 SEC002、SEC005、PLT001 三条（都是主树本地才有的东西），
+同时多了 HOOK006 这条假阳（+1）。`HOOK006` 修掉之后任务树 41 → 40，主树那 43 条一条没动。
+所以「43 → 40」不是「修好了三条」，是「三条本地产物看不见 + 一条假阳被修」——两种都不算修好，
+只有前者是环境差，后者是断言错。
 
 ## 这一批实际做了什么
 
