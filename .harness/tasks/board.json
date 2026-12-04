@@ -530,13 +530,14 @@
     {
       "id": "T-51",
       "title": "41 条 platform WARN：ERR001 裸错误串约 20 条为首",
-      "status": "open",
+      "status": "doing",
       "priority": "medium",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "",
       "detail": "2026-12-04 全量 43 条 WARN 里 41 条在 platform 域：ERR001（api 层把 err.Error() 直接塞进返回，约 20 个文件）为主，另有 LAY001 持久化层 import（4 条）、TXN001（1 条）、STL006 静态挂载（1 条）。都是基线外的新欠账吗？不是——baseline.txt 是空的、accepted.json 只有 8 条 LAY002，说明这 41 条一直以 WARN 档存在（不报 ERROR 是因为平台域对存量走 WARN），但没人逐条处理过。做法分批：先统一 api 层的错误出站形态（一个 `resp.Fail(ctx, err)` 收口 + 逐模块替换），再处理 LAY001/TXN001/STL006。改完实测各接口返回码与文案不变或更好，`make check` 不能有新增 ERROR。影响面最大，单独一轮、一棵树。",
-      "evidence": ""
+      "evidence": "",
+      "worktree": "T-51"
     },
     {
       "id": "T-52",

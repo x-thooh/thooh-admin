@@ -29,9 +29,27 @@ from .common import add, quality_get, rel_to
 NAME = "worktree"
 
 PLAN = "任务级隔离是真的：每棵任务树在看板里有对应的进行中任务、分支名与树对得上、任务做完树就撤"
-REFLECT = ("WKT001", "WKT002", "WKT003", "WKT004")
+REFLECT = ("WKT001", "WKT002", "WKT003", "WKT004", "WKT005")
 
 OPEN_STATUSES = ("open", "blocked")
+SANDBOX_BRANCH = "pi/"  # agent 会话沙箱的分支前缀（pi 的 worktree 布局）
+
+
+def sandbox_age_days(path, now_ts):
+    """会话沙箱「多久没动」= min(HEAD 提交距今, 树目录 mtime 距今)。
+
+    取 HEAD 时间是错的：会话树常常从旧提交分出来，一棵今天刚建的树会带着 19 天前的
+    HEAD，于是 WKT005 在会话第一天就报 ERROR（2026-12-04 现场）。取两者较小的那个 =
+    「最近一次活动的迹象」，少了就真没人碰过它。
+    """
+    ages = []
+    head = wtlib.head_age_days(path, now_ts)
+    if head is not None:
+        ages.append(head)
+    ages.append(int((now_ts - path.stat().st_mtime) // 86400))
+    return min(ages)
+
+
 TERMINAL_STATUS = "done"
 
 
@@ -95,6 +113,24 @@ def run(ctx, findings):
         return
     for path in trees:
         name = path.name
+        _rc, branch, _err = wtlib.git(path, "rev-parse", "--abbrev-ref", "HEAD")
+        if _rc == 0 and branch.startswith(SANDBOX_BRANCH):
+            # 会话沙箱：不与看板对账，但按年龄收口（限时而非禁止）
+            limit = int(quality_get(ctx.get("quality"), "worktree_sandbox_days", 7))
+            days = sandbox_age_days(path, time.time())
+            if days is None:
+                ctx.setdefault("not_applicable", []).append(
+                    f"{NAME}:会话树 {name} 的 HEAD 时间读不出来")
+                add(findings, "WARN", NAME, rel_to(root, path), 1, "WKT005",
+                    f"会话沙箱树 {name} 的 HEAD 时间读不出来：撤不撤判不了，不是通过")
+            elif days >= 2 * limit:
+                add(findings, "ERROR", NAME, rel_to(root, path), 1, "WKT005",
+                    f"会话沙箱树 {name}（分支 {branch}）已经 {days} 天没动（额度 {limit} 天的两倍）："
+                    f"会话早结束了，`make task-done` 之外它只是磁盘垃圾——先确认没有未提交的东西再撤")
+            elif days >= limit:
+                add(findings, "WARN", NAME, rel_to(root, path), 1, "WKT005",
+                    f"会话沙箱树 {name} 已经 {days} 天没动（{limit} 天为限）：要么继续用，要么撤掉")
+            continue
         task = wtlib.find_task(tasks, name)
         if task is None:
             add(findings, "ERROR", NAME, rel_to(root, path), 1, "WKT002",
@@ -116,7 +152,7 @@ def run(ctx, findings):
             elif merged:
                 extra = "" if clean else f"；树里另有没提交的东西，task-done 会先拒绝：{_dirty_brief(dirty)}"
                 limit = int(quality_get(ctx.get("quality"), "worktree_done_days", 7))
-                days = wtlib.head_age_days(path, time.time()) or 0
+                days = sandbox_age_days(path, time.time()) or 0
                 late = days >= 2 * limit
                 add(findings, "ERROR" if late else "WARN", NAME, rel_to(root, path), 1, "WKT001",
                     f"任务 {tid} 已 done，这份工作已经合进主树，树 {name} 还挂着（树的 HEAD 距今 {days} 天，"
