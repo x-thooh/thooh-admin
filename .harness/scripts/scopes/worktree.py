@@ -74,6 +74,8 @@ def trees_of(root):
     trees, problem = all_trees(root)
     if problem:
         return [], problem
+    if trees is None:
+        return [], "all_trees 给了空清单却没说原因：判不了，不当作没树"
     return [path for path, _branch in trees], None
 
 
