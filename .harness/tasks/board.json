@@ -481,7 +481,7 @@
       "priority": "medium",
       "owner": "thooh",
       "scope": "modules",
-      "detail": "实测（2026-12-03，T-43 权限门的实测矩阵里顺手看到）：`POST /sys/user {}`（空 JSON 体）以 admin 身份返回 `{\"code\":200,\"data\":\"877228787691589\"}`——建出一个几乎没有字段的用户；`DELETE /sys/user/zzz` 对不存在的 id 返回 `{\"code\":200,\"data\":1}`，那个 1 是「处理了 1 个 id」不是命中行数，前端会当成功。前者是输入校验缺失（至少 username/password/orgid 必填），后者是结果语义误导。做法：Post 在 ShouldBind 之后校验必填并给可读原因；Delete 返回真实 RowsAffected。改完实测：空体被拒、删不存在的 id 返回 0。范围先只看 user，其他模块同类写法按批处理。",
+      "detail": "实测（2026-12-03）：`POST /sys/user {}` 建出几乎没字段的用户、`DELETE /sys/user/zzz` 返回 `{\"code\":200,\"data\":1}`（那个 1 是「处理了 1 个 id」）。2026-12-04 落地（只做 user）：①绑定后过 `ValidateForCreate`，username/password/orgid 缺一即拒并点名缺哪个（结构化 `*InvalidField`，不让 `err.Error()` 进响应）；②Delete 返回 `SUM(RowsAffected)`，删不存在的 id 返回 0。真容器实测 8 条（空体/半空体/缺 orgid 全拒且用户数不变；齐了三项能建；删存在的=1、再删=0、删不存在的=0、混合=1）。**范围外**：其余 17 个模块的 `r.Ok(len(arr))` 同类写法按批处理，登记在 T-54。",
       "worktree": "T-46"
     },
     {
@@ -564,6 +564,17 @@
       "detail": "T-51 把 ERR001 清到 0 之后，platform 域还剩 6 条：①LAY001 4 个 model 文件 import 了 gin（monitor/server.go、monitor/sysLogininfor.go、monitor/sysOperLog.go、tools/excelize.go）；②TXN001 sysUser.go 的 defer+recover 回删补偿；③STL006 `/profile` 挂载点目录不存在。2026-12-04 结果：①②已清并升 ERROR（值参数化 + gorm 事务），③按使用者裁决留给 T-9（保持 WARN，升档等于替使用者决定上传落本地盘还是对象存储）。真机事务回滚验证留给 T-46 那一轮。",
       "evidence": "path:.harness/deliverables/gates/20261204T163057Z-platform-contract.md",
       "worktree": "T-53"
+    },
+    {
+      "id": "T-54",
+      "title": "17 个模块的删除接口仍返回「处理了几个 id」而不是删除行数",
+      "status": "open",
+      "priority": "medium",
+      "owner": "thooh",
+      "scope": "modules",
+      "waiting_on": "",
+      "detail": "T-46 只修了 user。`grep -rn 'r.Ok(len(arr))' --include=*.go` 还有 17 处：mon/login、mon/oper、sys/role、sys/post、sys/config、sys/group、sys/org、sys/notice、sys/menu、sys/api、sys/groupc、tool/form、tool/num、tool/dict/main、tool/dict/data、demo/single/cate、demo/single/main。同一个缺陷：删一个不存在的 id 返回 1，前端当成功。改法与 user 一致（逐条累加 RowsAffected 再回）。另外这批模块的空体校验也没做（user 已有 ValidateForCreate 可参照）。一次改一类：先删行数、再校验。",
+      "evidence": ""
     }
   ]
 }
