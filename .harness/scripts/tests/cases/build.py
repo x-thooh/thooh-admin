@@ -29,6 +29,23 @@ def cases():
     sc_build.check_gomod(root, quality, f)
     out.append(("BLD006n", "正对照：达标版本不报", bool(codes_of(f))))
 
+    # BLD007：mise 的 GOPATH 落在仓库内（PLT001 只能事后发现，这条是事前判）
+    root = new_root({"mise.toml": '[env]\nGOPATH = "{{config_root}}/.go"\n'})
+    f = []
+    sc_build.check_mise_env(root, f, [])
+    out.append(("BLD007", "mise 的 GOPATH 指进仓库根（{{config_root}}/.go）",
+                "BLD007" in codes_of(f)))
+
+    root = new_root({"mise.toml": '[env]\nGOPATH = ".go"\n'})
+    f = []
+    sc_build.check_mise_env(root, f, [])
+    out.append(("BLD007b", "相对路径 .go 同样算落在仓库内", "BLD007" in codes_of(f)))
+
+    root = new_root({"mise.toml": '[env]\nGOPATH = "{{env.HOME}}/.go"\nGOBIN = "{{env.HOME}}/.go/bin"\n'})
+    f = []
+    sc_build.check_mise_env(root, f, [])
+    out.append(("BLD007n", "正对照：GOPATH 指向 {{env.HOME}} 不报", bool(codes_of(f))))
+
     root = new_root({"go.mod": MOD, "bad.go": UGLY_GO})
     f = []
     sc_build.check_gofmt(root, f, [])

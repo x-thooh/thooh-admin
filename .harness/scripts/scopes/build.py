@@ -10,6 +10,9 @@
           not_applicable，不冒充绿（断言坑 #11 的另一半）
   BLD005  `gofmt -l` 有输出——本仓库提交前必须已过 gofmt
   BLD006  go.mod 的 `go` 指令低于 config.json 的 `go_version_min`
+  BLD007  `mise.toml` 的 `GOPATH` / `GOBIN` 落在仓库内：模块缓存会写进工作区，
+          `.gitignore` 的 `.*` 只挡住 `git status`，一次 `git add -A` 就把它写进 `.git`。
+          PLT001 是事后发现（`.go/` 已经在磁盘上），本码是事前判——两条一起才算闭环
 
 BLD002 为什么单独存在：BLD003 每次现跑，看起来「不需要留痕」。但一次现跑的结果只活在
 那条命令的输出里——换会话、换机器就没了（本仓库 2026-10-28 的教训：规则写了、
@@ -26,11 +29,13 @@ from .common import add, quality_get, rel_to
 NAME = "build"
 PLAN = "慢域：go.mod 的工具链下限、`go build` / `go vet` 是否真的跑过并留下带 commit 的证据、" \
     "证据是否过期、gofmt 是否干净"
-REFLECT = ("BLD001", "BLD002", "BLD003", "BLD004", "BLD005", "BLD006")
+REFLECT = ("BLD001", "BLD002", "BLD003", "BLD004", "BLD005", "BLD006", "BLD007")
 GO_TOUCHED = ("*.go", "go.mod", "go.sum")
 EVIDENCE_GLOB = "verify-*.txt"
 EVIDENCE_COMMIT_RE = re.compile(r"^#\s*commit:\s*([0-9a-f]{7,40})", re.M)
 GO_DIRECTIVE_RE = re.compile(r"^go\s+(\d+)\.(\d+)(?:\.\d+)?\s*$", re.M)
+# `GOPATH = "{{config_root}}/.go"` 或 `GOPATH = ".go"`：取等号右边的原始值
+MISE_PATH_RE = re.compile(r"^\s*(GOPATH|GOBIN)\s*=\s*[\"']([^\"']+)[\"']\s*$", re.M)
 
 
 def sh(argv, cwd):
@@ -82,6 +87,44 @@ def check_gomod(root, quality, findings):
     if have < want[: len(have)]:
         add(findings, "ERROR", NAME, "go.mod", 1, "BLD006",
             f"go.mod 声明 go {m.group(1)}.{m.group(2)}，低于要求的 {minimum}")
+
+
+def inside_repo(value):
+    """这个路径落在仓库里吗。三种形态各判一次，不猜：模板变量、绝对路径、相对路径。
+
+    `{{config_root}}` 与相对路径都算仓库内；`{{env.HOME}}` / `~/` / `/…` 都算仓库外。
+    未知模板（`{{env.X}}` 之外的东西）按仓库内处理——判错方向时宁可多报一条，
+    也不要让模块缓存悄悄写进工作区。
+    """
+    v = value.strip()
+    if "config_root" in v:
+        return True
+    if v.startswith("{{"):
+        return "env." not in v
+    return not v.startswith(("~/", "/"))
+
+
+def check_mise_env(root, findings, na):
+    """`mise.toml` 把模块缓存放仓库里了吗——放进去就是在给 `git add -A` 备料。
+
+    只看 mise 的 `[env]`：它是本仓库唯一会覆盖 GOPATH 的地方（Makefile 钉死 `$(HOME)/.go`，
+    两处口径相反时「make 干净、裸 go 脏」，这种差异最难查）。
+    """
+    path = Path(root) / "mise.toml"
+    if not path.is_file():
+        return
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        add(findings, "WARN", NAME, "mise.toml", 1, "BLD007", f"读不了 mise.toml：{exc}")
+        na.append("build:mise 环境")
+        return
+    for key, raw in MISE_PATH_RE.findall(text):
+        if inside_repo(raw):
+            add(findings, "ERROR", NAME, "mise.toml", 1, "BLD007",
+                f"mise 的 {key} = {raw!r} 落在仓库内：模块缓存写进工作区后，"
+                "`.gitignore` 的 `.*` 只挡住 git status，一次 `git add -A` 就把它写进 .git——"
+                "改成 {{env.HOME}}/.go，与 Makefile 钉死的 $(HOME)/.go 对齐")
 
 
 def check_evidence(root, findings, na):
@@ -161,6 +204,7 @@ def run(ctx, findings):
     quality = ctx.get("quality") or {}
     na = ctx.setdefault("not_applicable", [])
     check_gomod(root, quality, findings)
+    check_mise_env(root, findings, na)
     check_gofmt(root, findings, na)
     check_evidence(root, findings, na)
     check_compile(root, quality, findings, na)

@@ -6,6 +6,10 @@ golangci-lint = "2.12.2"
 [env]
 GOPROXY = "https://goproxy.cn,direct"
 GOSUMDB = "sum.golang.org"
-GOPATH = "{{config_root}}/.go"
-GOBIN = "{{config_root}}/.go/bin"
-_.path = ["{{config_root}}/.go/bin"]
+# 模块缓存与 bin 放仓库外：放进仓库时 .gitignore 的 `.*` 只是让它不出现在 git status，
+# 一次 `git add -A` 就能把上万个模块缓存对象写进 .git（lessons L-1），而 `make check` 的
+# PLT001 只能在事后发现。路径与 Makefile 钉死的 $(HOME)/.go 保持一致——两处口径相反时，
+# `make build` 干净而裸 `go build` 脏，这种「看谁跑」的差异最难查。
+GOPATH = "{{env.HOME}}/.go"
+GOBIN = "{{env.HOME}}/.go/bin"
+_.path = ["{{env.HOME}}/.go/bin"]
