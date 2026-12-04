@@ -215,19 +215,28 @@ func SelectRoleList(params tools.SearchTableDataParam, isPage bool) tools.TableD
 
 // 添加权限管理用户
 func AddRolesByUser(user SysUserParm) {
+	if err := addRolesByUser(mysql.MysqlDb(), user); err != nil {
+		panic(R.FailResult(err))
+	}
+}
+
+// addRolesByUser 是 tx 版本：事务由调用方给，错误靠返回值传——不 panic。
+// WHY 要 tx 版本：SaveUser 原来用 defer+recover 回删补偿（TXN001），补偿本身可能失败，
+// 且「先提交用户行再回删」在并发下会露出半成品。原子性交给事务。
+func addRolesByUser(tx *gorm.DB, user SysUserParm) error {
 	roleIds := user.RoleIds
 	userId := user.UserId
 	if len(roleIds) == 0 {
-		return
+		return nil
 	}
 	name := user.NickName
 	if name == "" {
 		name = user.UserName
 	}
-	if err := ensureActor(userId, name); err != nil {
-		panic(R.FailResult(err))
+	if err := ensureActorTx(tx, userId, name); err != nil {
+		return err
 	}
-	InsertRolesByUser(userId, roleIds)
+	return insertRolesByUser(tx, userId, roleIds)
 }
 
 // ensureActor 保证 sys_actor 里有这一行。
@@ -236,12 +245,23 @@ func AddRolesByUser(user SysUserParm) {
 // 且用户行已经提交，留下半成品（审计实测 POST /system/user 带 roleIds → 500 但 user/list 多出一行）。
 // 下面这条 INSERT 就是那个缺失的写入方；岗位侧（AddPostByUser）还没有同款保证。
 func ensureActor(userId, name string) error {
-	return mysql.MysqlDb().Exec(
+	return ensureActorTx(mysql.MysqlDb(), userId, name)
+}
+
+func ensureActorTx(tx *gorm.DB, userId, name string) error {
+	return tx.Exec(
 		"INSERT INTO sys_actor (id, name, type) VALUES (?, ?, 2) ON DUPLICATE KEY UPDATE name = VALUES(name)",
 		userId, name).Error
 }
 
 func InsertRolesByUser(userId string, roleIds []int) R.Result {
+	if err := insertRolesByUser(mysql.MysqlDb(), userId, roleIds); err != nil {
+		panic(R.FailResult(err))
+	}
+	return R.ReturnSuccess("操作成功")
+}
+
+func insertRolesByUser(tx *gorm.DB, userId string, roleIds []int) error {
 	var roless []SysUserRole
 	for i := 0; i < len(roleIds); i++ {
 		var roles = SysUserRole{
@@ -251,13 +271,9 @@ func InsertRolesByUser(userId string, roleIds []int) R.Result {
 		roless = append(roless, roles)
 	}
 	if len(roless) == 0 {
-		return R.ReturnSuccess("操作成功") // WHY: 没选角色时 Create 空切片会报 empty slice found（浏览器新增用户实测）
+		return nil // WHY: 没选角色时 Create 空切片会报 empty slice found（浏览器新增用户实测）
 	}
-	err := mysql.MysqlDb().Create(&roless).Error
-	if err != nil {
-		panic(R.ReturnFailMsg("添加权限管理用户失败"))
-	}
-	return R.ReturnSuccess("操作成功")
+	return tx.Create(&roless).Error
 }
 
 // 添加权限管理用户

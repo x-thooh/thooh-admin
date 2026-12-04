@@ -28,7 +28,7 @@ import (
 func LoginHandler(context *gin.Context) {
 	var param system.LoginParam
 	if err := context.ShouldBind(&param); err != nil {
-		monitor.LoginInfoAdd(context, param, "登录失败，参数为空", false)
+		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，参数为空", false)
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
@@ -37,7 +37,7 @@ func LoginHandler(context *gin.Context) {
 	}
 	isExist := system.IsExistUser(param.UserName)
 	if !isExist {
-		monitor.LoginInfoAdd(context, param, "登录失败，用户不存在", false)
+		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，用户不存在", false)
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "用户不存在",
 			"code": http.StatusInternalServerError,
@@ -53,7 +53,7 @@ func loginBeforeCheck(param system.LoginParam, context *gin.Context) bool {
 		return false
 	}
 	isVerify := utils2.VerifyCaptcha(param.Uuid, param.Code)
-	monitor.LoginInfoAdd(context, param, "登录失败，验证码错误", false)
+	monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，验证码错误", false)
 	if !isVerify {
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "请输入正确的验证码",
@@ -69,7 +69,7 @@ func findUser(param system.LoginParam, context *gin.Context) {
 	var pass = param.Password
 	var user = system.FindUserByName(loginName)
 	if user.UserId == "" {
-		monitor.LoginInfoAdd(context, param, "登录失败，用户不存在", false)
+		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，用户不存在", false)
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "用户不存在",
 			"code": http.StatusInternalServerError,
@@ -77,14 +77,14 @@ func findUser(param system.LoginParam, context *gin.Context) {
 		return
 	}
 	if !user.Status { // avtag=0 表示停用
-		monitor.LoginInfoAdd(context, param, "登录失败，账号已停用", false)
+		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，账号已停用", false)
 		context.JSON(http.StatusOK, R.ReturnFailMsg("账号已停用"))
 		return
 	}
 	// 验证密码错误次数
 	count := cache.GetPasswordTryCount(param.UserName)
 	if count >= config.UserPassword.MaxRetryCount {
-		monitor.LoginInfoAdd(context, param, "登录失败，用户密码错误最大次数", false)
+		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，用户密码错误最大次数", false)
 		context.JSON(http.StatusOK, R.ReturnFailMsg("登录失败，用户密码错误最大次数，请过稍后再试"))
 		return
 	}
@@ -92,7 +92,7 @@ func findUser(param system.LoginParam, context *gin.Context) {
 	if !utils2.PasswordVerify(pass, user.Password) {
 		count++
 		cache.SetPasswordTryCount(param.UserName, count)
-		monitor.LoginInfoAdd(context, param, "登录失败，密码错误", false)
+		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，密码错误", false)
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "登录失败，密码错误",
 			"code": http.StatusInternalServerError,
@@ -109,7 +109,7 @@ func findUser(param system.LoginParam, context *gin.Context) {
 	browser := useragent.GetBrowserName(userAgent)
 	tokenString, err := jwt.CreateToken(user.UserName, user.UserId, user.DeptId, newUUID.String())
 	if err != nil {
-		monitor.LoginInfoAdd(context, param, "登录失败，"+err.Error(), false)
+		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，"+err.Error(), false)
 		context.JSON(http.StatusOK, R.ReturnFailMsg("登录失败"))
 		return
 	}
@@ -129,12 +129,12 @@ func findUser(param system.LoginParam, context *gin.Context) {
 	})
 	err = redisCache.NewRedisCache().Put(constants.LoginCacheKey+newUUID.String(), string(loginUser), time.Duration(config.Jwt.JwtTtl)*time.Second)
 	if err != nil {
-		monitor.LoginInfoAdd(context, param, "登录失败，"+err.Error(), false)
+		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，"+err.Error(), false)
 		context.JSON(http.StatusOK, R.ReturnFailMsg("登录失败"))
 		return
 	}
 	// 登录日志
-	monitor.LoginInfoAdd(context, param, "登录成功", true)
+	monitor.LoginInfoAdd(clientMeta(context), param, "登录成功", true)
 	context.JSON(http.StatusOK, gin.H{
 		"msg":   "登录成功",
 		"code":  http.StatusOK,
@@ -505,7 +505,7 @@ func ExportExport(context *gin.Context) {
 		}
 	}
 	ex := tools.NewMyExcel()
-	ex.ExportToWeb(dataKey, data, context)
+	ex.ExportToWeb(dataKey, data, context.Writer)
 }
 
 func ImportUserData(context *gin.Context) {
@@ -628,7 +628,7 @@ func ImportTemplate(context *gin.Context) {
 	data := make([]map[string]interface{}, 0)
 
 	ex := tools.NewMyExcel()
-	ex.ExportToWeb(dataKey, data, context)
+	ex.ExportToWeb(dataKey, data, context.Writer)
 }
 
 func GetUserInfo(context *gin.Context) {
@@ -846,4 +846,13 @@ func PutAuthUser(context *gin.Context) {
 func GetUserDeptTree(context *gin.Context) {
 	var list = system.GetUserDeptTree()
 	context.JSON(http.StatusOK, R.ReturnSuccess(list))
+}
+
+// clientMeta 把「这次请求是谁、从哪来、什么 UA」摘成持久化层要的值：
+// 框架对象留在 api 层，model 只收事实（LAY001）。
+func clientMeta(context *gin.Context) monitor.ClientMeta {
+	return monitor.ClientMeta{
+		Ip:        context.ClientIP(),
+		UserAgent: context.Request.Header.Get("User-Agent"),
+	}
 }

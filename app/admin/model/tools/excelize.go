@@ -3,12 +3,12 @@ package tools
 import (
 	"fmt"
 	"math/rand"
+	"net/http"
 	"net/url"
 	"reflect"
 	"strconv"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/xuri/excelize/v2"
 )
 
@@ -37,15 +37,16 @@ func (l *lzExcelExport) ExportToPath(params []map[string]string, data []map[stri
 	return filePath, err
 }
 
-// 导出到浏览器。此处使用的gin框架 其他框架可自行修改ctx
-func (l *lzExcelExport) ExportToWeb(params []map[string]string, data []map[string]interface{}, context *gin.Context) {
+// ExportToWeb 导出到浏览器。参数是标准库的 http.ResponseWriter，不是 *gin.Context：
+// 持久化层只该知道「写字节与头」，知道是哪个框架就等于把分层作废（LAY001）。
+func (l *lzExcelExport) ExportToWeb(params []map[string]string, data []map[string]interface{}, w http.ResponseWriter) {
 	l.export(params, data)
 	buffer, _ := l.file.WriteToBuffer()
 	//设置文件类型
-	context.Header("Content-Type", "application/vnd.ms-excel;charset=utf8")
+	w.Header().Set("Content-Type", "application/vnd.ms-excel;charset=utf8")
 	//设置文件名称
-	context.Header("Content-Disposition", "attachment; filename="+url.QueryEscape(createFileName()))
-	_, _ = context.Writer.Write(buffer.Bytes())
+	w.Header().Set("Content-Disposition", "attachment; filename="+url.QueryEscape(createFileName()))
+	_, _ = w.Write(buffer.Bytes())
 }
 
 // 设置首行
@@ -122,7 +123,7 @@ func createFileName() string {
 }
 
 // excel导出(数据源为Struct) []interface{}
-func (l *lzExcelExport) ExportExcelByStruct(titleList []string, data []interface{}, fileName string, sheetName string, context *gin.Context) error {
+func (l *lzExcelExport) ExportExcelByStruct(titleList []string, data []interface{}, fileName string, sheetName string, w http.ResponseWriter) error {
 	l.file.SetSheetName("Sheet1", sheetName)
 	header := make([]string, 0)
 	for _, v := range titleList {
@@ -167,11 +168,11 @@ func (l *lzExcelExport) ExportExcelByStruct(titleList []string, data []interface
 		}
 	}
 	disposition := fmt.Sprintf("attachment; filename=%s.xlsx", url.QueryEscape(fileName))
-	context.Writer.Header().Set("Content-Type", "application/octet-stream")
-	context.Writer.Header().Set("Content-Disposition", disposition)
-	context.Writer.Header().Set("Content-Transfer-Encoding", "binary")
-	context.Writer.Header().Set("Access-Control-Expose-Headers", "Content-Disposition")
-	return l.file.Write(context.Writer)
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", disposition)
+	w.Header().Set("Content-Transfer-Encoding", "binary")
+	w.Header().Set("Access-Control-Expose-Headers", "Content-Disposition")
+	return l.file.Write(w)
 }
 
 // Letter 遍历a-z

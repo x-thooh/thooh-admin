@@ -145,7 +145,7 @@ func ExportRole(context *gin.Context) {
 		}
 	}
 	ex := tools.NewMyExcel()
-	ex.ExportToWeb(dataKey, data, context)
+	ex.ExportToWeb(dataKey, data, context.Writer)
 }
 
 func GetRoleInfo(context *gin.Context) {

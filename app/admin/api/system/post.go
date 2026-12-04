@@ -118,7 +118,7 @@ func ExportPost(context *gin.Context) {
 		}
 	}
 	ex := tools.NewMyExcel()
-	ex.ExportToWeb(dataKey, data, context)
+	ex.ExportToWeb(dataKey, data, context.Writer)
 }
 func GetPostInfo(context *gin.Context) {
 	var postId = context.Param("postId")

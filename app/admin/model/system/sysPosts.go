@@ -7,6 +7,8 @@ import (
 	"github.com/x-thooh/thooh-admin/common/json/bitx"
 	"github.com/x-thooh/thooh-admin/pkg/mysql"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 // SysPost model：数据库字段
@@ -111,12 +113,23 @@ func SelectPostListByUserId(userId string) []string {
 *添加 岗位和用户关联
  */
 func AddPostByUser(user SysUserParm) {
-	postIds := user.PostIds
-	userId := user.UserId
-	AddPostListByUser(postIds, userId)
+	if err := addPostsByUser(mysql.MysqlDb(), user); err != nil {
+		panic(R.FailResult(err))
+	}
+}
+
+// addPostsByUser 是 tx 版本：事务由调用方给，错误靠返回值传（TXN001 的正面做法）。
+func addPostsByUser(tx *gorm.DB, user SysUserParm) error {
+	return addPostsByUserTx(tx, user.PostIds, user.UserId)
 }
 
 func AddPostListByUser(postIds []string, userId string) {
+	if err := addPostsByUserTx(mysql.MysqlDb(), postIds, userId); err != nil {
+		panic(R.FailResult(err))
+	}
+}
+
+func addPostsByUserTx(tx *gorm.DB, postIds []string, userId string) error {
 	var posts []SysUserPost
 	for i := 0; i < len(postIds); i++ {
 		var post = SysUserPost{
@@ -126,12 +139,9 @@ func AddPostListByUser(postIds []string, userId string) {
 		posts = append(posts, post)
 	}
 	if len(posts) == 0 {
-		return // WHY: 没选岗位时 CreateInBatches(x, 0) 会失败（浏览器新增用户实测）
+		return nil // WHY: 没选岗位时 CreateInBatches(x, 0) 会失败（浏览器新增用户实测）
 	}
-	err := mysql.MysqlDb().CreateInBatches(posts, len(posts)).Error
-	if err != nil {
-		panic(R.ReturnFailMsg("添加 部门管理用户失败"))
-	}
+	return tx.CreateInBatches(posts, len(posts)).Error
 }
 
 // 删除关联用户

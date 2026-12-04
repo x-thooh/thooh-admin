@@ -142,7 +142,7 @@ func ExportJob(context *gin.Context) {
 		}
 	}
 	ex := tools.NewMyExcel()
-	ex.ExportToWeb(dataKey, data, context)
+	ex.ExportToWeb(dataKey, data, context.Writer)
 }
 
 func GetJobById(context *gin.Context) {
@@ -305,7 +305,7 @@ func ExportJobLog(context *gin.Context) {
 		}
 	}
 	ex := tools.NewMyExcel()
-	ex.ExportToWeb(dataKey, data, context)
+	ex.ExportToWeb(dataKey, data, context.Writer)
 }
 
 func GetJobLog(context *gin.Context) {
