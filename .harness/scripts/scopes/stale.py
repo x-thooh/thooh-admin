@@ -2,8 +2,10 @@
 
   STL001  swagger 元数据三方不一致：main.go 的 `@title/@version/...` ↔ swagger.json ↔ swagger.yaml
   STL002  `web/admin/index.html` 引用的静态资源在磁盘上不存在——按 `r.Static()` 的挂载表解析
-  STL003  带 `@Router` 注解的源文件比 docs/ 新——产物过期。超过 `stale_days_error` 天报 ERROR，
-          否则 WARN（限时而非禁止）
+  STL003  注解行比 docs/ 新——产物过期。超过 `stale_days_error` 天报 ERROR，否则 WARN（限时而非禁止）。
+          比的是**改动了 `@Router` 行的提交**（`git log -G@Router`），不是「碰过这些文件的提交」：
+          改 handler 正文不动注解时 swagger 一个字都不会变，按「碰过文件」判会把每一轮业务改动都
+          算成文档过期（2026-12-04 T-51 现场：128 处错误出站收口没动任何注解，却被判落后 14 天）
   STL004  swagger `paths` 为空：文档里一条接口都没有（WARN，说明生成没跑或注解全缺）
   STL005  一个产物都没扫到（路径写错、web/ 改名）——扫不到与全绿同形（断言坑 #11）
 
@@ -184,7 +186,9 @@ def check_swag_staleness(root, quality, findings, na):
         na.append("stale:swagger 时效")
         return
     docs_ts = int(out.splitlines()[0])
-    p2, out2 = sh(["git", "log", "-1", "--format=%ct", "--", *{str(x.relative_to(root)) for x in src_hits}], root)
+    # -G@Router：只认「diff 里出现过 @Router 行」的提交；不加它，改 handler 正文也判过期
+    p2, out2 = sh(["git", "log", "-1", "--format=%ct", "-G@Router", "--",
+                   *{str(x.relative_to(root)) for x in src_hits}], root)
     if p2 is None or p2.returncode != 0 or not out2.strip():
         na.append("stale:swagger 时效")
         return

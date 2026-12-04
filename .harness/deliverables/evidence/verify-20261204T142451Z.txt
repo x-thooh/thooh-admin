@@ -1,8 +1,8 @@
 # 命令：make check-all
-# UTC：2026-12-04T14:12:21Z
-# commit: 7fe0cac31dc56e564188852766a70988c71966c3
+# UTC：2026-12-04T14:24:51Z
+# commit: 873cb8ac6c6c86f9df2d76763c4319bc5c8536a0
 # 工作区：dirty
-# 首条未提交改动： M .harness/scripts/scopes/platform.py
+# 首条未提交改动： M .harness/scripts/scopes/stale.py
 # 退出码契约：0 = 无 ERROR，1 = 有 ERROR，2 = 前置条件不满足
 
 WARN  platform     app/admin/model/monitor/server.go:1  LAY001   持久化层 import 了 gin：`gin.Context` 只许出现在 api 层，进 model 就是把分层作废
