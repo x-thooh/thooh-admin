@@ -85,6 +85,16 @@ def cases():
     f = []
     sc_hooks.check_hooks_path(new_root({".git/config": "[core]\n\thooksPath = .harness/git-hooks\n"}), f)
     out.append(("HOOK006n", "正对照：hooksPath 已指向 .harness/git-hooks", "HOOK006" in codes_of(f)))
+    # 任务树的形态：`.git` 是文件，config 在 commondir 指过去的主仓 .git/config 里。
+    # 只读 `<root>/.git/config` 的版本会把每一棵任务树都误报成「钩子没装机」
+    f = []
+    sc_hooks.check_hooks_path(new_root({
+        ".git": "gitdir: sub/.git/worktrees/T-9\n",
+        "sub/.git/worktrees/T-9/commondir": "../..\n",
+        "sub/.git/config": "[core]\n\thooksPath = .harness/git-hooks\n",
+    }), f)
+    out.append(("HOOK006w", "正对照：任务树（.git 是文件）读主仓 config，钩子算装上了",
+                "HOOK006" in codes_of(f)))
 
     mods = [FakeScope("good", sd / "good.py", reflect=("GOOD001",))]
     f = []

@@ -16,6 +16,7 @@ harness 的脚本按设计要读**别的**树（worktree 域逐个对账兄弟�
 """
 
 import os
+from pathlib import Path
 
 # 决定「读哪个仓库」的变量；摘自 gitcli(7) 的仓库定位那一组
 LEAKED = (
@@ -35,3 +36,33 @@ def clean(base=None):
     for name in LEAKED:
         env.pop(name, None)
     return env
+
+
+def config_file(root):
+    """找到真正那份 `config`：主树是 `.git/config`，任务树要绕两道。
+
+    `make task-new` 开的树里 `.git` 是一个文件（`gitdir: <主仓>/.git/worktrees/<id>`），
+    真正的 config 在主仓的 `.git/config`（经 `commondir` 指过去）。只读 `<root>/.git/config`
+    的话，每一棵任务树都会报到 HOOK006——而工作恰恰都在任务树里干，于是噪声把真信号
+    淹了（2026-12-04 现场：T-48 树里 41 条 WARN 里有一条就是这个假阳）。
+    """
+    dotgit = Path(root) / ".git"
+    if dotgit.is_file():
+        try:
+            line = dotgit.read_text(encoding="utf-8").strip()
+        except OSError:
+            return dotgit / "config"
+        target = line.split(":", 1)[1].strip() if ":" in line else ""
+        if not target:
+            return dotgit / "config"
+        gitdir = Path(target)
+        if not gitdir.is_absolute():
+            gitdir = (Path(root) / gitdir).resolve()
+        common = gitdir / "commondir"
+        if common.is_file():
+            try:
+                return (gitdir / common.read_text(encoding="utf-8").strip()).resolve() / "config"
+            except OSError:
+                return gitdir / "config"
+        return gitdir / "config"
+    return dotgit / "config"
