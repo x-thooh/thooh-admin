@@ -494,13 +494,14 @@
     {
       "id": "T-48",
       "title": ".harness 例行维护：孤儿任务树、证据时效、派生索引与看板 triage",
-      "status": "open",
+      "status": "doing",
       "priority": "medium",
       "owner": "thooh",
       "scope": "state",
       "waiting_on": "",
       "detail": "盘点（2026-12-04）发现三件状态层该做的事：①`git worktree list` 里有 2 棵 pi 会话建的树（`~/Sites/github.com/x-thooh/.wt/thooh-admin-pi-20261202-224507-880n`、`...-20261203-205114-qmee`），对应任务 T-43 已 done 且已合进 main（8c52f06），树与分支 `pi/*` 都还在；②最新证据是 verify-20261203T131330Z（WARN=42），今天实测 WARN=43（多出 SEC002/SEC005 两条、少掉已修的 HOOK006 一条），证据与现状不一致；③`make index` 派生的 INDEX.md 需要一个当前快照。做法：逐棵确认已合并再 `git worktree remove`（未合并的一律不动）、`make evidence` 存一条带 commit 的新证据、`make index` 刷新、把盘点报告写进 `.harness/deliverables/`。",
-      "evidence": ""
+      "evidence": "",
+      "worktree": "T-48"
     },
     {
       "id": "T-49",
