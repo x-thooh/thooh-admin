@@ -477,12 +477,13 @@
     {
       "id": "T-46",
       "title": "写接口对空请求体与不存在的 id 照单全收",
-      "status": "doing",
+      "status": "done",
       "priority": "medium",
       "owner": "thooh",
       "scope": "modules",
       "detail": "实测（2026-12-03）：`POST /sys/user {}` 建出几乎没字段的用户、`DELETE /sys/user/zzz` 返回 `{\"code\":200,\"data\":1}`（那个 1 是「处理了 1 个 id」）。2026-12-04 落地（只做 user）：①绑定后过 `ValidateForCreate`，username/password/orgid 缺一即拒并点名缺哪个（结构化 `*InvalidField`，不让 `err.Error()` 进响应）；②Delete 返回 `SUM(RowsAffected)`，删不存在的 id 返回 0。真容器实测 8 条（空体/半空体/缺 orgid 全拒且用户数不变；齐了三项能建；删存在的=1、再删=0、删不存在的=0、混合=1）。**范围外**：其余 17 个模块的 `r.Ok(len(arr))` 同类写法按批处理，登记在 T-54。",
-      "worktree": "T-46"
+      "worktree": "T-46",
+      "evidence": "path:.harness/deliverables/gates/20261204T170251Z-write-input-checks.md"
     },
     {
       "id": "T-47",
