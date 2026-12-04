@@ -1,6 +1,7 @@
 package user
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -75,6 +76,18 @@ func Post(c *gin.Context) {
 		R.FailParam(c, err)
 		return
 	}
+	// 空 JSON 体（`{}`）绑定是成功的——它只是「所有字段都没给」。不校验就会建出一个
+	// 没有账号、没有口令、没有部门的用户行，接口还返回成功（T-46 实测现场）。
+	if err := ValidateForCreate(main); err != nil {
+		// 只回 InvalidField 里那个设计过的 Msg：错误对象的文本不进响应（ERR001）
+		var invalid *InvalidField
+		if errors.As(err, &invalid) {
+			c.JSON(http.StatusOK, R.ReturnFailMsg(invalid.Msg))
+			return
+		}
+		R.FailParam(c, err)
+		return
+	}
 	main.Id = utils.NextIdStr()
 	main.Crtim = timex.Time(time.Now())
 	main.Uptim = main.Crtim
@@ -130,12 +143,16 @@ func Put(c *gin.Context) {
 func Delete(c *gin.Context) {
 	var ids = c.Param("ids")
 	arr := strings.Split(ids, ",")
+	// 返回真实删除行数：以前返回 len(arr)，也就是「处理了几个 id」。
+	// 删一个不存在的 id 时那个 1 会被前端当成「删成功了一条」（T-46 实测现场）。
+	var removed int64
 	for i := 0; i < len(arr); i++ {
-		err := mysql.MysqlDb().Where("id = ?", arr[i]).Delete(&SysUser{}).Error
-		if err != nil {
-			R.FailErr(c, err)
+		res := mysql.MysqlDb().Where("id = ?", arr[i]).Delete(&SysUser{})
+		if res.Error != nil {
+			R.FailErr(c, res.Error)
 			return
 		}
+		removed += res.RowsAffected
 	}
-	c.JSON(http.StatusOK, r.Ok(len(arr)))
+	c.JSON(http.StatusOK, r.Ok(removed))
 }

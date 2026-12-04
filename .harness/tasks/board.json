@@ -477,11 +477,12 @@
     {
       "id": "T-46",
       "title": "写接口对空请求体与不存在的 id 照单全收",
-      "status": "open",
+      "status": "doing",
       "priority": "medium",
       "owner": "thooh",
       "scope": "modules",
-      "detail": "实测（2026-12-03，T-43 权限门的实测矩阵里顺手看到）：`POST /sys/user {}`（空 JSON 体）以 admin 身份返回 `{\"code\":200,\"data\":\"877228787691589\"}`——建出一个几乎没有字段的用户；`DELETE /sys/user/zzz` 对不存在的 id 返回 `{\"code\":200,\"data\":1}`，那个 1 是「处理了 1 个 id」不是命中行数，前端会当成功。前者是输入校验缺失（至少 username/password/orgid 必填），后者是结果语义误导。做法：Post 在 ShouldBind 之后校验必填并给可读原因；Delete 返回真实 RowsAffected。改完实测：空体被拒、删不存在的 id 返回 0。范围先只看 user，其他模块同类写法按批处理。"
+      "detail": "实测（2026-12-03，T-43 权限门的实测矩阵里顺手看到）：`POST /sys/user {}`（空 JSON 体）以 admin 身份返回 `{\"code\":200,\"data\":\"877228787691589\"}`——建出一个几乎没有字段的用户；`DELETE /sys/user/zzz` 对不存在的 id 返回 `{\"code\":200,\"data\":1}`，那个 1 是「处理了 1 个 id」不是命中行数，前端会当成功。前者是输入校验缺失（至少 username/password/orgid 必填），后者是结果语义误导。做法：Post 在 ShouldBind 之后校验必填并给可读原因；Delete 返回真实 RowsAffected。改完实测：空体被拒、删不存在的 id 返回 0。范围先只看 user，其他模块同类写法按批处理。",
+      "worktree": "T-46"
     },
     {
       "id": "T-47",
