@@ -5,7 +5,7 @@
 
 ## 下一步（看板）
 
-- 看板更新于 2026-12-04，共 51 条：open 6、blocked 1、done 44
+- 看板更新于 2026-12-04，共 51 条：open 5、doing 1、blocked 1、done 44
 - 高优先级未完成（逐条点名，不写概括句）：
   - `T-45` make migrate 只覆盖 3 张表，README 却写「升级已有库前先跑 make migrate」
   - `T-50` worktree 域只扫 <主树>-wt/，pi 会话建的树从没进过门禁；扫到 0 棵还静默通过

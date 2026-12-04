@@ -10,6 +10,7 @@
 
 import json
 import os
+import shutil
 from datetime import date
 
 import wt as wtlib
@@ -30,7 +31,7 @@ def board_of(*tasks):
     return {"updated": TODAY, "note": "夹具", "tasks": list(tasks)}
 
 
-def fixture(tasks, trees=(), repo=True, advance=False, dirty=False):
+def fixture(tasks, trees=(), repo=True, advance=False, dirty=False, outside=False):
     """造现场：返回 (主树路径, {目录名: 树路径})。树路径给 T-26 那两条样本点名用。
 
     `advance` 与 `dirty` 是 WKT001 两档的现场：前者在树里再提交一次，让这份工作**还没合进主树**
@@ -45,7 +46,11 @@ def fixture(tasks, trees=(), repo=True, advance=False, dirty=False):
         git(main, "init", "-q", "-b", "main")
         git(main, "add", "-A")
         git(main, "commit", "-q", "-m", "夹具")
-        parent = main.parent / f"{main.name}-wt"
+        # outside=True：树建在布局约定之外（pi 会话的真实形态），旧版只扫 <主树>-wt/
+        # 就会彻底看不见它——2026-12-04 那两棵 pi 树就是这么躲过门禁的
+        parent = main.parent / (f"{main.name}-wt" if not outside else f"{main.name}-elsewhere")
+        if outside and parent.exists():
+            shutil.rmtree(parent, ignore_errors=True)
         parent.mkdir(parents=True, exist_ok=True)
         for name, branch in trees:
             if branch is None:
@@ -62,14 +67,14 @@ def fixture(tasks, trees=(), repo=True, advance=False, dirty=False):
     return main, opened
 
 
-def run(tasks, trees=(), repo=True, advance=False, dirty=False, hook_env=False):
+def run(tasks, trees=(), repo=True, advance=False, dirty=False, hook_env=False, outside=False):
     """返回 (code 清单, ctx, findings)——ctx 核「判不了有没有登记」，findings 核严重度。
 
     `hook_env` 是 T-26 的现场：把 `GIT_DIR`/`GIT_INDEX_FILE`/`GIT_WORK_TREE` 设成主树的，
     模拟 pre-commit 钩子给子进程的环境，然后照常跑这一域——脚本要是不摘这几个变量，
     读兄弟树拿回的就是主树的分支，WKT004 会凭空报一条。
     """
-    main, _opened = fixture(tasks, trees, repo, advance, dirty)
+    main, _opened = fixture(tasks, trees, repo, advance, dirty, outside)
     ctx = ctx_for(main)
     saved = dict(os.environ)
     if hook_env:
@@ -84,35 +89,35 @@ def run(tasks, trees=(), repo=True, advance=False, dirty=False, hook_env=False):
     return codes_of(findings), ctx, findings
 
 
-def codes(tasks, trees=(), repo=True, advance=False, dirty=False, hook_env=False):
-    return run(tasks, trees, repo, advance, dirty, hook_env)[0]
+def codes(tasks, trees=(), repo=True, advance=False, dirty=False, hook_env=False, outside=False):
+    return run(tasks, trees, repo, advance, dirty, hook_env, outside)[0]
 
 
-def one(tasks, code, trees=(), repo=True, advance=False, dirty=False, hook_env=False):
+def one(tasks, code, trees=(), repo=True, advance=False, dirty=False, hook_env=False, outside=False):
     """取这条 code 的第一条发现（核档位或消息点名时用）；没报出来给 None。"""
-    for finding in run(tasks, trees, repo, advance, dirty, hook_env)[2]:
+    for finding in run(tasks, trees, repo, advance, dirty, hook_env, outside)[2]:
         if finding.code == code:
             return finding
     return None
 
 
-def tier(tasks, code, want, trees=(), repo=True, advance=False, dirty=False, says="", hook_env=False):
+def tier(tasks, code, want, trees=(), repo=True, advance=False, dirty=False, says="", hook_env=False, outside=False):
     """档位核对：severity 等于 want，且（写了 says 时）消息点名了那件事。
 
     两档的差别只在档位与消息上，只核「有没有报」等于没判——`reverse.py` 的 fired 分不出
     ERROR 与 WARN，这里必须自己核。
     """
-    finding = one(tasks, code, trees, repo, advance, dirty, hook_env)
+    finding = one(tasks, code, trees, repo, advance, dirty, hook_env, outside)
     return finding is not None and finding.severity == want and says in finding.message
 
 
-def any_finding(tasks, trees=(), repo=True, hook_env=False):
+def any_finding(tasks, trees=(), repo=True, hook_env=False, outside=False):
     """正对照填这个：第三个元素一律是「有没有报出东西」，正对照期望它 False。
 
     看着别扭但这是 `reverse.py` 的口径（别的域也这么写）：样本只报事实，
     「该不该报」由描述开头的「正对照」决定，不由夹具自己判。
     """
-    return bool(codes(tasks, trees, repo, hook_env=hook_env))
+    return bool(codes(tasks, trees, repo, hook_env=hook_env, outside=outside))
 
 
 def raw_branch_leaks():
@@ -158,6 +163,14 @@ def cases():
          any("worktree:" in x for x in run([TASK_DOING], [], repo=False)[1].get("not_applicable", []))),
         ("WKT003c", "目录在却不是工作树：读不出分支",
          "WKT003" in codes([TASK_DOING], [("T-1", None)])),
+        # 2026-12-04 现场：pi 会话把树建在 ~/…/.wt/，旧版只扫 <主树>-wt/，
+        # 于是「磁盘上有树、看板里没有任务」这条一直没有报过
+        ("WKT002x", "树建在布局约定之外（pi 会话形态）：git 里看得见，看板里没有对应任务",
+         "WKT002" in codes([TASK_DOING], [("pi-session-9", "pi/session-9")], outside=True)),
+        ("WKT004x", "布局之外的树、分支是 pi/<id> 而非 task/<看板 id>：树与分支对不上",
+         "WKT004" in codes([TASK_HANDMADE], [("handmade", "pi/session-9")], outside=True)),
+        ("WKT00n5", "正对照：布局之外的树同样按 task/<看板 id> 命名时，一条不报",
+         any_finding([TASK_DOING], [("T-1", "task/T-1")], outside=True)),
         ("WKT004", "分支既不是 task/<id> 也不是目录名：树与分支对不上",
          "WKT004" in codes([TASK_DOING], [("T-1", "feature/login")])),
         ("WKT004e", "钩子环境串台是真的：带 GIT_DIR 不 scrub 读别的树，拿回主树的分支（T-26）",
