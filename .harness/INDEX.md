@@ -5,10 +5,9 @@
 
 ## 下一步（看板）
 
-- 看板更新于 2026-12-04，共 51 条：open 6、doing 1、blocked 1、done 43
+- 看板更新于 2026-12-04，共 51 条：open 6、blocked 1、done 44
 - 高优先级未完成（逐条点名，不写概括句）：
   - `T-45` make migrate 只覆盖 3 张表，README 却写「升级已有库前先跑 make migrate」
-  - `T-49` 缺不依赖本机的执行点：CI 没跑同一条 make check
   - `T-50` worktree 域只扫 <主树>-wt/，pi 会话建的树从没进过门禁；扫到 0 棵还静默通过
 - `T-9` main.go 里 r.Static() 挂载的 ./static/images 目录不存在：blocked，等 使用者回答：静态资源是否入库
 
