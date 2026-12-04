@@ -43,18 +43,34 @@ def _dirty_brief(dirty, shown=3):
 
 
 def trees_of(root):
-    """返回 (任务树目录清单, 判不了的原因)。
+    """返回 (任务树清单, 判不了的原因)。
 
     给 Path 而不是目录名：读分支要在真正的树里跑 git。拿当前根目录拼名字，判的其实是
     「我自己」——每棵树都把自己扫一遍，别人的树一条没看着还全绿。
+
+    **事实源是 `git worktree list`，不是 `<主树>-wt/` 目录清单**（2026-12-04 修正）。
+    旧版只列布局约定下那个目录，而 pi 会话把树建在 `~/…/.wt/`：磁盘上明明有两棵树，
+    这里返回空清单，`run()` 见空即 return —— 一条 D 没报，39 天全绿。目录名只能说明
+    `wt.py` 自己把树建在哪儿，说明不了别人建在哪儿；git 知道每一棵树在哪。
     """
-    parent, problem = wtlib.wt_parent(root)
+    trees, problem = all_trees(root)
     if problem:
         return [], problem
-    assert parent is not None
-    if not parent.is_dir():
-        return [], None
-    return sorted((p for p in parent.iterdir() if p.is_dir()), key=lambda p: p.name), None
+    return [path for path, _branch in trees], None
+
+
+def stray_dirs(root, known):
+    """布局约定目录里存在、但 git 不认它是工作树的目录：残骸，或开树没做完。
+
+    以 git 为准之后这类目录进了盲区：它们不在 `git worktree list` 里，而旧版正是靠
+    「逐目录读分支失败」判到它们的（WKT003 的样本 `目录在却不是工作树`）。两头都要：
+    git 管「树在哪」，目录扫描管「这里有个不是树的残骸」。
+    """
+    parent, problem = wtlib.wt_parent(root)
+    if problem or parent is None or not parent.is_dir():
+        return []
+    seen = {p.resolve() for p in known}
+    return [p for p in sorted(parent.iterdir()) if p.is_dir() and p.resolve() not in seen]
 
 
 def run(ctx, findings):
@@ -65,6 +81,10 @@ def run(ctx, findings):
         add(findings, "WARN", NAME, rel_to(root, root), 1, "WKT003",
             f"{problem}——这一域判不了，不是通过：没有 git 就无从知道树与分支")
         return
+    for path in stray_dirs(root, trees):
+        add(findings, "WARN", NAME, rel_to(root, path), 1, "WKT003",
+            f"{path.name} 在 <主树>-wt/ 下但不是 git 认的工作树（`git worktree list` 里没有它）："
+            "残骸或开树没做完，先看清它是什么再说；按规矩这不是通过")
     if not trees:
         return
     tasks, board_problem = wtlib.board_tasks(root)
@@ -121,3 +141,33 @@ def run(ctx, findings):
             add(findings, "ERROR", NAME, rel_to(root, path), 1, "WKT004",
                 f"树 {name} 的分支是 {branch!r}，既不是 `task/{task.get('id')}` 也不是目录名："
                 "树与分支对不上，接手的人找不到这份工作")
+
+
+def all_trees(root):
+    """除主树以外的每一棵树：[(路径, 分支名), ...]；判不了时返回 (None, 原因)。
+
+    事实源是 `git worktree list`，**不是** `<主树>-wt/` 目录清单：布局约定只说明 `wt.py` 自己
+    把树建在哪儿，说明不了别人把树建在哪儿（pi 会话把树建在 `~/…/.wt/`，看板门禁却只扫
+    `<主树>-wt/`，于是那两棵树从没进过门禁——2026-12-04 现场）。分支拿不到（detached）时
+    给空串，由 WKT004 判。
+    """
+    main, problem = wtlib.main_worktree(root)
+    if problem:
+        return None, problem
+    code, out, err = wtlib.git(root, "worktree", "list", "--porcelain")
+    if code != 0:
+        return None, f"拿不到 worktree 清单：{err or '这里不是 git 仓库'}"
+    trees, path, branch = [], None, ""
+    for line in out.splitlines():
+        if line.startswith("worktree "):
+            if path is not None and path != main:
+                trees.append((path, branch))
+            path, branch = Path(line[len("worktree "):]).resolve(), ""
+        elif line.startswith("branch "):
+            ref = line[len("branch "):].strip()
+            branch = ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
+    # 最后一块没有后继 `worktree` 行来触发 flush：漏这一步只有第一棵树会被记下，
+    # 单树场景下恰好全丢（2026-12-04 自测撞到）
+    if path is not None and path != main:
+        trees.append((path, branch))
+    return sorted(trees, key=lambda item: str(item[0])), None
