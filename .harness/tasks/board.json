@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-03",
+  "updated": "2026-12-04",
   "note": "还没做什么。done 必须带可核验证据（commit:<sha> 或 path:<存在的文件>），否则 STATE005/STATE006 报。开了任务树的条目要填 worktree 与 doing，否则 WKT002 报「先建树后记账」。",
   "tasks": [
     {
@@ -490,6 +490,50 @@
       "owner": "thooh",
       "scope": "modules",
       "detail": "T-43 的守卫靠 perm.go 的 guardResources 手写表（路径前两段→权限前缀）：新增一个受保护资源必须同时改代码，漏改就是静默不设防——比「没权限」更危险的是「没人知道没权限」。数据侧 sys_api 只有 perm 字符串，没有 path/method，回答不了「这个接口要什么权限」。做法：sys_api 加 path_pattern/method 列（或新表 sys_api_rule），门改为查表；牵动 dump 与迁移，与 T-45（migrate 覆盖面）同批考虑。在那之前，新模块的写接口要么手动进 guardResources，要么在任务里明确登记为不设防。"
+    },
+    {
+      "id": "T-48",
+      "title": ".harness 例行维护：孤儿任务树、证据时效、派生索引与看板 triage",
+      "status": "open",
+      "priority": "medium",
+      "owner": "thooh",
+      "scope": "state",
+      "waiting_on": "",
+      "detail": "盘点（2026-12-04）发现三件状态层该做的事：①`git worktree list` 里有 2 棵 pi 会话建的树（`~/Sites/github.com/x-thooh/.wt/thooh-admin-pi-20261202-224507-880n`、`...-20261203-205114-qmee`），对应任务 T-43 已 done 且已合进 main（8c52f06），树与分支 `pi/*` 都还在；②最新证据是 verify-20261203T131330Z（WARN=42），今天实测 WARN=43（多出 SEC002/SEC005 两条、少掉已修的 HOOK006 一条），证据与现状不一致；③`make index` 派生的 INDEX.md 需要一个当前快照。做法：逐棵确认已合并再 `git worktree remove`（未合并的一律不动）、`make evidence` 存一条带 commit 的新证据、`make index` 刷新、把盘点报告写进 `.harness/deliverables/`。",
+      "evidence": ""
+    },
+    {
+      "id": "T-49",
+      "title": "缺不依赖本机的执行点：CI 没跑同一条 make check",
+      "status": "open",
+      "priority": "high",
+      "owner": "thooh",
+      "scope": "hooks",
+      "waiting_on": "",
+      "detail": "预提交钩子（`.harness/git-hooks/pre-commit`）能被 `--no-verify` 绕过，而且只在装了钩子的机器上跑（HOOK006 就是这条失守的现场：某段时间 `core.hooksPath` 没指过去，钩子其实没跑）。skill 的布局表把 CI 列为必建项，本仓库缺 `.github/workflows/verify.yml`：远端有 origin（git@github.com:x-thooh/thooh-admin.git），但没有任何远端执行点。做法：加一个跑 `make check` 的工作流（python3 + Go 工具链），并给「这个文件存在且真的调 `make check`」补一条断言与反向样本——只加文件不加断言，下一个人删掉它不会有任何东西变红。",
+      "evidence": ""
+    },
+    {
+      "id": "T-50",
+      "title": "worktree 域只扫 <主树>-wt/，pi 会话建的树从没进过门禁；扫到 0 棵还静默通过",
+      "status": "open",
+      "priority": "high",
+      "owner": "thooh",
+      "scope": "worktree",
+      "waiting_on": "",
+      "detail": "突现路径：`scopes/worktree.py` 的 `trees_of()` 只列 `wt_parent(root)`（`<主树同级>/<主树目录名>-wt/`）下的子目录，而这个目录当前是空的；真实的树在 `~/Sites/github.com/x-thooh/.wt/` 下（2 棵，分支 `pi/*`）。于是 `run()` 在第 68-69 行 `if not trees: return` —— 一条 D 没报，0 ERROR 看着全绿，正是断言坑 #2「扫到 0 个样本要报错」。做法：以 `git worktree list --porcelain` 为事实源（git 知道每一棵树在哪，目录名只是本脚本自己的布局约定），把 main 之外的树都纳入；目录扫到 0 棵而 git 里有树时不许静默返回；`pi/*` 这类非 `task/<id>` 分支按 WKT004 报并登记处置。补反向样本：一棵真实存在、看板里没有对应任务的树必须报 WKT002。",
+      "evidence": ""
+    },
+    {
+      "id": "T-51",
+      "title": "41 条 platform WARN：ERR001 裸错误串约 20 条为首",
+      "status": "open",
+      "priority": "medium",
+      "owner": "thooh",
+      "scope": "platform",
+      "waiting_on": "",
+      "detail": "2026-12-04 全量 43 条 WARN 里 41 条在 platform 域：ERR001（api 层把 err.Error() 直接塞进返回，约 20 个文件）为主，另有 LAY001 持久化层 import（4 条）、TXN001（1 条）、STL006 静态挂载（1 条）。都是基线外的新欠账吗？不是——baseline.txt 是空的、accepted.json 只有 8 条 LAY002，说明这 41 条一直以 WARN 档存在（不报 ERROR 是因为平台域对存量走 WARN），但没人逐条处理过。做法分批：先统一 api 层的错误出站形态（一个 `resp.Fail(ctx, err)` 收口 + 逐模块替换），再处理 LAY001/TXN001/STL006。改完实测各接口返回码与文案不变或更好，`make check` 不能有新增 ERROR。影响面最大，单独一轮、一棵树。",
+      "evidence": ""
     }
   ]
 }
