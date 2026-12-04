@@ -518,13 +518,13 @@
     {
       "id": "T-50",
       "title": "worktree 域只扫 <主树>-wt/，pi 会话建的树从没进过门禁；扫到 0 棵还静默通过",
-      "status": "doing",
+      "status": "done",
       "priority": "high",
       "owner": "thooh",
       "scope": "worktree",
       "waiting_on": "",
       "detail": "突现路径：`scopes/worktree.py` 的 `trees_of()` 只列 `wt_parent(root)`（`<主树同级>/<主树目录名>-wt/`）下的子目录，而这个目录当前是空的；真实的树在 `~/Sites/github.com/x-thooh/.wt/` 下（2 棵，分支 `pi/*`）。于是 `run()` 在第 68-69 行 `if not trees: return` —— 一条 D 没报，0 ERROR 看着全绿，正是断言坑 #2「扫到 0 个样本要报错」。做法：以 `git worktree list --porcelain` 为事实源（git 知道每一棵树在哪，目录名只是本脚本自己的布局约定），把 main 之外的树都纳入；目录扫到 0 棵而 git 里有树时不许静默返回；`pi/*` 这类非 `task/<id>` 分支按 WKT004 报并登记处置。补反向样本：一棵真实存在、看板里没有对应任务的树必须报 WKT002。",
-      "evidence": "",
+      "evidence": "path:.harness/deliverables/gates/20261204T054522Z-worktree-fact-source.md",
       "worktree": "T-50"
     },
     {
