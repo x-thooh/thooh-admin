@@ -554,13 +554,13 @@
     {
       "id": "T-53",
       "title": "platform 域剩余 6 条 WARN：model 层 import gin、defer+recover 补偿、死挂载点",
-      "status": "doing",
+      "status": "done",
       "priority": "medium",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "",
       "detail": "T-51 把 ERR001 清到 0 之后，platform 域还剩 6 条：①LAY001 4 个 model 文件 import 了 gin（monitor/server.go、monitor/sysLogininfor.go、monitor/sysOperLog.go、tools/excelize.go）；②TXN001 sysUser.go 的 defer+recover 回删补偿；③STL006 `/profile` 挂载点目录不存在。2026-12-04 结果：①②已清并升 ERROR（值参数化 + gorm 事务），③按使用者裁决留给 T-9（保持 WARN，升档等于替使用者决定上传落本地盘还是对象存储）。真机事务回滚验证留给 T-46 那一轮。",
-      "evidence": "",
+      "evidence": "path:.harness/deliverables/gates/20261204T163057Z-platform-contract.md",
       "worktree": "T-53"
     }
   ]
