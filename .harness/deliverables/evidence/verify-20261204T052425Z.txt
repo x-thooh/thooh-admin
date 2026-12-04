@@ -1,0 +1,50 @@
+# 命令：make check-all
+# UTC：2026-12-04T05:24:25Z
+# commit: 260f5cbe88ccb4c62861dc2a233a04dcca2dcdc5
+# 工作区：
+# 首条未提交改动：
+# 退出码契约：0 = 无 ERROR，1 = 有 ERROR，2 = 前置条件不满足
+
+WARN  platform     admin/demo/single/cate/api.go:1  ERR001   api 层 7 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     admin/demo/single/main/api.go:1  ERR001   api 层 5 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     app/admin/api/monitor/cache.go:1  ERR001   api 层 5 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     app/admin/api/monitor/online.go:1  ERR001   api 层 1 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     app/admin/api/system/config.go:1  ERR001   api 层 1 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     app/admin/api/system/dictData.go:1  ERR001   api 层 1 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     app/admin/api/system/user.go:1  ERR001   api 层 4 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     app/admin/api/tools/common.go:1  ERR001   api 层 1 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     app/admin/model/monitor/server.go:1  LAY001   持久化层 import 了 gin：`gin.Context` 只许出现在 api 层，进 model 就是把分层作废
+WARN  platform     app/admin/model/monitor/sysLogininfor.go:1  LAY001   持久化层 import 了 gin：`gin.Context` 只许出现在 api 层，进 model 就是把分层作废
+WARN  platform     app/admin/model/monitor/sysOperLog.go:1  LAY001   持久化层 import 了 gin：`gin.Context` 只许出现在 api 层，进 model 就是把分层作废
+WARN  platform     app/admin/model/system/sysUser.go:1  TXN001   用 defer+recover 兜底补偿写废的数据：这是事务缺口的症状，原子性该由 service 层的事务给，不该由回删补
+WARN  platform     app/admin/model/tools/excelize.go:1  LAY001   持久化层 import 了 gin：`gin.Context` 只许出现在 api 层，进 model 就是把分层作废
+WARN  platform     app/core/routers/routers.go:1  STL006   `r.Static("/profile")` 挂载的 `static/images` 在磁盘上不存在：这条路由是死的
+WARN  platform     modules/auth/api.go:1  ERR001   api 层 7 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/auth/api.go:1  LAY002   基线内（账本 1 条）：模块 `auth` import 了 `mon/login`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+WARN  platform     modules/auth/service.go:1  LAY002   基线内（账本 1 条）：模块 `auth` import 了 `sys/config`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+WARN  platform     modules/auth/service.go:1  LAY002   基线内（账本 1 条）：模块 `auth` import 了 `sys/menu`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+WARN  platform     modules/auth/service.go:1  LAY002   基线内（账本 1 条）：模块 `auth` import 了 `sys/org`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+WARN  platform     modules/auth/service.go:1  LAY002   基线内（账本 1 条）：模块 `auth` import 了 `sys/user`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+WARN  platform     modules/auth/vo.go:1  LAY002   基线内（账本 1 条）：模块 `auth` import 了 `sys/org`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+WARN  platform     modules/mon/login/api.go:1  ERR001   api 层 3 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/mon/oper/api.go:1  ERR001   api 层 3 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/pub/api.go:1  ERR001   api 层 4 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/pub/api.go:1  LAY002   基线内（账本 1 条）：模块 `pub` import 了 `sys/menu`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+WARN  platform     modules/pub/service.go:1  LAY002   基线内（账本 1 条）：模块 `pub` import 了 `sys/menu`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+WARN  platform     modules/sys/api/api.go:1  ERR001   api 层 5 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/sys/config/api.go:1  ERR001   api 层 5 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/sys/group/api.go:1  ERR001   api 层 5 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/sys/groupc/api.go:1  ERR001   api 层 6 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/sys/menu/api.go:1  ERR001   api 层 7 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/sys/notice/api.go:1  ERR001   api 层 5 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/sys/org/api.go:1  ERR001   api 层 7 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/sys/post/api.go:1  ERR001   api 层 6 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/sys/role/api.go:1  ERR001   api 层 12 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/sys/user/api.go:1  ERR001   api 层 6 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/tool/dict/data/api.go:1  ERR001   api 层 5 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/tool/dict/main/api.go:1  ERR001   api 层 7 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/tool/form/api.go:1  ERR001   api 层 5 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+WARN  platform     modules/tool/num/api.go:1  ERR001   api 层 5 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，判不了类型也稳不住文案
+判不了（7）: A3 按钮级权限：判据依赖 sys_menu.perms 与校验中间件，两者都不存在：先落能力，再落断言, A6 外键先决行：判不了：Go 侧写入多数走 gorm Create，表名不出现在语句里，正则分不清「读这张表」与「写这张表」。缺陷本身进看板，不在这里假装能判, A7 审计覆盖：缺少「哪些写接口必须落审计」的登记表；登记表不定，判据就是猜, A8 通用导入导出：使用者 2026-11-20 裁决不承诺：只在出现第二个真实导入需求时再开, B1 前端版本戳：web/ 产物侧还没有版本戳文件，判据的前提物缺失, A10 注解↔真实路由一致：注解只有 10 条、集中在 2 个文件，而模块有 20 个 router.go、106 处注册：缺的是「哪些 handler 必须有注解」的口径，以及「注解里写的 path 与真实注册是否一致」的比对实现——两件都还没有判据, C1 容器编排：compose 三件能否起得来要真起一遍才知道，静态分析判不了；`make up` 是手工步骤，不在门禁里。判不了就说判不了，不当作通过——这不是通过：先把它被依赖的那些 scope 一起跑
+0 ERROR, 40 WARN  (scopes: entry, git, commit, cmd, workflow, hooks, budget, modules, platform, secret, stale, state, worktree, build, baseline; mode: normal)  无断言项见 AGENTS.md「硬规则」与 .harness/specs/standards.md
+exit=0

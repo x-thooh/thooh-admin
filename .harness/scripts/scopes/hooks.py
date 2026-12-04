@@ -16,6 +16,8 @@ import inspect
 import re
 from pathlib import Path
 
+import gitenv
+
 from scopes.common import add, rel_to
 
 NAME = "hooks"
@@ -164,12 +166,13 @@ def check_registration(mods, root, sd, findings):
 
 
 def hooks_path(root):
-    """`.git/config` 里 `core.hooksPath` 的值；没有这一项返回 None。
+    """`core.hooksPath` 的值；没有这一项返回 None。
 
     直接读文件而不调 git：少一次子进程，也就不用为 GTE001 的那条约定解释目标是谁。
+    路径解析在 `gitenv.config_file()` 里一处算——任务树与主树读的是同一份 config。
     """
     try:
-        lines = (Path(root) / ".git" / "config").read_text(encoding="utf-8").splitlines()
+        lines = gitenv.config_file(root).read_text(encoding="utf-8").splitlines()
     except OSError:
         return None
     section, value = "", None

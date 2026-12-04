@@ -8,8 +8,14 @@
   STATE006  证据核验失败：commit 取不到对象、path 文件不存在；没有 git 时报 WARN 并登记判不了
   STATE007  INDEX.md 缺失或与现算的不一致（派生过期；`--fix` 可重建）
   STATE008  看板过期：`updated` 落后超过 `board_stale_days` 天 WARN，两倍即 ERROR（限时而非禁止）
+  STATE009  文档点名的证据文件必须还在：看板与 `deliverables/gates/*.md` 里写了
+            `verify-<UTC>.txt`，那个文件就得在 `deliverables/evidence/` 下。一条点名都没有
+            也报 WARN——「证据规则没人执行」与「都执行了」在磁盘上长得一样
 
 `scope=state` 管的是「状态是不是真的」，不管账本（那是 baseline 域）。
+STATE009 的由来：`make evidence` 的裁剪规则（D-32：只留最新一份）原先只查 board.json，
+于是把 T-43 门记录正文点名的那份证据删了——门记录还在指，文件没了（2026-12-04 现场）。
+裁剪规则与这条断言现在看同一件事，两边都改。
 INDEX 的重建走 `discovery.render()`——生成与校验共用一份实现，两个各算一遍的口径迟早漂移。
 """
 
@@ -34,10 +40,14 @@ REFLECT = (
     "STATE006",
     "STATE007",
     "STATE008",
+    "STATE009",
 )
 
 BOARD_REL = ".harness/tasks/board.json"
 INDEX_REL = ".harness/INDEX.md"
+EVIDENCE_REL = ".harness/deliverables/evidence"
+GATES_REL = ".harness/deliverables/gates"
+EVIDENCE_NAME = re.compile(r"verify-\d{8}T\d{6}Z\.txt")
 STATUSES = ("open", "doing", "blocked", "done")
 PRIORITIES = ("high", "medium", "low")
 REQUIRED = ("id", "title", "status", "priority")
@@ -170,6 +180,48 @@ def check_index(root, findings):
             "INDEX.md 与现算的不一致（派生数据过期或被人手改过）：跑 make index，别手改")
 
 
+def mentioned_evidence(root):
+    """收集「哪些文件点了名」：{证据文件名: [点名它的相对路径]}。
+
+    只看会写结论的那两处——看板与门记录；`memory/` 与 `specs/` 里的散文也收，因为
+    「上次为什么这么定」正是这里唯一的存在理由，它点的文件同样不该凭空消失。
+    扫的是文件名而不是任意路径：`verify-YYYYMMDDTHHMMSSZ.txt` 是闭集形态，误报面为零；
+    放宽成「文档里的任何路径」会产出语义正确但没用的报告（断言坑 #19）。
+    """
+    base = Path(root)
+    named = {}
+    sources = [base / BOARD_REL]
+    sources += sorted((base / GATES_REL).glob("*.md")) if (base / GATES_REL).is_dir() else []
+    for sub in ("memory", "specs"):
+        d = base / ".harness" / sub
+        if d.is_dir():
+            sources += sorted(d.rglob("*.md"))
+    for path in sources:
+        try:
+            body = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for name in EVIDENCE_NAME.findall(body):
+            named.setdefault(name, []).append(str(path.relative_to(base)))
+    return named
+
+
+def check_evidence_refs(root, findings):
+    named = mentioned_evidence(root)
+    if not named:
+        add(findings, "WARN", NAME, EVIDENCE_REL, 1, "STATE009",
+            "看板、门记录、memory、specs 里一条证据都没点名：证据规则没有落点——"
+            "可能是真没写，也可能是扫描路径失效，两种都得有人去看")
+        return
+    evidence_dir = Path(root) / EVIDENCE_REL
+    for name, where in sorted(named.items()):
+        if (evidence_dir / name).is_file():
+            continue
+        add(findings, "ERROR", NAME, EVIDENCE_REL, 1, "STATE009",
+            f"{name} 被 {'、'.join(where)} 点名，但文件不在 {EVIDENCE_REL} 下："
+            "引用一个不存在的证据等于没有证据（检查 make evidence 的裁剪规则）")
+
+
 def _fix_index(root):
     import discovery
 
@@ -187,3 +239,4 @@ def run(ctx, findings):
     quality = ctx.get("quality") or {}
     check_board(root, findings, quality)
     check_index(root, findings)
+    check_evidence_refs(root, findings)
