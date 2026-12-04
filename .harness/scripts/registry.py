@@ -10,6 +10,7 @@
 from scopes import (
     baseline,
     budget,
+    cicd,
     build,
     cmd,
     commit,
@@ -32,6 +33,7 @@ SCOPES = (
     workflow,
     hooks,
     budget,
+    cicd,
     modules,
     platform,
     secret,
