@@ -5,7 +5,7 @@
 
 ## 下一步（看板）
 
-- 看板更新于 2026-12-04，共 50 条：open 6、doing 1、blocked 1、done 42
+- 看板更新于 2026-12-04，共 51 条：open 7、doing 1、blocked 1、done 42
 - 高优先级未完成（逐条点名，不写概括句）：
   - `T-45` make migrate 只覆盖 3 张表，README 却写「升级已有库前先跑 make migrate」
   - `T-49` 缺不依赖本机的执行点：CI 没跑同一条 make check
