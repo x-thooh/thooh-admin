@@ -470,7 +470,7 @@
       "owner": "thooh",
       "scope": "pkg",
       "waiting_on": "",
-      "detail": "cmd/migrate/main.go 的 AutoMigrate 只列了 sys_group、sys_group_cate、sys_group_actor 三张表，而 dump 有 41 张表、model 声明了 28 张。README 第 56 行说「升级已有库前先跑 make migrate」，照着做的人会以为表结构已经对齐，实际只动了 3 张。出路二选一：① 把 migrate 扩到全部 28 张 model 表（代价：AutoMigrate 对索引/约束的表达力不如手写 SQL，且改列类型有丢数据风险，需要逐表 review）；② 把 README 改成真相：migrate 只覆盖 group 三张，其余变更手写 ALTER 并同步 dump（代价：升级流程仍要人工，但文档不再撒谎）。本轮只登记不实施（task-7 的契约要求偏差写进复盘而不是顺手改）。　号是 2026-12-03 改的：原号 T-43 与树 T-43 里干的鉴权门任务撞车（两条线从不同基准各自登记），WKT002 按号配对，主树提交因此被拦。号跟树走：T-43 归鉴权门，本条改 T-45，universal-platform.md 的 C2、L-24、D-30 四处引用同步改指。",
+      "detail": "cmd/migrate/main.go 的 AutoMigrate 只列了 group 三张表，而 dump 有 41 张表、有 model 的 28 张，README 却说「升级已有库前先跑 make migrate」。2026-12-04 落地：拆成两档——默认仍只过 group 三张（行为与以前逐字相同），`make migrate-all` 走全量 28 张的显式清单；README 写清两档、跑前备份、以及剩下 13 张无 model 的表只能手写 ALTER。列名映射与 dump 逐字段对过，0 处偏差。新断言 MIG002 守清单漂移（有 model 的表没进清单就报）。真库上的 AutoMigrate 行为未验（没起容器）。",
       "evidence": "",
       "worktree": "T-45"
     },

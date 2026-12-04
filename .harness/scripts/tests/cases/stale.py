@@ -121,6 +121,26 @@ def cases():
     out.append(("STL003n", "正对照：注解行没动、只改 handler 正文 → 不报",
                 "STL003" in stale_codes(root)))
 
+    # MIG002：migrate 的清单必须覆盖每一张有 model 的表
+    MIGRATE = "cmd/migrate/main.go"
+    model = 'package x\nfunc (A) TableName() string {\n\treturn "%s"\n}\n'
+    # 清单里列的是别的类型（`Other`），model 声明的表在清单里没有对应项
+    root = new_root({MIGRATE: "var t = []any{&a.Other{}}\n", "modules/x/model.go": model % "real"})
+    f = []
+    sc_stale.check_migrate_list(root, f, [])
+    out.append(("MIG002", "表有 model 但没进 migrate 清单：这张表永远迁移不到",
+                "MIG002" in codes_of(f)))
+    root = new_root({MIGRATE: "var t = []any{&a.A{}}\n", "modules/x/model.go": model % "real"})
+    f = []
+    sc_stale.check_migrate_list(root, f, [])
+    out.append(("MIG002n", "正对照：清单里有这张表的 model",
+                "MIG002" in codes_of(f)))
+    root = new_root({MIGRATE: "var t = []any{}\n", "modules/x/model.go": model % "real"})
+    f = []
+    sc_stale.check_migrate_list(root, f, [])
+    out.append(("MIG002b", "清单里一项都没解析到：正则失效与「清单空了」同形",
+                "MIG002" in codes_of(f)))
+
     model = 'package x\nfunc (A) TableName() string {\n\treturn "%s"\n}\n'
     root = new_root({"thooh-go.sql": "CREATE TABLE `real` (id int);\n",
                      "modules/x/model.go": model % "ghost"})

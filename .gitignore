@@ -29,8 +29,9 @@
 !.dockerignore
 !.env.example
 package-lock.json
-# 本地产物（go build -o main .）；镜像里的编译在容器里做，见 Dockerfile 的 build 段
+# 本地产物（go build 不带 -o 时按包名落在仓库根）；镜像里的编译在容器里做，见 Dockerfile 的 build 段
 /main
+/migrate
 
 # Python 缓存（跑 .harness 门禁产生）
 __pycache__/

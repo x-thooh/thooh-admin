@@ -29,7 +29,7 @@ from .common import add, go_files, quality_get
 NAME = "stale"
 PLAN = "会过期的引用：前端产物里被 `r.Static()` 挂载的资产还存不存在、swagger 三份元数据" \
     "（注解 / docs.go / json / yaml）是否互相一致、文档时效是否越过告警线"
-REFLECT = ("STL001", "STL002", "STL003", "STL004", "STL005", "MIG001")
+REFLECT = ("STL001", "STL002", "STL003", "STL004", "STL005", "MIG001", "MIG002")
 ANNOTATION_KEYS = {"title": "@title", "version": "@version", "description": "@description",
                    "host": "@host", "basePath": "@BasePath"}
 STATIC_MOUNT_RE = re.compile(r'\.Static\(\s*"([^"]+)"\s*,\s*".?/?([^"]*)"')
@@ -204,9 +204,13 @@ def check_swag_staleness(root, quality, findings, na):
 
 
 
-TABLE_NAME = re.compile(r'func \([^)]*\) TableName\(\) string \{\s*return "([^"]+)"')
+# 表名 + 声明它的类型名：MIG002 要按类型名对账，光有表名对不上 migrate 的清单
+TABLE_DECL = re.compile(r'func \((\w+) ?\*?\w*\) TableName\(\) string \{\s*return "([^"]+)"')
 CREATE_TABLE = re.compile(r"CREATE TABLE `([^`]+)`")
+# migrate 清单里的一项：`&pkg.Type{}` 或 `&Type{}`
+MIGRATE_ENTRY = re.compile(r"&\w+\.(\w+)\{\}")
 DUMP_REL = "thooh-go.sql"
+MIGRATE_REL = "cmd/migrate/main.go"
 
 
 def dump_text(root):
@@ -216,16 +220,25 @@ def dump_text(root):
     return path.read_text(encoding="utf-8", errors="replace")
 
 
-def check_migrations(root, findings, na):
-    """model 声明的表必须能在 dump 里找到 CREATE TABLE。"""
-    names = set()
+def model_tables(root):
+    """{表名: {声明它的类型名, …}}——同一张表常有多个 model（modules/ 与 app/admin/model 各一套）。"""
+    tables = {}
     for go in go_files(Path(root), include_tests=False):
         if "/.go/" in go.as_posix():
             continue
         try:
-            names |= set(TABLE_NAME.findall(go.read_text(encoding="utf-8", errors="replace")))
+            body = go.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
+        for typ, name in TABLE_DECL.findall(body):
+            tables.setdefault(name, set()).add(typ)
+    return tables
+
+
+def check_migrations(root, findings, na):
+    """model 声明的表必须能在 dump 里找到 CREATE TABLE。"""
+    tables_of = model_tables(root)
+    names = set(tables_of)
     text = dump_text(root)
     if not names or text is None:
         na.append(f"MIG001(表名 {len(names)} 个、dump {'有' if text else '无'}：判不了一半)")
@@ -237,6 +250,35 @@ def check_migrations(root, findings, na):
             "全新库导入后这张表不存在，只有跑过 AutoMigrate 的机器才有")
 
 
+def check_migrate_list(root, findings, na):
+    """migrate 的清单必须覆盖每一张有 model 的表——漏一张，那张表就永远迁移不到。
+
+    判据按**类型名**对账而不是表名：`cmd/migrate/main.go` 里写的是 `&user.SysUser{}`，
+    表名在 model 里。同一张表有多套 model 时，只要清单里有其中一套就算覆盖
+    （两套指向同一张表，AutoMigrate 结论相同）。
+    """
+    tables_of = model_tables(root)
+    path = Path(root) / MIGRATE_REL
+    if not path.is_file():
+        na.append(f"MIG002({MIGRATE_REL} 不存在：判不了)")
+        return
+    try:
+        body = path.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        na.append(f"MIG002(读不了 {MIGRATE_REL}：{exc})")
+        return
+    listed = set(MIGRATE_ENTRY.findall(body))
+    if not listed:
+        add(findings, "ERROR", NAME, MIGRATE_REL, 1, "MIG002",
+            "migrate 的清单里一项都没解析到：正则失效与「清单空了」长得一样（断言坑 #11）")
+        return
+    for name in sorted(tables_of):
+        if not (tables_of[name] & listed):
+            add(findings, "ERROR", NAME, MIGRATE_REL, 1, "MIG002",
+                f"表 `{name}` 有 model（{'/'.join(sorted(tables_of[name]))}）但没进 migrate 清单："
+                "这张表只能靠手写 DDL，`make migrate-all` 碰不到它")
+
+
 def run(ctx, findings):
     root = Path(ctx["root"])
     quality = ctx.get("quality") or {}
@@ -245,3 +287,4 @@ def run(ctx, findings):
     check_assets(root, quality, findings)
     check_swag_staleness(root, quality, findings, na)
     check_migrations(root, findings, na)
+    check_migrate_list(root, findings, na)
