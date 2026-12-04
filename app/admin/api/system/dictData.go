@@ -141,7 +141,7 @@ func ExportDict(context *gin.Context) {
 		}
 	}
 	ex := tools.NewMyExcel()
-	ex.ExportToWeb(dataKey, data, context)
+	ex.ExportToWeb(dataKey, data, context.Writer)
 }
 
 func GetDictCode(context *gin.Context) {
@@ -322,7 +322,7 @@ func ExportType(context *gin.Context) {
 		}
 	}
 	ex := tools.NewMyExcel()
-	ex.ExportToWeb(dataKey, data, context)
+	ex.ExportToWeb(dataKey, data, context.Writer)
 }
 
 func GetTypeDict(context *gin.Context) {

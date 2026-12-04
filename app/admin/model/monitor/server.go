@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/shirou/gopsutil/cpu"
 	"github.com/shirou/gopsutil/disk"
 	"github.com/shirou/gopsutil/host"
@@ -65,9 +64,9 @@ type SysFile struct {
 	Usage       float64 `json:"usage"`
 }
 
-func GetServerInfo(context *gin.Context) Server {
-	ip := utils.GetRemoteClientIp(context.Request)
-
+// GetServerInfo 只收 ip 这个值：持久化层不需要 *gin.Context（LAY001），
+// 把「谁的 ip」这件事留在 api 层算。
+func GetServerInfo(ip string) Server {
 	var server Server
 	server.Cpu = getCpu()
 	server.Jvm = getJvm()

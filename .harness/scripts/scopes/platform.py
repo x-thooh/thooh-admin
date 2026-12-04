@@ -5,9 +5,9 @@
   ERR001  `err.Error()` 被直接塞进响应（裸错误透传）：客户端看到的报错不可判类型。写日志不算
   TXN001  `model.go` / `service.go` 用 `defer` + `recover()` 兜底补偿：事务欠账的代理形态
 
-严重度：LAY002 判 ERROR（8 条存量已盖章进 `accepted.json`）；LAY001/TXN001 走 WARN（落地当天就有存量，
-账本首版必须为空）。ERR001 2026-12-04 清到 0（128 处收口成 `R.FailErr`/`R.FailParam`/`R.FailResult`）
-并升为 ERROR：清干净还留在 WARN 档，等于给下一次裸透传留绿灯。
+严重度：LAY002 判 ERROR（8 条存量已盖章进 `accepted.json`）。LAY001/TXN001/ERR001 三条 2026-12-04
+全部清到 0 并升 ERROR（ERR001 收口成 `R.FailErr`/`R.FailParam`/`R.FailResult`；LAY001 把 gin 换成值参数；
+TXN001 把 defer+recover 回删补偿换成 gorm 事务）。清干净还留在 WARN 档，等于给下一次留绿灯。
 
 判据边界：LAY001 只看 `model.go` 与 `*/model/*.go`；ERR001 只认 `api.go` 与 `*/api/*.go`；TXN001 判「用
 recover 兜底」这个形态，不是「该不该开事务」（后者静态判不了，留在矩阵 A4）。
@@ -265,8 +265,9 @@ def run(ctx, findings):
         own = module_of(rel)
 
         if is_persistence(rel) and any(GIN in i for i in imports):
-            add(findings, "WARN", NAME, rel, 1, "LAY001",
-                "持久化层 import 了 gin：`gin.Context` 只许出现在 api 层，进 model 就是把分层作废")
+            add(findings, "ERROR", NAME, rel, 1, "LAY001",
+                "持久化层 import 了 gin：`gin.Context` 只许出现在 api 层，进 model 就是把分层作废"
+                "（把要用的值摘成参数传进来：ip、User-Agent、userId、method、path）")
 
         if own:
             for imp in imports:
@@ -294,6 +295,6 @@ def run(ctx, findings):
 
         if (Path(rel).name in ("model.go", "service.go") or is_persistence(rel)) \
                 and RECOVER.search(body) and DEFER.search(body):
-            add(findings, "WARN", NAME, rel, 1, "TXN001",
+            add(findings, "ERROR", NAME, rel, 1, "TXN001",
                 "用 defer+recover 兜底补偿写废的数据：这是事务缺口的症状，"
-                "原子性该由 service 层的事务给，不该由回删补")
+                "原子性该由事务给，不该由回删补（回删本身也会失败，且窗口里别人读得到半成品）")

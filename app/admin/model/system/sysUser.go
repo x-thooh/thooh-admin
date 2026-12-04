@@ -11,6 +11,7 @@ import (
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
 	"github.com/x-thooh/thooh-admin/common/json/boolx"
 	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"gorm.io/gorm"
 )
 
 // SysUser model：数据库字段
@@ -450,24 +451,22 @@ func SaveUser(user SysUserParm) string {
 		UpdateTime:  user.CreateTime,
 		Remark:      user.Remark,
 	}
-	err1 := mysql.MysqlDb().Model(&SysUser{}).Create(&u).Error
-	if err1 != nil {
-		return "" + err1.Error()
-	}
-	user.UserId = u.UserId
-	// WHY: 绑定岗位/角色的失败是 panic 上来的；若不补偿，用户行会留在库里变成半成品
-	//（审计实测：带 roleIds 新建返回 500，但 user/list 已多出一行）。
-	defer func() {
-		if r := recover(); r != nil {
-			mysql.MysqlDb().Exec("DELETE FROM sys_role_actor WHERE aid = ?", u.UserId)
-			mysql.MysqlDb().Exec("DELETE FROM sys_post_actor WHERE aid = ?", u.UserId)
-			mysql.MysqlDb().Exec("DELETE FROM sys_actor WHERE id = ?", u.UserId)
-			mysql.MysqlDb().Exec("DELETE FROM sys_user WHERE id = ?", u.UserId)
-			panic(r)
+	// 用户行、sys_actor、角色关联、岗位关联在一个事务里：任何一步失败整体回滚。
+	// WHY 改掉 defer+recover 回删补偿（TXN001）：补偿本身也可能失败（库挂了照样回删不掉），
+	// 而且「先提交再回删」的窗口里，别的事务能读到那行半成品。原子性该由事务给。
+	err := mysql.MysqlDb().Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&SysUser{}).Create(&u).Error; err != nil {
+			return err
 		}
-	}()
-	AddPostByUser(user)
-	AddRolesByUser(user)
+		user.UserId = u.UserId
+		if err := addRolesByUser(tx, user); err != nil {
+			return err
+		}
+		return addPostsByUser(tx, user)
+	})
+	if err != nil {
+		return "" + err.Error()
+	}
 	return result
 }
 

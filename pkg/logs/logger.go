@@ -165,7 +165,12 @@ func MysqlLogger() gin.HandlerFunc {
 					OperUrl:      path,
 					OperIp:       clientIp,
 				}
-				operLog.OperationLogAdd(context)
+				operLog.OperationLogAdd(monitor.RequestMeta{
+					UserId: userIdOf(context),
+					Ip:     clientIp,
+					Method: method,
+					Path:   path,
+				})
 			}
 		}
 	}
@@ -243,4 +248,13 @@ func logStatus(code int) bitx.Str {
 		return "0"
 	}
 	return "1"
+}
+
+// userIdOf 把 gin 上下文里的登录用户取出来；没有就是 nil。
+func userIdOf(context *gin.Context) interface{} {
+	userId, ok := context.Get("userId")
+	if !ok {
+		return nil
+	}
+	return userId
 }

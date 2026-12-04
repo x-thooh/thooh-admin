@@ -52,6 +52,17 @@ ERR_BOTH = (
     "}\n"
 )
 
+# T-53 清完之后 model 层的正面写法：一个事务，错误靠返回值传，没有 recover
+TX_SAVE = (
+    "package a\n\n"
+    "import \"gorm.io/gorm\"\n\n"
+    "func Save(tx *gorm.DB, db *gorm.DB) error {\n"
+    "\treturn db.Transaction(func(tx *gorm.DB) error {\n"
+    "\t\treturn tx.Create(&struct{}{}).Error\n"
+    "\t})\n"
+    "}\n"
+)
+
 DEFER_RECOVER = (
     "package a\n\n"
     "func Save() {\n"
@@ -94,9 +105,21 @@ DUMP = "INSERT INTO `sys_menu` VALUES (1, b'1', b'0', '%s', NULL);\n"
 JS = 'var p="./real/index";\n'
 
 
+def severity_of(files, code):
+    """取某条 code 的档位：升档（WARN→ERROR）也必须被样本卡住，否则改回去没人红。"""
+    findings = []
+    sc_platform.run(ctx_for(new_root(files)), findings)
+    for finding in findings:
+        if finding.code == code:
+            return finding.severity
+    return None
+
+
 def cases():
     return [
         ("LAY001", "model.go 里 import gin", "LAY001" in codes({"modules/a/model.go": GIN_IMPORT})),
+        ("LAY001e", "LAY001 是 ERROR 档：升档之后回退成 WARN 要让样本红",
+         severity_of({"modules/a/model.go": GIN_IMPORT}, "LAY001") == "ERROR"),
         ("LAY001m", "持久化层判据也认 */model/*.go 这条形状",
          "LAY001" in codes({"app/admin/model/system/x.go": GIN_IMPORT})),
         ("LAY001n", "正对照：api.go 里 import gin 不报", "LAY001" in codes({"modules/a/api.go": GIN_IMPORT})),
@@ -114,6 +137,10 @@ def cases():
           and "1 处" in f.message)(err001({"modules/a/api.go": ERR_BOTH}))),
         ("TXN001", "model.go 用 defer+recover 兜底补偿",
          "TXN001" in codes({"modules/a/model.go": DEFER_RECOVER})),
+        ("TXN001e", "TXN001 是 ERROR 档：原子性该由事务给，回删补偿不许悄悄回到 WARN",
+         severity_of({"modules/a/model.go": DEFER_RECOVER}, "TXN001") == "ERROR"),
+        ("TXN001t", "正对照：把回删补偿换成 gorm 事务后不报（T-53 的正面做法）",
+         "TXN001" in codes({"modules/a/model.go": TX_SAVE})),
         ("TXN001n", "正对照：只有 defer 没有 recover 不报",
          "TXN001" in codes({"modules/a/model.go": DEFER_ONLY})),
         ("PLT001", "仓库根漏进 .go/ 模块缓存",

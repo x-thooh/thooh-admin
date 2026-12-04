@@ -9,7 +9,6 @@ import (
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
 	"github.com/x-thooh/thooh-admin/pkg/mysql"
 
-	"github.com/gin-gonic/gin"
 	useragent "github.com/wenlng/go-user-agent"
 )
 
@@ -95,21 +94,27 @@ func SelectLogininforList(params tools.SearchTableDataParam) ([]SysLogininfor, i
 	return list, total
 }
 
-func LoginInfoAdd(context *gin.Context, param system.LoginParam, message string, loginSucess bool) R.Result {
+// ClientMeta 是登录日志需要的请求事实：ip 与 User-Agent 由 api 层取好再传进来。
+// 持久化层不收 *gin.Context——框架对象一进 model，分层就作废（LAY001）。
+type ClientMeta struct {
+	Ip        string
+	UserAgent string
+}
+
+func LoginInfoAdd(meta ClientMeta, param system.LoginParam, message string, loginSucess bool) R.Result {
 	var status = "0"
 	if loginSucess {
 		status = "0"
 	} else {
 		status = "1"
 	}
-	userAgent := context.Request.Header.Get("User-Agent")
-	Os := useragent.GetOsName(userAgent)
-	browser := useragent.GetBrowserName(userAgent)
+	Os := useragent.GetOsName(meta.UserAgent)
+	browser := useragent.GetBrowserName(meta.UserAgent)
 	var info = SysLogininfor{
 		UserName:      param.UserName,
 		Msg:           message,
-		Ipaddr:        "" + context.ClientIP(),
-		LoginLocation: "" + utils2.GetRealAddressByIP(context.ClientIP()),
+		Ipaddr:        meta.Ip,
+		LoginLocation: "" + utils2.GetRealAddressByIP(meta.Ip),
 		Browser:       "" + browser,
 		Os:            "" + Os,
 		Status:        status,

@@ -114,7 +114,7 @@ func ExportConfig(context *gin.Context) {
 		}
 	}
 	ex := tools.NewMyExcel()
-	ex.ExportToWeb(dataKey, data, context)
+	ex.ExportToWeb(dataKey, data, context.Writer)
 }
 
 func GetConfigInfo(context *gin.Context) {

@@ -3,7 +3,6 @@ package monitor
 import (
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/x-thooh/thooh-admin/app/admin/model/system"
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
 	utils2 "github.com/x-thooh/thooh-admin/app/core/utils"
@@ -151,18 +150,26 @@ func ClearOperlog() R.Result {
 	return R.ReturnSuccess("操作成功")
 }
 
-func (param *SysOperLog) OperationLogAdd(context *gin.Context) R.Result {
-	userId, _ := context.Get("userId")
-	if userId != nil {
-		sysUser := system.FindUserById(userId)
+// RequestMeta 是操作日志需要的请求事实：谁、从哪、用什么方法、打的哪个路径。
+// 由 api / middleware 层取好传进来——持久化层不收 *gin.Context（LAY001）。
+type RequestMeta struct {
+	UserId interface{}
+	Ip     string
+	Method string
+	Path   string
+}
+
+func (param *SysOperLog) OperationLogAdd(meta RequestMeta) R.Result {
+	if meta.UserId != nil {
+		sysUser := system.FindUserById(meta.UserId)
 		dept := system.GetDeptInfo(sysUser.DeptId)
 		param.OperName = sysUser.UserName
 		param.DeptName = dept.DeptName
 		param.OperatorType = "1"
 	}
 
-	ip := utils2.GetRemoteClientIp(context.Request)
-	method := context.Request.Method
+	ip := meta.Ip
+	method := meta.Method
 	param.Method = method
 	param.RequestMethod = method
 
@@ -179,7 +186,7 @@ func (param *SysOperLog) OperationLogAdd(context *gin.Context) R.Result {
 		param.BusinessType = BusinessTypeEdit
 	}
 
-	param.OperUrl = context.Request.URL.Path
+	param.OperUrl = meta.Path
 
 	param.OperIp = ip
 	param.OperTime = time.Now()
