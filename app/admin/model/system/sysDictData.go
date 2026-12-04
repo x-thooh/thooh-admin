@@ -102,7 +102,7 @@ func FindDictCodeById(dictCode string) SysDictData {
 	var dictData SysDictData
 	err := mysql.MysqlDb().Where("id = ?", dictCode).First(&dictData).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return dictData
 }
@@ -117,7 +117,7 @@ func SaveDictData(dictDataParam SysDictData) R.Result {
 	}
 	err := mysql.MysqlDb().Model(&SysDictData{}).Create(&dictDataParam).Error
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -125,7 +125,7 @@ func SaveDictData(dictDataParam SysDictData) R.Result {
 func EditDictData(dictDataParam SysDictData) R.Result {
 	err := mysql.MysqlDb().Updates(&dictDataParam).Error
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -144,13 +144,13 @@ func DeleteDictData(dictCodes string) R.Result {
 		err := tx.Where("id = ?", id).Delete(&SysDictData{}).Error
 		if err != nil {
 			tx.Rollback()
-			return R.ReturnFailMsg(err.Error())
+			return R.FailResult(err)
 		}
 	}
 
 	if err := tx.Commit().Error; err != nil {
 		tx.Rollback()
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 
 	return R.ReturnSuccess("操作成功")

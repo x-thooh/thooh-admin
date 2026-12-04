@@ -139,14 +139,14 @@ func SelectOperLogList(params tools.SearchTableDataParam) tools.TableDataInfo {
 
 func DelectOperlog(operIds []int) R.Result {
 	if err := mysql.MysqlDb().Where("id in (?)", operIds).Delete(&SysOperLog{}).Error; err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
 func ClearOperlog() R.Result {
 	if err := mysql.MysqlDb().Exec("truncate table mon_oper_log").Error; err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -188,7 +188,7 @@ func (param *SysOperLog) OperationLogAdd(context *gin.Context) R.Result {
 		param.OperId = int(utils2.NextIntId())
 	}
 	if err := mysql.MysqlDb().Model(&SysOperLog{}).Create(&param).Error; err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }

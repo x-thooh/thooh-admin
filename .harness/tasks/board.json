@@ -549,6 +549,17 @@
       "waiting_on": "",
       "detail": "`mise.toml` 的 `[env] GOPATH = \"{{config_root}}/.go\"` 把模块缓存放进仓库根：用 mise 激活的 shell 里直接跑 `go build`/`go vet`/`golangci-lint`，缓存就写进 `./.go`，而 `.gitignore` 的 `.*` 只是让它不出现在 `git status`——`git add -A` 一次能把上万个游离对象写进 `.git`（lessons L-1 的现场）。`Makefile` 另行钉死 `GOPATH=$(HOME)/.go`，两处口径相反：`make build` 干净、`go build` 脏。`PLT001` 一直在报仓库根的 `.go/`，根因就是这一行。做法：把 mise 的 GOPATH 改成 `{{env.HOME}}/.go`（或删掉这行，交给 Makefile），删掉仓库根的 `.go/`，并补一条断言：`mise.toml` 的 GOPATH 不许落在仓库内（`PLT001` 只能事后发现，事前判更省事）。",
       "evidence": ""
+    },
+    {
+      "id": "T-53",
+      "title": "platform 域剩余 6 条 WARN：model 层 import gin、defer+recover 补偿、死挂载点",
+      "status": "open",
+      "priority": "medium",
+      "owner": "thooh",
+      "scope": "platform",
+      "waiting_on": "",
+      "detail": "T-51 把 ERR001 清到 0 之后，platform 域还剩 6 条：①LAY001 4 个 model 文件 import 了 gin（`monitor/server.go`、`monitor/sysLogininfor.go`、`monitor/sysOperLog.go`、`tools/excelize.go`）——`gin.Context` 渗进持久化层，正确做法是把写日志的入口改成接收 `userId`/`ip` 这类值而不是 `*gin.Context`；②TXN001 `app/admin/model/system/sysUser.go` 用 `defer`+`recover()` 回删补偿，原子性该由 service 层事务给；③STL006 `r.Static(\"/profile\")` 挂载的 `static/images` 在磁盘上不存在，这条路由是死的。三条都不碰对外契约，可以一批做完；改完把 LAY001/TXN001 也升 ERROR（与 ERR001 同一个棘轮理由）。",
+      "evidence": ""
     }
   ]
 }

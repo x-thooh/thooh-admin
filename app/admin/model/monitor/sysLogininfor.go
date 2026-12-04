@@ -119,21 +119,21 @@ func LoginInfoAdd(context *gin.Context, param system.LoginParam, message string,
 		info.InfoId = int(utils2.NextIntId())
 	}
 	if err := mysql.MysqlDb().Model(SysLogininfor{}).Create(&info).First(&SysLogininfor{}).Error; err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
 func DelectLoginlog(operIds []int) R.Result {
 	if err := mysql.MysqlDb().Model(&SysLogininfor{}).Delete("id in (?)", operIds).Error; err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
 func ClearLoginlog() R.Result {
 	if err := mysql.MysqlDb().Model(&SysLogininfor{}).Raw("truncate table mon_login_log").Find(SysLogininfor{}).Error; err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }

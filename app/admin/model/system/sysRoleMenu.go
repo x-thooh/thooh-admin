@@ -20,7 +20,7 @@ func DeleteRoleMenu(roleIds string) {
 	sql := "delete from sys_role_menu where rid in ( " + roleIds + " )"
 	err := mysql.MysqlDb().Exec(sql).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 }
 
@@ -29,6 +29,6 @@ func DeleteRoleMenuByRoleId(roleId string) {
 	sql := "delete from sys_role_menu where rid = " + roleId
 	err := mysql.MysqlDb().Exec(sql).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 }

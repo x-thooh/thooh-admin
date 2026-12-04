@@ -28,6 +28,30 @@ ERR_RETURN = (
     "}\n"
 )
 
+ERR_LOG = (
+    "package a\n\n"
+    "func Get() string {\n"
+    "\terr := do()\n"
+    "\tif err != nil {\n"
+    '\t\tlog.Printf("失败：%v", err.Error())\n'
+    '\t\treturn "系统繁忙，请稍后重试"\n'
+    "\t}\n"
+    '\treturn ""\n'
+    "}\n"
+)
+
+ERR_BOTH = (
+    "package a\n\n"
+    "func Get() string {\n"
+    "\terr := do()\n"
+    "\tif err != nil {\n"
+    '\t\tlog.Printf("失败：%v", err.Error())\n'
+    '\t\treturn "" + err.Error()\n'
+    "\t}\n"
+    '\treturn ""\n'
+    "}\n"
+)
+
 DEFER_RECOVER = (
     "package a\n\n"
     "func Save() {\n"
@@ -55,6 +79,16 @@ def codes(files):
     return codes_of(findings)
 
 
+def err001(files):
+    """取 ERR001 那条发现，核档位与条数：同一行既有日志又有裸返回时只该算一处。"""
+    findings = []
+    sc_platform.run(ctx_for(new_root(files)), findings)
+    for finding in findings:
+        if finding.code == "ERR001":
+            return finding
+    return None
+
+
 MOUNT = 'r.Static("/admin", "./web/admin")'
 DUMP = "INSERT INTO `sys_menu` VALUES (1, b'1', b'0', '%s', NULL);\n"
 JS = 'var p="./real/index";\n'
@@ -73,6 +107,11 @@ def cases():
         ("ERR001", "api.go 把 err.Error() 塞进返回", "ERR001" in codes({"modules/a/api.go": ERR_RETURN})),
         ("ERR001n", "正对照：service.go 里写日志用的 err.Error() 不报",
          "ERR001" in codes({"modules/a/service.go": ERR_RETURN})),
+        ("ERR001b", "正对照：api.go 里写日志的 err.Error() 不报——原始错误要留在日志里",
+         "ERR001" in codes({"modules/a/api.go": ERR_LOG})),
+        ("ERR001c", "api.go 里既有日志又有裸返回：ERROR 档，且只算返回那一处",
+         (lambda f: f is not None and f.severity == "ERROR" and f.line == 1
+          and "1 处" in f.message)(err001({"modules/a/api.go": ERR_BOTH}))),
         ("TXN001", "model.go 用 defer+recover 兜底补偿",
          "TXN001" in codes({"modules/a/model.go": DEFER_RECOVER})),
         ("TXN001n", "正对照：只有 defer 没有 recover 不报",

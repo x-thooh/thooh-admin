@@ -99,7 +99,7 @@ func SelectMenuTree(userId string, menu SysMenu) []SysMenu {
 		}
 		err := mysql.MysqlDb().Raw(sql).Scan(&menus).Error
 		if err != nil {
-			panic(R.ReturnFailMsg(err.Error()))
+			panic(R.FailResult(err))
 		}
 	} else {
 		sql += "left join sys_role_menu rm on m.id = rm.mid "
@@ -120,7 +120,7 @@ func SelectMenuTree(userId string, menu SysMenu) []SysMenu {
 		}
 		err := mysql.MysqlDb().Raw(sql).Scan(&menus).Error
 		if err != nil {
-			panic(R.ReturnFailMsg(err.Error()))
+			panic(R.FailResult(err))
 		}
 	}
 	return menus
@@ -312,7 +312,7 @@ func SelectSysMenuList(params tools.SearchTableDataParam) []SysMenu {
 	}
 	err := mysql.MysqlDb().Raw(sql).Find(&rows).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return rows
 }
@@ -328,7 +328,7 @@ func SelectMenuListByRoleId(roleId string, menuCheckStrictly bool) []int {
 	var menuIds []int
 	err := mysql.MysqlDb().Raw(sql).Scan(&menuIds).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return menuIds
 }
@@ -360,7 +360,7 @@ func SelectSysMenuListByUserId(userId string, params tools.SearchTableDataParam)
 	var list []SysMenu
 	err := mysql.MysqlDb().Raw(sql).Scan(&list).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return list
 }
@@ -373,7 +373,7 @@ func FindMenuInfoById(menuId string) SysMenu {
 	var list SysMenu
 	err := mysql.MysqlDb().Raw(sql).First(&list).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return list
 }
@@ -388,7 +388,7 @@ func hasChildCountByMenuId(menuId string) int {
 	var menuCount int
 	err := mysql.MysqlDb().Where("pid = ? ", menuId).Scan(&menuCount).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return menuCount
 }
@@ -398,7 +398,7 @@ func checkMenuExistRole(menuId string) int {
 	// WHY: sys_role_menu 的列是 rid/mid，没有 id（浏览器删菜单实测 1054）
 	err := mysql.MysqlDb().Raw("select count(1) from sys_role_menu where mid = " + menuId).Scan(&menuCount).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return menuCount
 }
@@ -425,7 +425,7 @@ func checkMenuNameUnique(parentId int, menuName string) int {
 	var menuCount int
 	err := mysql.MysqlDb().Raw("select count(1) from sys_menu where name = "+menuName+" and pid = "+strconv.Itoa(parentId), &menuCount).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return menuCount
 }
@@ -447,7 +447,7 @@ func AddMenu(sysMenu SysMenu) R.Result {
 	}
 	err := mysql.MysqlDb().Create(&sysMenu).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
 
@@ -471,7 +471,7 @@ func UpdateMenu(sysMenu SysMenu) R.Result {
 	}
 	err := mysql.MysqlDb().Updates(&sysMenu).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
 }

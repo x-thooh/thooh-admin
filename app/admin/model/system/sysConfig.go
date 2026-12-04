@@ -94,7 +94,7 @@ func SelectConfig(config SysConfig) SysConfig {
 	}
 	err := dbg.First(&result).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return result
 }
@@ -107,7 +107,7 @@ func GetConfigInfo(configId interface{}) SysConfig {
 	/*方式二*/
 	err := mysql.MysqlDb().Where("id = ?", configId).First(&config).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return config
 }
@@ -125,7 +125,7 @@ func SaveConfig(config SysConfig) R.Result {
 	if err == nil {
 		return R.ReturnSuccess("操作成功")
 	} else {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 }
 
@@ -133,7 +133,7 @@ func checkConfigKeyUnique(configKey string) int64 {
 	var keyCount int64
 	err := mysql.MysqlDb().Model(&SysConfig{}).Where("kenam = ?", configKey).Count(&keyCount).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return keyCount
 }
@@ -142,7 +142,7 @@ func SelectConfigByKey(configKey string) string {
 	var config SysConfig
 	err := mysql.MysqlDb().Where("kenam = ?", configKey).First(&config).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return config.ConfigValue
 }
@@ -152,7 +152,7 @@ func EditConfig(config SysConfig) R.Result {
 	if err == nil {
 		return R.ReturnSuccess("操作成功")
 	} else {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 }
 
@@ -168,6 +168,6 @@ func DelConfig(configIds string) R.Result {
 func DelConfigById(configId int) {
 	err := mysql.MysqlDb().Where("id = ?", configId).Delete(&SysConfig{}).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 }

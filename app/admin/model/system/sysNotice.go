@@ -91,7 +91,7 @@ func FindNoticeInfoById(noticeId string) SysNotice {
 	var notice SysNotice
 	err := mysql.MysqlDb().Where("id = ?", noticeId).First(&notice).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return notice
 }
@@ -102,7 +102,7 @@ func SaveNotice(sysNotice SysNotice) R.Result {
 	}
 	err := mysql.MysqlDb().Model(&SysNotice{}).Create(&sysNotice).Error
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -110,7 +110,7 @@ func SaveNotice(sysNotice SysNotice) R.Result {
 func UploadNotice(sysNotice SysNotice) R.Result {
 	err := mysql.MysqlDb().Updates(&sysNotice).Error
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -121,7 +121,7 @@ func DeleteNotice(noticeIds string) R.Result {
 		id := ids[i]
 		err := mysql.MysqlDb().Where("id = ?", id).Delete(&SysNotice{}).Error
 		if err != nil {
-			return R.ReturnFailMsg(err.Error())
+			return R.FailResult(err)
 		}
 	}
 	return R.ReturnSuccess("操作成功")

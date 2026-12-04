@@ -2,15 +2,15 @@
 
   LAY001  `model.go` / `model/` 下的文件 import 了 gin：框架对象渗进持久化层
   LAY002  一个模块 import 了另一个含 `api.go` / `service.go` 的模块包：两个模块被焊死
-  ERR001  `err.Error()` 被直接塞进响应（裸错误透传）：客户端看到的报错不可判类型
+  ERR001  `err.Error()` 被直接塞进响应（裸错误透传）：客户端看到的报错不可判类型。写日志不算
   TXN001  `model.go` / `service.go` 用 `defer` + `recover()` 兜底补偿：事务欠账的代理形态
 
-严重度为什么不全用 ERROR：LAY001/ERR001/TXN001 落地当天就有存量（4 个文件 import gin、223 处裸
-`err.Error()`、`SaveUser` 的 defer 补偿），判 ERROR 会让 `make check` 第一天就红，而账本首版必须为空，
-所以存量走 WARN（`check-strict` 后可升）。LAY002 判 ERROR：8 条存量已逐条盖章进 `accepted.json`。
+严重度：LAY002 判 ERROR（8 条存量已盖章进 `accepted.json`）；LAY001/TXN001 走 WARN（落地当天就有存量，
+账本首版必须为空）。ERR001 2026-12-04 清到 0（128 处收口成 `R.FailErr`/`R.FailParam`/`R.FailResult`）
+并升为 ERROR：清干净还留在 WARN 档，等于给下一次裸透传留绿灯。
 
-判据边界：LAY001 只看 `model.go` 与 `*/model/*.go`；ERR001 只认 `api.go` 与 `*/api/*.go`；
-TXN001 判「用 recover 兜底」这个形态，不是「该不该开事务」（后者静态判不了，留在矩阵 A4）。
+判据边界：LAY001 只看 `model.go` 与 `*/model/*.go`；ERR001 只认 `api.go` 与 `*/api/*.go`；TXN001 判「用
+recover 兜底」这个形态，不是「该不该开事务」（后者静态判不了，留在矩阵 A4）。
 """
 
 import json
@@ -36,6 +36,7 @@ GO_CODES = ("LAY001", "LAY002", "ERR001", "TXN001", "PLT001")
 GIN = "gin-gonic/gin"
 MODULES_MARK = "/modules/"
 ERR_PASSTHROUGH = re.compile(r"err\w*\.Error\(\)")
+LOG_SINKS = ("log.", "lolog.", "monitor.LoginInfoAdd", "fmt.Print", "fmt.Errorf", "logger.")  # 保留排查线索，不算透传
 RECOVER = re.compile(r"\brecover\(\)")
 DEFER = re.compile(r"\bdefer\s+func\s*\(")
 
@@ -284,11 +285,12 @@ def run(ctx, findings):
             continue
 
         if is_api_layer(rel):
-            hits = len(ERR_PASSTHROUGH.findall(body))
-            if hits:
-                add(findings, "WARN", NAME, rel, 1, "ERR001",
-                    f"api 层 {hits} 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，"
-                    "判不了类型也稳不住文案")
+            leaks = [ln for ln in body.splitlines()
+                     if ERR_PASSTHROUGH.search(ln) and not any(k in ln for k in LOG_SINKS)]
+            if leaks:
+                add(findings, "ERROR", NAME, rel, len(leaks), "ERR001",
+                    f"api 层 {len(leaks)} 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，"
+                    "判不了类型也稳不住文案——收口到 R.FailErr/FailParam/FailResult，原始错误只进日志")
 
         if (Path(rel).name in ("model.go", "service.go") or is_persistence(rel)) \
                 and RECOVER.search(body) and DEFER.search(body):

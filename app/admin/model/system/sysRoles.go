@@ -69,7 +69,7 @@ func SelectRolePermissionByUserId(userId string) []SysRoles {
 	}
 	err := mysql.MysqlDb().Raw(sql).Scan(&roles).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return roles
 }
@@ -109,7 +109,7 @@ func GetMenuPermission(user SysUser) []string {
 			where ra.aid = ? and a.perm is not null order by a.perm`, user.UserId).
 			Scan(&permissions).Error
 		if err != nil {
-			panic(R.ReturnFailMsg(err.Error()))
+			panic(R.FailResult(err))
 		}
 		return utils2.RemoveEmpty(permissions)
 	}
@@ -127,7 +127,7 @@ func SelectRolesByUserName(userName string) string {
 		Scan(&roles).
 		Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	if roles != nil {
 		for i := range roles {
@@ -225,7 +225,7 @@ func AddRolesByUser(user SysUserParm) {
 		name = user.UserName
 	}
 	if err := ensureActor(userId, name); err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	InsertRolesByUser(userId, roleIds)
 }
@@ -296,7 +296,7 @@ func FindRoleInfoById(roleId string) SysRoles {
 	var role SysRoles
 	err := mysql.MysqlDb().Where("id = ?", roleId).First(&role).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return role
 }
@@ -308,7 +308,7 @@ func CheckRoleDataScope(roleId string) bool {
 	var count int64
 	err := mysql.MysqlDb().Raw(sql).Count(&count).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return count < 1
 }
@@ -319,7 +319,7 @@ func checkRoleNameUnique(roleName string) SysRoles {
 	var sql = baseSql + "where r.name = '" + roleName + "' limit 1"
 	err := mysql.MysqlDb().Raw(sql).Scan(&role).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return role
 }
@@ -344,7 +344,7 @@ func countUserRoleByRoleId(roleId string) int {
 	var count int
 	err := mysql.MysqlDb().Raw(sql).Scan(&count).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return count
 }
@@ -356,7 +356,7 @@ func checkRoleDataScope(roleId string, userId string) {
 		var list []SysRoles
 		err := mysql.MysqlDb().Raw(sql).Scan(&list).Error
 		if err != nil {
-			panic(R.ReturnFailMsg(err.Error()))
+			panic(R.FailResult(err))
 		}
 		if len(list) < 1 {
 			panic(R.ReturnFailMsg("没有权限访问角色数据！"))
@@ -394,7 +394,7 @@ func SaveRole(roles SysRolesParam) R.Result {
 	}
 	err := mysql.MysqlDb().Model(&SysRoles{}).Create(&roles).Error
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	insertRoleMenu(roles)
 	return R.ReturnSuccess("操作成功")
@@ -413,7 +413,7 @@ func insertRoleMenu(roles SysRolesParam) {
 	}
 	err := mysql.MysqlDb().Model(&SysRoleMenu{}).Create(&roleMenu).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 }
 
@@ -439,7 +439,7 @@ func UploadRole(rolesParam SysRolesParam, userId string) R.Result {
 	var roles SysRoles
 	err := copier.Copy(&roles, rolesParam)
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 
 	if roles.RoleId == 0 {
@@ -448,14 +448,14 @@ func UploadRole(rolesParam SysRolesParam, userId string) R.Result {
 		roles.RoleId = int(newRoleId())
 		roles.Status = "0" // RuoYi 口径 0=正常，bitx.Str 会翻成 bit 1
 		if err := mysql.MysqlDb().Create(&roles).Error; err != nil {
-			return R.ReturnFailMsg(err.Error())
+			return R.FailResult(err)
 		}
 	} else {
 		err = mysql.MysqlDb().Model(&SysRoles{}).
 			Where("id = ?", roles.RoleId).
 			Updates(&roles).Error
 		if err != nil {
-			return R.ReturnFailMsg(err.Error())
+			return R.FailResult(err)
 		}
 	}
 	// 删除角色与菜单关联
@@ -474,7 +474,7 @@ func PutDataScope(rolesParam SysRolesParam, userId string) R.Result {
 	/*修改角色信息*/
 	err := mysql.MysqlDb().Model(&SysRoles{}).Where("id", rolesParam.RoleId).Updates(&rolesParam).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -486,7 +486,7 @@ func ChangeRoleStatus(rolesParam SysRoles, userId string) R.Result {
 	checkRoleDataScope(strconv.Itoa(rolesParam.RoleId), userId)
 	err := mysql.MysqlDb().Updates(&rolesParam).Error
 	if err != nil {
-		return R.ReturnFailMsg(err.Error())
+		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -497,7 +497,7 @@ func GetRoleOptionSelect() R.Result {
 	var rols []SysRoles
 	err := mysql.MysqlDb().Raw(sql).Scan(&rols).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess(rols)
 }
@@ -598,7 +598,7 @@ func GetUnAllocatedList(params tools.SearchTableDataParam) tools.TableDataInfo {
 func CancelRole(userId string, roleId int) R.Result {
 	err := mysql.MysqlDb().Exec("delete from sys_role_actor where aid = ? and rid = ?", userId, roleId).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -607,7 +607,7 @@ func CancelAllRole(roleId string, userIds string) R.Result {
 	sql := "delete from sys_role_actor where rid=" + roleId + " and aid in ( " + userIds + " )"
 	err := mysql.MysqlDb().Exec(sql).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
 }
@@ -623,12 +623,12 @@ func SelectRoleAll(roleId string, userIdStr string, userId string) R.Result {
 	}
 	for _, ur := range userRoles {
 		if err := ensureActor(ur.UserId, ""); err != nil {
-			panic(R.ReturnFailMsg(err.Error()))
+			panic(R.FailResult(err))
 		}
 	}
 	err := mysql.MysqlDb().Model(&SysUserRole{}).Create(&userRoles).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
 }

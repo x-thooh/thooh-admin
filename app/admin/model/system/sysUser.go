@@ -153,7 +153,7 @@ func FindUserByName(loginName string) SysUser {
 	var user SysUser
 	err := mysql.MysqlDb().Where("username = ?", loginName).Find(&user).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return user
 }
@@ -165,7 +165,7 @@ func FindUserById(id any) SysUser {
 		Joins("left join sys_org d on d.id = `sys_user`.orgid")
 	err := db.Where("`sys_user`.id = ?", fmt.Sprint(id)).First(&user).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	user.Password = ""
 	return user
@@ -178,7 +178,7 @@ func FindUserPassWordById(id any) string {
 		Select("`sys_user`.*")
 	err := db.Where("`sys_user`.id = ?", fmt.Sprint(id)).First(&user).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return user.Password
 }
@@ -188,7 +188,7 @@ func UploadUserPassWord(id any, password string) {
 	userId := utils2.GetInterfaceToInt(id)
 	err := mysql.MysqlDb().Exec("update sys_user set password = ? where id = ?", password, userId).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 }
 
@@ -546,7 +546,7 @@ func DeleteUser(userId []string) R.Result {
 func DeleteUserById(userId []string) R.Result {
 	err := mysql.MysqlDb().Exec("update sys_user set avtag = 0 where id in (?) ", userId).Error
 	if err != nil {
-		panic(R.ReturnFailMsg(err.Error()))
+		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
 }

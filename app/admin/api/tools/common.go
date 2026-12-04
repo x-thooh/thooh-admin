@@ -77,8 +77,7 @@ func GetDownload(context *gin.Context) {
 func UploadCommon(context *gin.Context) {
 	file, errLoad := context.FormFile("file")
 	if errLoad != nil {
-		msg := "获取上传文件错误:" + errLoad.Error()
-		context.JSON(http.StatusOK, R.ReturnFailMsg(msg))
+		R.FailParam(context, errLoad)
 		return
 	}
 	//上传图片

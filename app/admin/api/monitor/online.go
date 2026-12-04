@@ -71,7 +71,7 @@ func DetectOnLine(context *gin.Context) {
 	var key = constants.LoginCacheKey + tokenId
 	_, error := redisCache.NewRedisCache().Del(key)
 	if error != nil {
-		context.JSON(http.StatusOK, R.ReturnFailMsg(error.Error()))
+		R.FailErr(context, error)
 		return
 	}
 	context.JSON(http.StatusOK, R.ReturnSuccessMsg("操作成功"))
