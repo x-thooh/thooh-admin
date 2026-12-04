@@ -11,6 +11,7 @@
 import json
 import os
 import shutil
+import time
 from datetime import date
 
 import wt as wtlib
@@ -27,11 +28,28 @@ TASK_DONE = {**TASK_DOING, "status": "done", "evidence": "path:keep.txt", "workt
 TASK_HANDMADE = {"id": "T-2", "title": "人工开的树", "status": "doing", "priority": "high", "worktree": "handmade"}
 
 
+def old_commit(path, days):
+    """在树里补一个提交，作者与提交时间都改到 days 天前（只改一个提交不够：%ct 是提交时间）。"""
+    stamp = f"@{int(time.time()) - days * 86400}"
+    saved = {k: os.environ.get(k) for k in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE")}
+    os.environ["GIT_AUTHOR_DATE"] = stamp
+    os.environ["GIT_COMMITTER_DATE"] = stamp
+    try:
+        git(path, "commit", "-q", "--allow-empty", "-m", "旧提交")
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
 def board_of(*tasks):
     return {"updated": TODAY, "note": "夹具", "tasks": list(tasks)}
 
 
-def fixture(tasks, trees=(), repo=True, advance=False, dirty=False, outside=False):
+def fixture(tasks, trees=(), repo=True, advance=False, dirty=False, outside=False,
+            stale_sandbox_days=0, stale_head_days=0):
     """造现场：返回 (主树路径, {目录名: 树路径})。树路径给 T-26 那两条样本点名用。
 
     `advance` 与 `dirty` 是 WKT001 两档的现场：前者在树里再提交一次，让这份工作**还没合进主树**
@@ -64,17 +82,25 @@ def fixture(tasks, trees=(), repo=True, advance=False, dirty=False, outside=Fals
             if advance:
                 git(path, "add", "-A")
                 git(path, "commit", "-q", "-m", "树里的一次提交")
+            if stale_head_days:
+                old_commit(path, stale_head_days)
+            if stale_sandbox_days:
+                old = time.time() - stale_sandbox_days * 86400
+                old_commit(path, stale_sandbox_days)
+                os.utime(path, (old, old))
     return main, opened
 
 
-def run(tasks, trees=(), repo=True, advance=False, dirty=False, hook_env=False, outside=False):
+def run(tasks, trees=(), repo=True, advance=False, dirty=False, hook_env=False, outside=False,
+        stale_sandbox_days=0, stale_head_days=0):
     """返回 (code 清单, ctx, findings)——ctx 核「判不了有没有登记」，findings 核严重度。
 
     `hook_env` 是 T-26 的现场：把 `GIT_DIR`/`GIT_INDEX_FILE`/`GIT_WORK_TREE` 设成主树的，
     模拟 pre-commit 钩子给子进程的环境，然后照常跑这一域——脚本要是不摘这几个变量，
     读兄弟树拿回的就是主树的分支，WKT004 会凭空报一条。
     """
-    main, _opened = fixture(tasks, trees, repo, advance, dirty, outside)
+    main, _opened = fixture(tasks, trees, repo, advance, dirty, outside,
+                            stale_sandbox_days, stale_head_days)
     ctx = ctx_for(main)
     saved = dict(os.environ)
     if hook_env:
@@ -89,35 +115,43 @@ def run(tasks, trees=(), repo=True, advance=False, dirty=False, hook_env=False, 
     return codes_of(findings), ctx, findings
 
 
-def codes(tasks, trees=(), repo=True, advance=False, dirty=False, hook_env=False, outside=False):
-    return run(tasks, trees, repo, advance, dirty, hook_env, outside)[0]
+def codes(tasks, trees=(), repo=True, advance=False, dirty=False, hook_env=False, outside=False,
+        stale_sandbox_days=0, stale_head_days=0):
+    return run(tasks, trees, repo, advance, dirty, hook_env, outside,
+               stale_sandbox_days, stale_head_days)[0]
 
 
-def one(tasks, code, trees=(), repo=True, advance=False, dirty=False, hook_env=False, outside=False):
+def one(tasks, code, trees=(), repo=True, advance=False, dirty=False, hook_env=False, outside=False,
+        stale_sandbox_days=0, stale_head_days=0):
     """取这条 code 的第一条发现（核档位或消息点名时用）；没报出来给 None。"""
-    for finding in run(tasks, trees, repo, advance, dirty, hook_env, outside)[2]:
+    for finding in run(tasks, trees, repo, advance, dirty, hook_env, outside,
+                       stale_sandbox_days, stale_head_days)[2]:
         if finding.code == code:
             return finding
     return None
 
 
-def tier(tasks, code, want, trees=(), repo=True, advance=False, dirty=False, says="", hook_env=False, outside=False):
+def tier(tasks, code, want, trees=(), repo=True, advance=False, dirty=False, says="", hook_env=False,
+         outside=False, stale_sandbox_days=0, stale_head_days=0):
     """档位核对：severity 等于 want，且（写了 says 时）消息点名了那件事。
 
     两档的差别只在档位与消息上，只核「有没有报」等于没判——`reverse.py` 的 fired 分不出
     ERROR 与 WARN，这里必须自己核。
     """
-    finding = one(tasks, code, trees, repo, advance, dirty, hook_env, outside)
+    finding = one(tasks, code, trees, repo, advance, dirty, hook_env, outside,
+                  stale_sandbox_days, stale_head_days)
     return finding is not None and finding.severity == want and says in finding.message
 
 
-def any_finding(tasks, trees=(), repo=True, hook_env=False, outside=False):
+def any_finding(tasks, trees=(), repo=True, hook_env=False, outside=False,
+                stale_head_days=0):
     """正对照填这个：第三个元素一律是「有没有报出东西」，正对照期望它 False。
 
     看着别扭但这是 `reverse.py` 的口径（别的域也这么写）：样本只报事实，
     「该不该报」由描述开头的「正对照」决定，不由夹具自己判。
     """
-    return bool(codes(tasks, trees, repo, hook_env=hook_env, outside=outside))
+    return bool(codes(tasks, trees, repo, hook_env=hook_env, outside=outside,
+                      stale_head_days=stale_head_days))
 
 
 def raw_branch_leaks():
@@ -165,10 +199,19 @@ def cases():
          "WKT003" in codes([TASK_DOING], [("T-1", None)])),
         # 2026-12-04 现场：pi 会话把树建在 ~/…/.wt/，旧版只扫 <主树>-wt/，
         # 于是「磁盘上有树、看板里没有任务」这条一直没有报过
-        ("WKT002x", "树建在布局约定之外（pi 会话形态）：git 里看得见，看板里没有对应任务",
-         "WKT002" in codes([TASK_DOING], [("pi-session-9", "pi/session-9")], outside=True)),
-        ("WKT004x", "布局之外的树、分支是 pi/<id> 而非 task/<看板 id>：树与分支对不上",
-         "WKT004" in codes([TASK_HANDMADE], [("handmade", "pi/session-9")], outside=True)),
+        ("WKT002x", "树建在布局约定之外（人工在别处开的树）：git 里看得见，看板里没有对应任务",
+         "WKT002" in codes([TASK_DOING], [("elsewhere-9", "feature/elsewhere-9")], outside=True)),
+        ("WKT004x", "布局之外的树、分支不是 task/<看板 id>：树与分支对不上",
+         "WKT004" in codes([TASK_HANDMADE], [("handmade", "feature/elsewhere-9")], outside=True)),
+        # 会话沙箱：agent 自己建的树不归看板管，但按年龄收口（WKT005）
+        ("WKT005", "会话沙箱树两个信号都陈旧（HEAD 与目录 mtime 都超两倍额度）→ ERROR",
+         tier([TASK_DOING], "WKT005", "ERROR", [("sandbox-1", "pi/sandbox-1")], outside=True,
+              stale_sandbox_days=30, says="先确认没有未提交的东西再撤")),
+        ("WKT005w", "会话沙箱树刚超过额度 → WARN，不是 ERROR",
+         tier([TASK_DOING], "WKT005", "WARN", [("sandbox-2", "pi/sandbox-2")], outside=True,
+              stale_sandbox_days=8, says="要么继续用，要么撤掉")),
+        ("WKT00n6", "正对照：今天刚建的会话沙箱（HEAD 很旧、目录是新的）不许报——HEAD 时间不是树龄",
+         any_finding([TASK_DOING], [("sandbox-3", "pi/sandbox-3")], outside=True, stale_head_days=19)),
         ("WKT00n5", "正对照：布局之外的树同样按 task/<看板 id> 命名时，一条不报",
          any_finding([TASK_DOING], [("T-1", "task/T-1")], outside=True)),
         ("WKT004", "分支既不是 task/<id> 也不是目录名：树与分支对不上",

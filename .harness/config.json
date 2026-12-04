@@ -28,5 +28,6 @@
   "stale_days_error": 14,
   "board_stale_days": 30,
   "worktree_done_days": 7,
-  "rules_version": "1"
+  "rules_version": "1",
+  "worktree_sandbox_days": 7
 }
