@@ -1,0 +1,19 @@
+# 命令：make check-all
+# UTC：2026-12-04T17:02:51Z
+# commit: a076923103ca3eca1f7d60225b00997e8cef5ec9
+# 工作区：dirty
+# 首条未提交改动： M .harness/INDEX.md
+# 退出码契约：0 = 无 ERROR，1 = 有 ERROR，2 = 前置条件不满足
+
+WARN  platform     app/core/routers/routers.go:1  STL006   `r.Static("/profile")` 挂载的 `static/images` 在磁盘上不存在：这条路由是死的
+WARN  platform     modules/auth/api.go:1  LAY002   基线内（账本 1 条）：模块 `auth` import 了 `mon/login`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+WARN  platform     modules/auth/service.go:1  LAY002   基线内（账本 1 条）：模块 `auth` import 了 `sys/config`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+WARN  platform     modules/auth/service.go:1  LAY002   基线内（账本 1 条）：模块 `auth` import 了 `sys/menu`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+WARN  platform     modules/auth/service.go:1  LAY002   基线内（账本 1 条）：模块 `auth` import 了 `sys/org`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+WARN  platform     modules/auth/service.go:1  LAY002   基线内（账本 1 条）：模块 `auth` import 了 `sys/user`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+WARN  platform     modules/auth/vo.go:1  LAY002   基线内（账本 1 条）：模块 `auth` import 了 `sys/org`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+WARN  platform     modules/pub/api.go:1  LAY002   基线内（账本 1 条）：模块 `pub` import 了 `sys/menu`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+WARN  platform     modules/pub/service.go:1  LAY002   基线内（账本 1 条）：模块 `pub` import 了 `sys/menu`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
+判不了（8）: cicd:远端是否真的启用 Actions、是否设成合并必需（branch protection）——磁盘上看不出来, A3 按钮级权限：判据依赖 sys_menu.perms 与校验中间件，两者都不存在：先落能力，再落断言, A6 外键先决行：判不了：Go 侧写入多数走 gorm Create，表名不出现在语句里，正则分不清「读这张表」与「写这张表」。缺陷本身进看板，不在这里假装能判, A7 审计覆盖：缺少「哪些写接口必须落审计」的登记表；登记表不定，判据就是猜, A8 通用导入导出：使用者 2026-11-20 裁决不承诺：只在出现第二个真实导入需求时再开, B1 前端版本戳：web/ 产物侧还没有版本戳文件，判据的前提物缺失, A10 注解↔真实路由一致：注解只有 10 条、集中在 2 个文件，而模块有 20 个 router.go、106 处注册：缺的是「哪些 handler 必须有注解」的口径，以及「注解里写的 path 与真实注册是否一致」的比对实现——两件都还没有判据, C1 容器编排：compose 三件能否起得来要真起一遍才知道，静态分析判不了；`make up` 是手工步骤，不在门禁里。判不了就说判不了，不当作通过——这不是通过：先把它被依赖的那些 scope 一起跑
+0 ERROR, 9 WARN  (scopes: entry, git, commit, cmd, workflow, hooks, budget, cicd, modules, platform, secret, stale, state, worktree, build, baseline; mode: normal)  无断言项见 AGENTS.md「硬规则」与 .harness/specs/standards.md
+exit=0
