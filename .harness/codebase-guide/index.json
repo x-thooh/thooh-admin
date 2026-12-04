@@ -3,6 +3,14 @@
   "depth": 2,
   "entries": [
     {
+      "path": ".github",
+      "kind": "dir"
+    },
+    {
+      "path": ".github/workflows",
+      "kind": "dir"
+    },
+    {
       "path": ".harness",
       "kind": "dir"
     },

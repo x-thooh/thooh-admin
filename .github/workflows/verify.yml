@@ -1,0 +1,39 @@
+name: verify
+
+# 不依赖本机的执行点。为什么要有它：pre-commit 与 commit-msg 只在装了钩子的机器上跑，
+# 而且 `git commit --no-verify` 一句话就绕过去了（本仓库 2026-10 踩过：`core.hooksPath`
+# 没指对的那段时间，硬规则 12 声称「落笔时判」，其实一次都没判过——lessons L-2、HOOK006）。
+# 钩子能绕，远端不能：这里跑的是本地那条 `make check`，同一条命令、同一套断言。
+#
+# 只跑 `make check` 与 `make selftest`：`build` 域（go build / go vet / gofmt）与证据时效
+# 属 `make check-all`，它需要完整工具链与本地产物，且与「这次提交改了什么」无关——放进 CI
+# 会让门禁因为一份证据超过 14 天而红，那种红会被当成噪声，噪声的结局是被无视。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # 门禁只用标准库（verify.py / scopes/*.py），不装依赖是刻意的：
+      # 装依赖那一步失败时，红的是 pip，不是仓库。
+      - name: 门禁（与本地同一条命令）
+        run: make check
+      - name: 反向测试（每条断言都要真的会报）
+        run: make selftest

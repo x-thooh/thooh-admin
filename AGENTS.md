@@ -88,6 +88,9 @@ skills     可安装流程（每条一个目录，正文是 SKILL.md）；与声
 14. 状态层是事实不是装饰：看板的 status/priority 只能取闭集值，`done` 必须带可核验证据
     （`commit:<sha>` 或 `path:<存在的文件>`），`blocked` 必须写等什么；INDEX 只由 `make index`
     派生。`scope=state`
+15. 至少一个不依赖本机的执行点：`.github/workflows/verify.yml` 跑的是本地同一条
+    `make check`。钩子能被 `git commit --no-verify` 绕过，远端不能——删掉工作流或让它
+    `continue-on-error` 都归 `scope=cicd` 判。远端是否启用 Actions 判不了，不冒充通过。
 
 ## 任务路由
 

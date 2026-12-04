@@ -52,7 +52,7 @@
 | 12 | 一次提交说一件事 | `scope=commit`：MSG001 空标题或裸动词、MSG002 超 `subject_max_chars`、MSG003 标题并列（两个及以上「，」子句）、MSG004 正文出现顺带/另外/同时/此外、MSG005 拿不到消息。同一份 `check_message` 由 `commit-msg` 钩子在落笔时判 ERROR | WARN（钩子侧 ERROR） | MSG001–MSG005 + MSG00n 合规消息正对照 |
 | 13 | 一次修改走五段，每段有过法 | `scope=workflow`：FLOW001 flow.json 缺/坏/stages 空、FLOW002 阶段与 REQUIRED_STAGES 不齐、FLOW003 阶段既无 gate 又无 manual、FLOW004 门径不是 Makefile 的 target（含 Makefile 读不到）、FLOW005 转移表空/指向不存在的阶段/没写条件/非末阶段无出口、FLOW006 声明账本缺或一条没声明、FLOW007 声明未装机、FLOW008 装机未声明、FLOW009 SKILL.md 三条验收缺一、FLOW010 契约六问缺一 | ERROR | FLOW001–FLOW010（各一条独立夹具，含三条 FLOW005 变体与两条 FLOW006 变体）+ FLOW00n 最小仓库正对照 |
 | 14 | 状态层是事实：闭集取值、完成态带证据、INDEX 只派生 | `scope=state`：STATE001 看板缺/坏/tasks 空、STATE002 条目缺必填或 `updated` 坏/在未来、STATE003 status/priority 越出闭集或 blocked 没写等什么、STATE004 id 重复、STATE005 done 无证据或证据格式不认识、STATE006 证据核验失败（无 git 时 WARN + 判不了）、STATE007 INDEX 与现算不一致（`--fix` 可重建）、STATE008 看板过期（30 天 WARN、两倍 ERROR）、STATE009 文档点名的证据文件必须还在（看板 / 门记录 / memory / specs 里写了 `verify-<UTC>.txt` 就得有那个文件；一条点名都没有也报 WARN） | ERROR / WARN | STATE001–STATE009（含两条 STATE002 变体、三条 STATE003 变体、STATE006 的 path/commit 两式、STATE009 的两式：文件被删 / 一条没点名）+ STATE00n 现算 INDEX 正对照 |
-
+| 15 | 至少一个不依赖本机的执行点 | `scope=cicd`：CICD001 `.github/workflows/` 下没有任何工作流、CICD002 工作流没有一步跑 `make check`（或其超集 `make check-all`）、CICD003 跑门禁的那一步带 `continue-on-error: true` 或 `if: false`。远端是否启用 Actions、是否设成合并必需判不了，登记 `not_applicable` | ERROR | CICD001–CICD003 + CICD00n（跑 `make check`）/ CICD00m（跑超集）两条正对照 |
 ## 工具层自家规矩 ↔ 断言
 
 这几条管的是 harness 自己，不面向业务代码，所以不占上面「硬规则」的编号——但一样要有断言。

@@ -23,6 +23,8 @@
 .*
 !.gitignore
 !.harness
+# `.*` 也会吃掉 .github：工作流不入库，远端就永远不会跑——门禁看得见磁盘，看不见远端
+!.github
 # `.*` 会顺手吃掉这两个：它们只有形状、没有值，必须入库
 !.dockerignore
 !.env.example
