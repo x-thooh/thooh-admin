@@ -465,13 +465,13 @@
     {
       "id": "T-45",
       "title": "make migrate 只覆盖 3 张表，README 却写「升级已有库前先跑 make migrate」",
-      "status": "doing",
+      "status": "done",
       "priority": "high",
       "owner": "thooh",
       "scope": "pkg",
       "waiting_on": "",
       "detail": "cmd/migrate/main.go 的 AutoMigrate 只列了 group 三张表，而 dump 有 41 张表、有 model 的 28 张，README 却说「升级已有库前先跑 make migrate」。2026-12-04 落地：拆成两档——默认仍只过 group 三张（行为与以前逐字相同），`make migrate-all` 走全量 28 张的显式清单；README 写清两档、跑前备份、以及剩下 13 张无 model 的表只能手写 ALTER。列名映射与 dump 逐字段对过，0 处偏差。新断言 MIG002 守清单漂移（有 model 的表没进清单就报）。真库上的 AutoMigrate 行为未验（没起容器）。",
-      "evidence": "",
+      "evidence": "path:.harness/deliverables/gates/20261204T164839Z-migrate-coverage.md",
       "worktree": "T-45"
     },
     {
