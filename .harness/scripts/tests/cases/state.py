@@ -23,6 +23,13 @@ BOARD_OK = {"updated": TODAY, "tasks": [TASK_OPEN, TASK_DONE]}
 
 FAKE_INDEX = "# INDEX.md — 假内容，只为了把 STATE007 与别的判定分开\n"
 
+# 一份被门记录点名的证据 + 点名它的门记录：STATE009 的正对照需要这一对
+EVIDENCE_NAME = "verify-20260101T000000Z.txt"
+EVIDENCE_FILES = {
+    f".harness/deliverables/evidence/{EVIDENCE_NAME}": "# 假证据\n",
+    ".harness/deliverables/gates/20260101T000000Z-batch.md": f"改后证据：{EVIDENCE_NAME}\n",
+}
+
 
 def with_tasks(tasks, **over):
     board = {"updated": TODAY, "tasks": tasks}
@@ -48,6 +55,7 @@ def control_codes():
     root = new_root({
         ".harness/tasks/board.json": json.dumps(BOARD_OK, ensure_ascii=False),
         "keep.txt": "证据文件在\n",
+        **EVIDENCE_FILES,
     })
     (root / ".harness/INDEX.md").write_text(discovery.render(root), encoding="utf-8")
     out = []
@@ -93,6 +101,12 @@ def cases():
         ("STATE008b", "看板 61 天没动（两倍额度）→ ERROR",
          "STATE008" in codes_for(with_tasks([TASK_OPEN],
                                             updated=(date.today() - timedelta(days=61)).isoformat()))),
-        ("STATE00n", "正对照：形状齐、证据在、INDEX 是现算的", bool(control_codes())),
+        # 现场：make evidence 的裁剪只看 board.json，把门记录正文点名的那份证据删了
+        ("STATE009", "门记录点名的证据文件已被删（引用还在，文件没了）",
+         "STATE009" in codes_for(BOARD_OK, extra={
+             ".harness/deliverables/gates/20260101T000000Z-batch.md": f"改后证据：{EVIDENCE_NAME}\n"})),
+        ("STATE009b", "一条证据都没点名：证据规则没有落点",
+         "STATE009" in codes_for(BOARD_OK)),
+        ("STATE00n", "正对照：形状齐、证据在且被点名、INDEX 是现算的", bool(control_codes())),
     ]
     return out

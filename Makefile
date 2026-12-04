@@ -7,6 +7,11 @@
 # 环境变量在本文件里钉死，不依赖开发者 shell：
 #   GOPATH 在仓库外。它一旦落进仓库，模块缓存就会被 `git add -A` 收走，
 #   .git 里会留下上万个游离对象（本仓库 2026-10-28 踩过，见 .harness/memory/lessons.md L-1）。
+#
+# shellcheck disable=SC2276,SC1036,SC1088
+#   上面三条是 shell 解析器把 make 语法当 shell 读的产物：`out=$(HARNESS)/...` 与
+#   `$$(date ...)` 在 make 里合法，在 shell 里是被截断的赋值与裸括号。配方里的 shell
+#   由 `make check`/`make selftest` 覆盖，不靠静态解析。
 
 ROOT := $(patsubst %/,%,$(dir $(realpath $(firstword $(MAKEFILE_LIST)))))
 HARNESS := $(ROOT)/.harness
@@ -96,9 +101,18 @@ evidence: ## 把一次全量校验的完整输出存成证据
 	  echo; \
 	  $(PY) $(VERIFY) --root $(ROOT) --all; echo "exit=$$?"; } > $$out; \
 	tail -3 $$out; echo "已存：$$out"; \
-	# D-32：证据只留最新一份，被看板 `path:` 引用的那份除外——规则由这里执行，不靠人记
+	# D-32：证据只留最新一份，被引用的那份除外——规则由这里执行，不靠人记。
+	# 「被引用」= 看板 / 门记录 / memory / specs 里点名了它：只查 board.json 时，
+	# 门记录正文点名的那份会被当成陈旧文件删掉，于是门记录指着一个不存在的证据
+	# （ 2026-12-04 现场，`STATE009` 现在盯着这件事）。
 	for f in $$(ls -t $(HARNESS)/deliverables/evidence/verify-*.txt | tail -n +2); do \
-	  grep -q "$$(basename $$f)" $(HARNESS)/tasks/board.json || { echo "裁剪陈旧证据：$$(basename $$f)"; rm -f $$f; }; \
+	  base=$$(basename $$f); \
+	  if grep -rq --exclude-dir=evidence "$$base" \
+	       $(HARNESS)/tasks $(HARNESS)/deliverables/gates $(HARNESS)/memory $(HARNESS)/specs; then \
+	    echo "保留（被引用）：$$base"; \
+	  else \
+	    echo "裁剪陈旧证据：$$base"; rm -f $$f; \
+	  fi; \
 	done
 
 retro: ## 复盘事实底板：只算数字（ERROR 环比、看板、手册行数），不写结论
