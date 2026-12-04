@@ -53,7 +53,17 @@ cp .env.example .env
 #   THOOH_DB_PW=<openssl rand -base64 24>
 #   THOOH_JWT_SECRET=<openssl rand -base64 48>
 
-# 2) 升级已有库前先跑 `make migrate`（服务启动不再自动改表）；全新库由 thooh-go.sql 导入
+# 2) 表结构：全新库由 thooh-go.sql 导入；升级已有库按需跑下面的迁移（服务启动不再自动改表）
+#
+#    make migrate       只过 group 三张表（sys_group / sys_group_cate / sys_group_actor）——
+#                       这是默认档，覆盖面与以前一致，不会因为跑一次就动到别的表。
+#    make migrate-all   全量：dump 里每个有 model 的表（28 张）都过一遍 AutoMigrate。
+#                       跑之前先备份；AutoMigrate 对存量表改列类型有丢数据风险，
+#                       索引与约束的表达力也不如手写 ALTER —— 拿不准的表手写 DDL 并同步 dump。
+#
+#    两档都会打印这次覆盖了哪些表；清单在 cmd/migrate/main.go，漏一张由门禁的 MIG002 报。
+#    清单覆盖 dump 的 28/41 张：剩下 13 张（demo_link*、sys_corp*、sys_oss*、sys_rece、
+#    sys_social、tool_dict_cate、tool_oss*）没有 model，改它们只能手写 ALTER 并同步 dump。
 
 # 2b) 起整套（首次会构建镜像；mysql 与 redis 的 healthcheck 都过了才起 webapp）
 make up            # 没有 make 就用：docker compose -f docker-compose.yml up -d

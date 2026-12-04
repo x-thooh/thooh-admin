@@ -23,7 +23,8 @@
 | `make retro` | 复盘事实底板：只算数字（ERROR 环比、看板、手册行数），不写结论 |
 | `make selftest` | 反向测试：每条断言都要真的会报 |
 | `make commit-msg` | 判最近一条提交信息（提交时钩子跑同一套判据） |
-| `make migrate` | 显式迁移表结构（服务启动不再改表；升级前跑） |
+| `make migrate` | 显式迁移表结构（默认只过 group 三张；服务启动不再改表） |
+| `make migrate-all` | 全量迁移：dump 里每个有 model 的表都过 AutoMigrate（跑前备份） |
 | `make build` / `vet` / `fmt` / `test` | Go 工具链 |
 | `make go-all` | build + vet（等价于 check-all 里的慢域） |
 | `make guide` | 重新生成 `.harness/codebase-guide/`（派生，禁手改） |
