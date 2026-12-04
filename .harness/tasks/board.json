@@ -559,7 +559,7 @@
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "",
-      "detail": "T-51 把 ERR001 清到 0 之后，platform 域还剩 6 条：①LAY001 4 个 model 文件 import 了 gin（`monitor/server.go`、`monitor/sysLogininfor.go`、`monitor/sysOperLog.go`、`tools/excelize.go`）——`gin.Context` 渗进持久化层，正确做法是把写日志的入口改成接收 `userId`/`ip` 这类值而不是 `*gin.Context`；②TXN001 `app/admin/model/system/sysUser.go` 用 `defer`+`recover()` 回删补偿，原子性该由 service 层事务给；③STL006 `r.Static(\"/profile\")` 挂载的 `static/images` 在磁盘上不存在，这条路由是死的。三条都不碰对外契约，可以一批做完；改完把 LAY001/TXN001 也升 ERROR（与 ERR001 同一个棘轮理由）。",
+      "detail": "T-51 把 ERR001 清到 0 之后，platform 域还剩 6 条：①LAY001 4 个 model 文件 import 了 gin（monitor/server.go、monitor/sysLogininfor.go、monitor/sysOperLog.go、tools/excelize.go）；②TXN001 sysUser.go 的 defer+recover 回删补偿；③STL006 `/profile` 挂载点目录不存在。2026-12-04 结果：①②已清并升 ERROR（值参数化 + gorm 事务），③按使用者裁决留给 T-9（保持 WARN，升档等于替使用者决定上传落本地盘还是对象存储）。真机事务回滚验证留给 T-46 那一轮。",
       "evidence": "",
       "worktree": "T-53"
     }
