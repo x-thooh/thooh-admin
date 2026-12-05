@@ -485,7 +485,18 @@
   `decisions.md` 或提交信息里写明「从什么改到什么、为什么」。
 - written_by: goal 审计返工 / version: 1 / supersedes: — / status: active
 
+## D-33 STL006 保持 WARN，与 T-9 同批决定（不升 ERROR）
 
-
-
-
+- 决策：`STL006`（`r.Static()` 挂载目标不存在）对 `/profile → ./static/images` 这一条**保持 WARN 档**，
+  不升 ERROR。判据与现状的差距是刻意的，不是欠账。
+- 理由：目录该不该存在取决于「上传文件落本地磁盘还是对象存储」，那是 T-9 的待决问题，属使用者的
+  决定。升 ERROR 等于替使用者做了决定——门禁不该在业务取舍没定之前替人拍板。2026-12-04 使用者裁决：
+  「先跳过，跟 T-9 一起决定」。裁决原文记在 `deliverables/gates/20261204T163057Z-platform-contract.md`
+  第 5 节。
+- 因此 T-53 的验收是 **5/6 而不是 6/6**：`LAY001`（4 条）与 `TXN001`（1 条）清到 0 并升 ERROR，
+  `STL006` 明确留给 T-9。门记录与看板都这么写，没有把「留着」说成「修好了」。
+- 被否：① 升 ERROR（替使用者决定上传落点）；② 建 `static/images/.gitkeep` 入库（等于提前执行 T-9 的
+  推荐方案①，但使用者当时明确不愿提前选）；③ 启动时 `os.MkdirAll` 自动建目录（同①，只是更隐蔽——
+  目录不进仓库，但运行时行为已经默认了本地磁盘）。
+- 何时重开：T-9 裁定之后。选①本地磁盘 → 建目录并升 ERROR；选②对象存储 → 删挂载点，STL006 自然消失。
+- written_by: goal T-53 / version: 1 / supersedes: — / status: active
