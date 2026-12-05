@@ -34,7 +34,7 @@ export GOPROXY := https://goproxy.cn,direct
 export GOFLAGS := -buildvcs=false
 
 .DEFAULT_GOAL := help
-.PHONY: help migrate migrate-all init check check-all check-json check-strict fix guide index ignored evidence retro selftest commit-msg \
+.PHONY: help migrate migrate-all migrate-rules migrate-rules-down init check check-all check-json check-strict fix guide index ignored evidence retro selftest commit-msg \
 	task-new task-done task-list module-new build vet fmt test go-all up down clean
 
 help: ## 列出可用命令
@@ -129,6 +129,12 @@ migrate: ## 显式迁移表结构（默认只过 group 三张；服务启动不�
 
 migrate-all: ## 全量迁移：dump 里每个有 model 的表都过 AutoMigrate（跑前备份）
 	@cd $(ROOT) && go run ./cmd/migrate -all
+
+migrate-rules: ## 应用手写 SQL 迁移（up）：权限规则表 sys_api_rule 建表 + 种子
+	@cd $(ROOT) && go run ./cmd/migrate -rules=up
+
+migrate-rules-down: ## 回滚权限规则表迁移（down）：删 sys_api_rule
+	@cd $(ROOT) && go run ./cmd/migrate -rules=down
 
 build: ## go build
 	@cd $(ROOT) && go build ./... > /tmp/vben-build.log 2>&1; rc=$$?; \

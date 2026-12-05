@@ -25,6 +25,8 @@
 | `make commit-msg` | 判最近一条提交信息（提交时钩子跑同一套判据） |
 | `make migrate` | 显式迁移表结构（默认只过 group 三张；服务启动不再改表） |
 | `make migrate-all` | 全量迁移：dump 里每个有 model 的表都过 AutoMigrate（跑前备份） |
+| `make migrate-rules` | 应用手写 SQL 迁移（up）：权限规则表 `sys_api_rule` 建表 + 种子 |
+| `make migrate-rules-down` | 回滚权限规则表迁移（down）：删 `sys_api_rule` |
 | `make build` / `vet` / `fmt` / `test` | Go 工具链 |
 | `make go-all` | build + vet（等价于 check-all 里的慢域） |
 | `make guide` | 重新生成 `.harness/codebase-guide/`（派生，禁手改） |
