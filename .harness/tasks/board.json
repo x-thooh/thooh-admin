@@ -488,11 +488,12 @@
     {
       "id": "T-47",
       "title": "权限映射写在 Go 表里，sys_api 没有 path/method 列可查",
-      "status": "open",
+      "status": "doing",
       "priority": "medium",
       "owner": "thooh",
       "scope": "modules",
-      "detail": "T-43 的守卫靠 perm.go 的 guardResources 手写表（路径前两段→权限前缀）：新增一个受保护资源必须同时改代码，漏改就是静默不设防——比「没权限」更危险的是「没人知道没权限」。数据侧 sys_api 只有 perm 字符串，没有 path/method，回答不了「这个接口要什么权限」。做法：sys_api 加 path_pattern/method 列（或新表 sys_api_rule），门改为查表；牵动 dump 与迁移，与 T-45（migrate 覆盖面）同批考虑。在那之前，新模块的写接口要么手动进 guardResources，要么在任务里明确登记为不设防。"
+      "detail": "T-43 的守卫靠 perm.go 的 guardResources 手写表（路径前两段→权限前缀）：新增一个受保护资源必须同时改代码，漏改就是静默不设防——比「没权限」更危险的是「没人知道没权限」。数据侧 sys_api 只有 perm 字符串，没有 path/method，回答不了「这个接口要什么权限」。做法：sys_api 加 path_pattern/method 列（或新表 sys_api_rule），门改为查表；牵动 dump 与迁移，与 T-45（migrate 覆盖面）同批考虑。在那之前，新模块的写接口要么手动进 guardResources，要么在任务里明确登记为不设防。",
+      "worktree": "T-47"
     },
     {
       "id": "T-48",

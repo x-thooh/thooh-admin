@@ -14,6 +14,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 
 	singlec "github.com/x-thooh/thooh-admin/admin/demo/single/cate"
 	single "github.com/x-thooh/thooh-admin/admin/demo/single/main"
@@ -24,6 +26,7 @@ import (
 	oplog "github.com/x-thooh/thooh-admin/modules/mon/oper"
 	"github.com/x-thooh/thooh-admin/modules/sys/actor"
 	"github.com/x-thooh/thooh-admin/modules/sys/api"
+	sysapi "github.com/x-thooh/thooh-admin/modules/sys/api"
 	syscfg "github.com/x-thooh/thooh-admin/modules/sys/config"
 	"github.com/x-thooh/thooh-admin/modules/sys/group"
 	"github.com/x-thooh/thooh-admin/modules/sys/groupc"
@@ -42,6 +45,7 @@ import (
 
 var configFile = flag.String("f", "./config.yaml", "配置文件路径")
 var all = flag.Bool("all", false, "全量迁移：dump 里有 model 的每一张表都过一遍 AutoMigrate")
+var rules = flag.String("rules", "", "只跑手写 SQL 迁移：up（建表+种子）或 down（回滚）")
 
 // defaultTables 是 make migrate 的默认覆盖面：group 三张。
 var defaultTables = []any{
@@ -68,11 +72,72 @@ var allTables = []any{
 	&tools.GenTable{}, &tools.GenTableColumn{},
 	// demo_*
 	&singlec.DemoSingleCate{}, &single.DemoSingle{},
+	// 权限规则（T-47）：表结构由手写 SQL 给，这里只是让 AutoMigrate 也认识它
+	&sysapi.SysApiRule{},
+}
+
+// runSQLMigration 跑 cmd/migrate/sql/ 下手写 SQL：up 建表 + 种子，down 回滚。
+//
+// 为什么手写 SQL 而不是 AutoMigrate：这张表有唯一键（method, path）与注释，AutoMigrate
+// 表达不了「up 与 down 成对」这件事；而回滚路径必须存在（AGENTS 硬规则：不可逆操作先给回滚）。
+// 语句按行尾分号切：这些文件里没有存储过程，也没有分号出现在字符串里的情况。
+func runSQLMigration(direction string) error {
+	if direction != "up" && direction != "down" {
+		return fmt.Errorf("未知方向 %q：只认 up / down", direction)
+	}
+	files, err := filepath.Glob(filepath.Join("cmd", "migrate", "sql", "*sys_api_rule."+direction+".sql"))
+	if err != nil || len(files) != 1 {
+		return fmt.Errorf("找不到唯一的 %s 脚本（%d 个）", direction, len(files))
+	}
+	body, err := os.ReadFile(files[0])
+	if err != nil {
+		return err
+	}
+	db := mysql.MysqlDb()
+	applied := 0
+	for _, stmt := range splitStatements(string(body)) {
+		if err := db.Exec(stmt).Error; err != nil {
+			return fmt.Errorf("%s 第 %d 条失败：%w", files[0], applied+1, err)
+		}
+		applied++
+	}
+	fmt.Printf("SQL 迁移完成：%s（%d 条语句）\n", files[0], applied)
+	return nil
+}
+
+// splitStatements 按行尾分号切语句，丢掉纯注释与空行。
+func splitStatements(body string) []string {
+	var out []string
+	var cur strings.Builder
+	for _, line := range strings.Split(body, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "--") {
+			continue
+		}
+		cur.WriteString(line)
+		cur.WriteString("\n")
+		if strings.HasSuffix(trimmed, ";") {
+			out = append(out, strings.TrimSpace(cur.String()))
+			cur.Reset()
+		}
+	}
+	if rest := strings.TrimSpace(cur.String()); rest != "" {
+		out = append(out, rest)
+	}
+	return out
 }
 
 func main() {
 	flag.Parse()
 	config.InitAppConfig(*configFile)
+
+	if *rules != "" {
+		if err := runSQLMigration(*rules); err != nil {
+			fmt.Fprintf(os.Stderr, "SQL 迁移失败：%v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	tables := defaultTables
 	scope := "sys_group / sys_group_cate / sys_group_actor（默认档）"

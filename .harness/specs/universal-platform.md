@@ -74,8 +74,8 @@ grep -rhoE '\b[A-Za-z_]\w*\.(GET|POST|PUT|DELETE|PATCH|Any)\(' modules admin --i
 find app/admin/model -name '*.go' | wc -l                                    # 25   A2 model 文件
 grep -rl 'gin-gonic/gin' app/admin/model --include=*.go | wc -l              # 0    A2 import gin
 grep -rn 'err\.Error()' --include=*.go app modules | grep -E 'api\.go|/api/' | grep -v 'log\.\|lolog\.\|LoginInfoAdd\|fmt\.' | wc -l  # 0    A5 裸透传
-grep -oE 'CREATE TABLE `[^`]+`' thooh-go.sql | sort -u | wc -l               # 41   C2 dump 表
-grep -oE '&[a-z]+\.[A-Za-z]+\{\}' cmd/migrate/main.go | wc -l              # 31   C2 migrate 表（默认档 3 + 全量清单）
+grep -oE 'CREATE TABLE `[^`]+`' thooh-go.sql | sort -u | wc -l               # 42   C2 dump 表
+grep -oE '&[a-z]+\.[A-Za-z]+\{\}' cmd/migrate/main.go | wc -l              # 32   C2 migrate 表（默认档 3 + 全量清单）
 grep -c 'INSERT INTO `sys_menu`' thooh-go.sql                                # 19   B2 菜单行
 grep -rhoE '"\./[A-Za-z0-9_/-]+/index"' web/admin/static/js | sort -u | wc -l   # 19   B2 产物键
 grep -c 'r.Static(' app/core/routers/routers.go                              # 4    B4 挂载点
