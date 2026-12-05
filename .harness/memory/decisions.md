@@ -499,4 +499,26 @@
   推荐方案①，但使用者当时明确不愿提前选）；③ 启动时 `os.MkdirAll` 自动建目录（同①，只是更隐蔽——
   目录不进仓库，但运行时行为已经默认了本地磁盘）。
 - 何时重开：T-9 裁定之后。选①本地磁盘 → 建目录并升 ERROR；选②对象存储 → 删挂载点，STL006 自然消失。
-- written_by: goal T-53 / version: 1 / supersedes: — / status: active
+- written_by: goal T-53 / version: 1 / supersedes: — / status: superseded-by-D-34
+
+## D-34 STL006 分两类：构建产物缺失判 ERROR，运行时上传目录缺失是正确状态
+
+- 决策：推翻 D-33（那条写「STL006 保持 WARN，与 T-9 同批决定」）。STL006 改成两类：
+  ① 构建产物（`web/admin`、`web/mobile/static`、`favicon.ico`）缺失 → **ERROR**（路由真的取不到东西）；
+  ② 运行时上传目录（`static/images`，登记在 `platform.RUNTIME_DIRS`）缺失 → **不报**；
+  被 git 跟踪才是 ERROR（上传文件会随提交进仓库）。
+- 理由：D-33 的前提是「`./static/images` 缺失 = 死路由」，而那句是**假的**。gin v1.9.1
+  `context.go:606` 的 `SaveUploadedFile` 里有 `os.MkdirAll(filepath.Dir(dst), 0750)`——首次上传
+  就把目录建出来；`app/admin/api/tools/upload_dir_test.go` 用真实 gin 跑了一遍并把结果钉住。
+  一条说谎的断言比没有断言更坏：它让人去修一个不存在的故障，修完下一轮还会被再报。
+  所以真正该修的是断言，不是代码，也不是判据。
+- 连带：T-53 的验收从「5/6」变回 **6/6**——LAY001/TXN001/STL006 三条都清到 0 且都判 ERROR。
+  目标判据 5 因此字面成立，不需要改判据。
+- 被否：① 保持 D-33 的 WARN 档（等于承认一句假话，且真的死路由也只报警告）；
+  ② 建 `static/images/.gitkeep` 入库（把上传目录塞进版本库，用户文件会污染仓库）；
+  ③ 启动时 `os.MkdirAll`（Gin 已经在 `SaveUploadedFile` 里做了，重复一遍是噪声）。
+- 代价：`RUNTIME_DIRS` 是一张需要人维护的表。漏登记一个运行时目录 → 它的缺失会被判成 ERROR
+  （噪音）；把构建产物错登记进去 → 它缺失时不再报警（漏拦）。两种情况都由「表里每条要写理由」
+  这句话约束，属人判——但比「猜路径名」可查。
+- 何时重开：T-9 若改选对象存储，`/profile` 这条挂载会被删掉，`RUNTIME_DIRS` 里那一项同时删。
+- written_by: goal 2026-12-05 审计返工 / version: 1 / supersedes: D-33 / status: active

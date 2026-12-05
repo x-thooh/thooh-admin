@@ -5,7 +5,7 @@
 """
 
 from scopes import platform as sc_platform
-from support import codes_of, ctx_for, new_root
+from support import codes_of, ctx_for, git, new_root
 
 NAME = "platform"
 
@@ -90,6 +90,17 @@ def codes(files):
     return codes_of(findings)
 
 
+def codes_with_git(files, add=()):
+    """在临时仓库里 git init + git add 指定路径，再跑一遍：STL006 的运行时目录要问 git。"""
+    root = new_root(files)
+    git(root, "init", "-q")
+    for rel in add:
+        git(root, "add", "--", rel)
+    findings = []
+    sc_platform.run(ctx_for(root), findings)
+    return codes_of(findings)
+
+
 def err001(files):
     """取 ERR001 那条发现，核档位与条数：同一行既有日志又有裸返回时只该算一处。"""
     findings = []
@@ -147,10 +158,21 @@ def cases():
          "PLT001" in codes({".go/pkg/mod/protobuf@v1.30.0/x.go": "package x\n",
                             "modules/a/model.go": "package a\n"})),
         ("PLT001n", "正对照：没有 .go/ 的仓库", "PLT001" in codes({"modules/a/model.go": "package a\n"})),
-        ("STL006", "r.Static 挂载的目录不存在",
-         "STL006" in codes({"app/core/routers/routers.go": 'r.Static("/profile", "./static/images")'})),
-        ("STL006n", "正对照：挂载目标存在",
-         "STL006" in codes({"app/core/routers/routers.go": MOUNT, "web/admin/index.html": "x"})),
+        # STL006 分两类：构建产物缺了 = 真死（ERROR）；运行时目录缺了 = 正确状态（不报）
+        ("STL006", "构建产物缺失：这条路由真的取不到东西",
+         "STL006" in codes({"app/core/routers/routers.go": 'r.Static("/admin", "./web/missing")',
+                            "modules/a/model.go": "package a\n"})),
+        ("STL006n", "正对照：构建产物存在",
+         "STL006" in codes({"app/core/routers/routers.go": MOUNT, "web/admin/index.html": "x",
+                            "modules/a/model.go": "package a\n"})),
+        ("STL006r", "正对照：运行时上传目录缺失是对的，不报（gin 会 MkdirAll）",
+         "STL006" in codes({"app/core/routers/routers.go": 'r.Static("/profile", "./static/images")',
+                            "modules/a/model.go": "package a\n"})),
+        ("STL006t", "运行时上传目录被 git 跟踪：上传的文件会随提交进仓库",
+         "STL006" in codes_with_git(
+             {"app/core/routers/routers.go": 'r.Static("/profile", "./static/images")',
+              "modules/a/model.go": "package a\n",
+              "static/images/keep.png": "x"}, add=["static/images/keep.png"])),
 
         ("STL007", "web/ 下有目录既没挂载也没登记",
          "STL007" in codes({"app/core/routers/routers.go": MOUNT,

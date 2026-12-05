@@ -1,22 +1,21 @@
-"""platform: 后端契约的三条线——分层、错误、事务。
+"""platform: 后端契约线——分层、错误、事务、产物引用。
 
-  LAY001  `model.go` / `model/` 下的文件 import 了 gin：框架对象渗进持久化层
-  LAY002  一个模块 import 了另一个含 `api.go` / `service.go` 的模块包：两个模块被焊死
-  ERR001  `err.Error()` 被直接塞进响应（裸错误透传）：客户端看到的报错不可判类型。写日志不算
-  TXN001  `model.go` / `service.go` 用 `defer` + `recover()` 兜底补偿：事务欠账的代理形态
+  LAY001  持久化层 import gin；LAY002 模块 import 另一个模块的本体
+  ERR001  `err.Error()` 直接进响应（写日志不算）；TXN001 defer+recover 回删补偿
 
-严重度：LAY002 判 ERROR（8 条存量已盖章进 `accepted.json`）。LAY001/TXN001/ERR001 三条 2026-12-04
-全部清到 0 并升 ERROR（ERR001 收口成 `R.FailErr`/`R.FailParam`/`R.FailResult`；LAY001 把 gin 换成值参数；
-TXN001 把 defer+recover 回删补偿换成 gorm 事务）。清干净还留在 WARN 档，等于给下一次留绿灯。
+严重度：LAY002 判 ERROR（8 条存量盖章进 `accepted.json`）。LAY001/TXN001/ERR001 三条 2026-12-04
+清到 0 并升 ERROR——清干净还留 WARN 档，等于给下一次留绿灯。
 
-判据边界：LAY001 只看 `model.go` 与 `*/model/*.go`；ERR001 只认 `api.go` 与 `*/api/*.go`；TXN001 判「用
-recover 兜底」这个形态，不是「该不该开事务」（后者静态判不了，留在矩阵 A4）。
+判据边界：LAY001 只看 `model.go` 与 `*/model/*.go`；ERR001 只认 api 层；TXN001 判「用 recover 兜底」
+这个形态，不是「该不该开事务」（后者静态判不了，留在矩阵 A4）。
 """
 
 import json
 import re
 import subprocess
 from pathlib import Path
+
+import gitenv
 
 from scopes.common import add, go_files, go_imports, go_src, rel_to
 
@@ -80,6 +79,11 @@ def package_dirs(root, files):
 
 STATIC_MOUNT_RE = re.compile(r'\.Static\(\s*"([^"]+)"\s*,\s*".?/?([^"]*)"')
 MOUNT_FILE = "app/core/routers/routers.go"
+
+# 运行时目录：不存在才是正确状态。STL006 原来一律报「死路由」，但 gin 的
+# SaveUploadedFile 内部会 MkdirAll，首次上传就建出目录（upload_dir_test.go 钉住）。
+# 说谎的断言比没有更坏——所以分两类：构建产物缺了判 ERROR，运行时目录缺了不报。
+RUNTIME_DIRS = {"static/images": "上传落点：gin 会 MkdirAll，首次上传才创建；不该入库"}
 MENU_INSERT = re.compile(r"INSERT INTO `sys_menu` VALUES \((.*?)\);", re.S)
 MENU_TOKEN = re.compile(r"(b'[01]'|'[^']*'|NULL|-?\d+)")
 MENU_KEY = re.compile(r'"\./([A-Za-z0-9_/\-]+/index)"')
@@ -91,13 +95,11 @@ KEEP_REL = ".harness/specs/web-artifacts.json"
 
 def dump_text(root):
     path = Path(root) / DUMP_REL
-    if not path.is_file():
-        return None
-    return path.read_text(encoding="utf-8", errors="replace")
+    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
 
 
 def check_mount_targets(root, findings):
-    """`r.Static()` 的挂载目标必须存在——目标不存在时那条路由是死的。"""
+    """构建产物缺了 = 真死（ERROR）；运行时目录缺了 = 正确状态（不报）。"""
     mount_file = Path(root) / MOUNT_FILE
     if not mount_file.is_file():
         return
@@ -105,19 +107,27 @@ def check_mount_targets(root, findings):
         target = (m.group(2) or "").strip().lstrip("./")
         if not target:
             continue
-        if (Path(root) / target).exists():
+        exists = (Path(root) / target).exists()
+        if target in RUNTIME_DIRS:
+            # 不存在是对的；「存在且被 git 跟踪」才是问题（上传文件进了仓库）
+            if exists and tracked_dir(root, target):
+                add(findings, "ERROR", NAME, MOUNT_FILE, 1, "STL006",
+                    f"`{target}` 是运行时上传目录（{RUNTIME_DIRS[target]}），却被 git 跟踪：上传文件会进仓库")
             continue
-        add(findings, "WARN", NAME, MOUNT_FILE, 1, "STL006",
-            f"`r.Static(\"{m.group(1)}\")` 挂载的 `{target}` 在磁盘上不存在：这条路由是死的")
+        if not exists:
+            add(findings, "ERROR", NAME, MOUNT_FILE, 1, "STL006",
+                f"`r.Static(\"{m.group(1)}\")` 的 `{target}` 不存在且不是运行时目录：构建产物缺失")
+
+
+def tracked_dir(root, rel):
+    """这个路径有没有被 git 跟踪；没有 git 时返回 False，不误报。"""
+    proc = subprocess.run(["git", "-C", str(root), "ls-files", "--", rel],
+                          check=False, capture_output=True, text=True, env=gitenv.clean())
+    return proc.returncode == 0 and bool((proc.stdout or "").strip())
 
 
 def keep_registry(root, na):
-    """`web/` 下被有意保留的目录，逐条带理由。
-
-    为什么要有它：STL007 的判据是「没被挂载覆盖」，但「有意保留」也是合法状态
-    （生成器模板、历史产物对照）。没有登记表时，正确的决定也无处表达，
-    那条 WARN 就既红不了也消不掉——沉默与噪声都让人不再看它。
-    """
+    """`web/` 下被有意保留的目录，逐条带理由——没登记表时，正确的决定无处表达。"""
     path = Path(root) / KEEP_REL
     if not path.is_file():
         return {}
@@ -183,16 +193,12 @@ def check_menu(root, findings, na):
 
 WAITING = (
     ("A3 按钮级权限", "判据依赖 sys_menu.perms 与校验中间件，两者都不存在：先落能力，再落断言"),
-    ("A6 外键先决行", "判不了：Go 侧写入多数走 gorm Create，表名不出现在语句里，"
-                      "正则分不清「读这张表」与「写这张表」。缺陷本身进看板，不在这里假装能判"),
+    ("A6 外键先决行", "判不了：Go 侧写入多走 gorm Create，表名不在语句里，正则分不清读与写。缺陷进看板"),
     ("A7 审计覆盖", "缺少「哪些写接口必须落审计」的登记表；登记表不定，判据就是猜"),
     ("A8 通用导入导出", "使用者 2026-11-20 裁决不承诺：只在出现第二个真实导入需求时再开"),
     ("B1 前端版本戳", "web/ 产物侧还没有版本戳文件，判据的前提物缺失"),
-    ("A10 注解↔真实路由一致", "注解只有 10 条、集中在 2 个文件，而模块有 20 个 router.go、106 处注册："
-                              "缺的是「哪些 handler 必须有注解」的口径，以及「注解里写的 path 与真实注册是否一致」"
-                              "的比对实现——两件都还没有判据"),
-    ("C1 容器编排", "compose 三件能否起得来要真起一遍才知道，静态分析判不了；"
-                    "`make up` 是手工步骤，不在门禁里。判不了就说判不了，不当作通过"),
+    ("A10 注解↔真实路由一致", "注解 10 条集中在 2 个文件，模块有 20 个 router.go、106 处注册：缺「哪些 handler 必须有注解」的口径"),
+    ("C1 容器编排", "compose 能否起得来要真起一遍；`make up` 是手工步骤，不在门禁里"),
 )
 
 
@@ -245,14 +251,11 @@ def run(ctx, findings):
     check_matrix_numbers(root, findings)
     leak = root / ".go"
     if leak.is_dir():
-        add(findings, "WARN", NAME, ".go", 1, "PLT001",
-            "仓库根出现 .go/：GOPATH 漏进仓库了。.gitignore 的 `.*` 挡住了入库，"
-            "但一次 `git add -A` 就会把上万个模块缓存对象写进 .git")
+        add(findings, "WARN", NAME, ".go", 1, "PLT001", "仓库根出现 .go/：GOPATH 漏进仓库，`git add -A` 会写进 .git")
     src = go_src(root, ctx.get("quality") or {})
     files = go_files(src, include_tests=False)
     if not files:
-        # 只报依赖 .go 的那几个码：产物检查（STL006/STL007/MENU001）不看 Go 文件，
-        # 拿它们一起报警会让「仓库里没有 .go」把产物结论污染成 ERROR
+        # 只报依赖 .go 的码：产物检查不看 Go 文件，一起报警会把产物结论污染成 ERROR
         for code in GO_CODES:
             add(findings, "ERROR", NAME, rel_to(root, src), 1, code,
                 "一个 .go 文件都没扫到——路径写错与全绿长得一样（断言坑 #11）")
@@ -266,8 +269,7 @@ def run(ctx, findings):
 
         if is_persistence(rel) and any(GIN in i for i in imports):
             add(findings, "ERROR", NAME, rel, 1, "LAY001",
-                "持久化层 import 了 gin：`gin.Context` 只许出现在 api 层，进 model 就是把分层作废"
-                "（把要用的值摘成参数传进来：ip、User-Agent、userId、method、path）")
+                "持久化层 import 了 gin：把要用的值摘成参数传进来（ip、UA、userId、method、path）")
 
         if own:
             for imp in imports:
@@ -290,11 +292,9 @@ def run(ctx, findings):
                      if ERR_PASSTHROUGH.search(ln) and not any(k in ln for k in LOG_SINKS)]
             if leaks:
                 add(findings, "ERROR", NAME, rel, len(leaks), "ERR001",
-                    f"api 层 {len(leaks)} 处把 err.Error() 直接塞进返回：客户端拿到的是裸错误串，"
-                    "判不了类型也稳不住文案——收口到 R.FailErr/FailParam/FailResult，原始错误只进日志")
+                    f"api 层 {len(leaks)} 处把 err.Error() 塞进返回：收口到 R.FailErr/FailParam/FailResult，原始错误只进日志")
 
         if (Path(rel).name in ("model.go", "service.go") or is_persistence(rel)) \
                 and RECOVER.search(body) and DEFER.search(body):
             add(findings, "ERROR", NAME, rel, 1, "TXN001",
-                "用 defer+recover 兜底补偿写废的数据：这是事务缺口的症状，"
-                "原子性该由事务给，不该由回删补（回删本身也会失败，且窗口里别人读得到半成品）")
+                "用 defer+recover 回删补偿：原子性该由事务给，不该由回删补（回删也会失败）")
