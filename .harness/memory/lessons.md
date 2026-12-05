@@ -478,3 +478,18 @@
   之后 `make check` 立刻报 `WKT002`，撤掉回到 0 ERROR。
 - 顺手记一笔：`wt.py` 当时正好 300 行（`scripts` 档额度），新函数没塞进去，落到
   `scopes/worktree.py`——额度不是装饰，它确实决定代码放哪儿。
+
+## L-29 删掉 `.go/` 之后它又长回来：脏的不是仓库，是我自己的 shell
+
+- 现象（2026-12-04，T-53 期间）：T-52 把 `mise.toml` 的 `GOPATH` 改到 `$HOME/.go`、并删掉仓库根的
+  `.go/`（1.6G），`make check-all` 干净。之后为了看编译错误，直接跑了 `go build ./...` 与
+  `go test ./...`——`.go/` 当场又出现（303M），`PLT001` 重新报。
+- 根因：那个 shell 的 `GOPATH` 还是**改 mise.toml 之前**激活的旧值（指向仓库内 `.go`）。
+  `mise.toml` 改了不等于已经激活的 shell 会重新加载——环境变量一旦导出就留在那个进程里。
+  `make build` / `make test` 之所以干净，是因为 Makefile 里 `export GOPATH := $(HOME)/.go`
+  重新钉了一遍；裸 `go` 命令继承的是 shell 里那份旧值。
+- 落法：删掉 `.go/`，之后所有 Go 命令都走 `make`（`make build` / `make test` / `make check-all`）。
+  这不是「注意一下」的提醒，而是本仓库硬规则 1（命令只走 Makefile）的又一次现场证明：
+  Makefile 钉死环境变量的意义正是「不依赖开发者 shell 里那份可能过期的值」。
+- 断言：`PLT001`（事后：`.go/` 已在磁盘上）+ `BLD007`（事前：`mise.toml` 的 GOPATH 落在仓库内）。
+  两条都不覆盖「shell 里手工 export 了旧 GOPATH」——那个只能靠 `make` 这一条路走到底，属人守。
