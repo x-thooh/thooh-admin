@@ -598,7 +598,7 @@
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "T-64,T-65,T-66",
-      "detail": "停机条件：两个租户各建一个用户，A 读不到 B；`TEN001`/`TEN002` 升 ERROR。前置三条来自 2026-12-07 深挖（saas-platform.md §11）：T-64（ctx 贯穿——WithContext 全仓 0 处，resolver 现在没有可用的入口）、T-65（登录与缓存键的租户化——三处 `Where(\"username = ?\")` 会串号，密码计数键是纯 username）、T-66（索引基线——全库只有 2 个二级索引，加 tenant_id 条件后全是全表扫）。真实工作量：254 处全局句柄调用、38 个文件收敛到 tenant.Resolver；42 张表 expand-contract 两阶段。另需先定定时任务（xxl-job / pkg/scheduler）的租户身份：系统租户还是按租户迭代，否则 job 集体报错。",
+      "detail": "停机条件：两个租户各建一个用户，A 读不到 B；`TEN001`/`TEN002` 升 ERROR。前置三条来自 2026-12-07 深挖（saas-platform.md §11）：T-64（ctx 贯穿——WithContext 全仓 0 处，resolver 现在没有可用的入口）、T-65（登录与缓存键的租户化——三处 `Where(\"username = ?\")` 会串号，密码计数键是纯 username）、T-66（索引基线——全库只有 2 个二级索引，加 tenant_id 条件后全是全表扫）。真实工作量：254 处全局句柄调用、38 个文件收敛到 tenant.Resolver；42 张表 expand-contract 两阶段。另需先定定时任务（xxl-job / pkg/scheduler）的租户身份：系统租户还是按租户迭代，否则 job 集体报错。 另需先裁决 saas-rollout.md §1 的 B（租户进不进 JWT）与 C（平台运营身份：IsAdmin 现在硬编码 UserId==\"u1\"，sysRoles.go:101 用它决定看全部角色）——多租户下每个租户的 u1 都会变成超管。执行级步骤见 .harness/specs/saas-rollout.md §6。",
       "evidence": ""
     },
     {
@@ -709,6 +709,17 @@
       "scope": "platform",
       "waiting_on": "",
       "detail": "为什么单独一段：`grep -cE \"^\\s+(UNIQUE )?KEY \" thooh-go.sql` = 2，全库只有 `uk_method_path` 与 `idx_apiid`，其余 41 张表零二级索引。加上 `WHERE tenant_id = ?` 之后每条查询都是全表扫，并发一上来就是全站慢查询。停机条件：登记表上的 `(tenant_id, …)` 索引存在，关键查询的 EXPLAIN 不再出现全表扫。按真实查询形状定，不是每表无脑加一列：`(tenant_id, id)`、`(tenant_id, username)`、`(tenant_id, crtim)`。DDL 走手写 up/down（照 `cmd/migrate/sql/20261204_sys_api_rule.*.sql` 的形状），跑前备份。",
+      "evidence": ""
+    },
+    {
+      "id": "T-67",
+      "title": "裁决定时任务的租户身份（C5）：系统租户还是按租户迭代",
+      "status": "blocked",
+      "priority": "high",
+      "owner": "thooh",
+      "scope": "platform",
+      "waiting_on": "使用者裁决：① 系统租户 tenant_id=0 跨租户走 WithoutScope；② mon_job 加 tenant_id、执行器按租户迭代",
+      "detail": "为什么是 blocked：saas-platform.md §3 定了「ctx 没租户就报错、不回落主库」，而 xxl-job 执行器（app/core/utils/job/）与 pkg/scheduler 都在请求之外，任务定义在 mon_job。照现行规则，上线当天所有 job 集体报错。两个选项的代价：①系统租户——每个 job 都是越权面，漏登记一次就是全租户可见；②按租户迭代——任务数 × 租户数，调度压力线性涨，跨租户统计类任务要单独实现。推荐②，理由与证据见 saas-rollout.md §1 的裁决 A。裁决后这一段并入 T-56 执行，不单独开树。",
       "evidence": ""
     }
   ]

@@ -1,0 +1,244 @@
+# SaaS 落地详细计划（执行级）
+
+> 状态：**rollout v1 · 2026-12-07**。分工：`saas-platform.md` 说「要什么、怎么判」，
+> 本文件说「先改哪个文件、怎么验、怎么退」。两份文件冲突时以设计文档的判据为准，
+> 本文件的步骤随之调整——不许反过来改判据迁就步骤。
+>
+> 阅读顺序：§1 待裁决 → §2 顺序 → §3–§6（P1 四段，可直接开工）→ §7（P2–P7 概要）。
+> 看板任务号与 `tasks/board.json` 一一对应，本文件不另立任务号。
+> 每段的具体改动点、验收命令与回滚路径都写在本文件，设计判据不在这里重复。
+
+## 1. 开工前必须裁决的三件（挡住 T-56）
+
+| # | 问题 | 选项 | 推荐 | 不定的后果 |
+| --- | --- | --- | --- | --- |
+| A | 定时任务的租户身份（`saas-platform.md` C5） | ① 系统租户 `tenant_id=0`，跨租户走 `WithoutScope()`；② `mon_job` 加 `tenant_id`，执行器按租户迭代 | **②**：①把每个 job 都变成越权面，漏登记一次就是全租户可见 | 上线当天 xxl-job 集体报错——「无租户就报错」这条规则会把它自己绊倒 |
+| B | 租户进不进 JWT | ① 进 claims（`tenant_id`），中间件校验「token 租户 == host 解析租户」；② 只靠 host 每请求解析 | **①**：②下同一个 token 换个子域就能用，等于没有租户边界 | 跨租户 token 可用；或反过来，切换租户必须重新登录 |
+| C | 平台运营身份 | ① 保留硬编码 `UserId == "u1"`；② 新增 `ctl_platform_user`，与租户内超管分开 | **②**：①下每个租户的 `u1` 都自动是超管 | 每个租户的第一个用户都是平台管理员 |
+
+这三条都是设计分叉，不猜。C 的证据：`app/admin/model/system/sysUser.go:115` 的 `IsAdmin`
+判的是 `user.UserId == "u1"`，被 `sysRoles.go:101` 用来决定「看全部角色」——多租户下
+`u1` 在每个租户里都存在。
+
+## 2. 执行顺序（每一步都能单独合）
+
+| 步 | 任务 | 树名 | 可合条件 | 依赖 |
+| --- | --- | --- | --- | --- |
+| 1 | `T-65` P1b 登录 + 缓存键 | `task/T-65` | 同用户名两租户各自登录且互不可见；`make check` 0 ERROR | 无 |
+| 2 | `T-64` P1a ctx 贯穿 | `task/T-64` | `TEN002` 以 WARN 上线并测零 | 无（与 1 并行改不同文件，但都动 `auth`，串行更省事） |
+| 3 | `T-66` P1d 索引基线 | `task/T-66` | 登记表都有 `(tenant_id,…)` 索引；EXPLAIN 无全表扫 | 建议在 `T-56` 加列之后跑，否则索引建在没列的表上 |
+| 4 | `T-56` P1c 控制面 + `row` | `task/T-56` | 两租户各建用户 A 读不到 B；`TEN001`–`TEN006` 升 ERROR | 1、2、3 与 §1 三条裁决 |
+| 5 | `T-57` P2 `schema`/`db` | `task/T-57` | 同实例三种租户各 CRUD 一遍 | 4 |
+| 6 | `T-58` P3 插件基座 | `task/T-58` | 20 个模块全走注册表；`PLG001`/`PLG003` | 4 |
+| 7 | `T-59`/`T-60`/`T-61` P4/P5/P6 | 各自 | 见 §7 | 6 |
+| 8 | `T-62` P7 配额与计量 | `task/T-62` | 限额有读取方；用量表只追加 | 5 |
+
+`T-63`（`platform` 域拆域）随时可插，不依赖任何 SaaS 任务；它挡住的是「新 `not_applicable`
+格子进不了「判不了」聚合」，与功能无关。
+
+## 3. P1b / `T-65`：登录与缓存键的租户化（先做这一段）
+
+### 3.1 改动面（每一处都要动，漏一处就是串号）
+
+| 文件 | 函数 / 位置 | 现在 | 改成 |
+| --- | --- | --- | --- |
+| `modules/auth/service.go` | `findUser`（`:27`） | `Where("username = ? AND avtag = 1", username)` | `Where("tenant_id = ? AND username = ? AND avtag = 1", tid, username)` |
+| `modules/auth/service.go` | `findUserById`（`:34`） | `First(&u, "id = ? AND avtag = 1", id)` | 加 `tenant_id`（刷新 token 的路径，漏了就能跨租户刷新） |
+| `app/admin/model/system/sysUser.go` | `IsExistUser`（`:127`） | `Where("username = ?", loginName)` | 加 `tenant_id` |
+| `app/admin/model/system/sysUser.go` | `IsExistUserByPhoneNumber`、`IsExistUserByEmail` | `Where("monum = ?")` / `Where("email = ?")` | 加 `tenant_id`——手机号与邮箱同样会跨租户撞 |
+| `app/admin/model/system/sysUser.go` | `FindUserByName`（`:155`） | `Where("username = ?")` | 加 `tenant_id` |
+| `app/admin/model/cache/pwdErrCntCache.go` | `Get/Set/DeletePasswordTryCount` | 键 = `PwdErrCntCacheKey + username` | 键 = `PwdErrCntCacheKey + tid + ":" + username` |
+| `app/admin/api/system/user.go` | `:85`、`:94`、`:102` | 传 `param.UserName` | 传 `tid` + `UserName` |
+| `modules/auth/api.go` | `:46`、`:53`、`:58` | 传 `bo.UserName` | 传 `tid` + `UserName` |
+
+`tid` 从哪来：本段还没做中间件（`T-56` 才做），所以先引入一个最小的
+`pkg/tenant`：`FromRequest(c *gin.Context) string`，解析顺序 **header `X-Tenant` → host 子域 →
+默认租户**。默认租户让这一段可以在没有控制面的前提下先合、先测。
+
+### 3.2 分两次提交（回滚粒度不同）
+
+1. **登录 SQL 的租户化**（`service.go` 2 处 + `sysUser.go` 4 处 + `auth/api.go` 的 `findUser` 调用）。
+   回滚 = 还原 SQL，不涉及缓存。
+2. **缓存键的租户化**（`pwdErrCntCache.go` 3 个函数 + 6 个调用点）。
+   回滚 = 还原键格式；旧键会自然过期，不需要清库。
+
+顺序不能倒：先改缓存键再改 SQL，会出现「按租户隔离了计数、但登录仍查全局」的中间态——
+测试看到的现象与缺陷不一致，排查会被带偏。
+
+### 3.3 验收（可粘贴）
+
+```bash
+make check-all                                  # 期望 0 ERROR
+grep -rn 'Where("username = ?' --include=*.go app modules | wc -l   # 期望 0
+go test ./... -run 'TestLoginTenant' -race      # 新增单测：两租户同名用户
+```
+
+单测要求：同一张表里插两个 `admin`（`tenant_id` 不同），各自用正确密码登录，断言拿到的
+`user_id` 不同、且各自 token 的 `tenant_id` 是自己那个。这条测试就是 `T-65` 的停机条件。
+
+### 3.4 回滚路径
+
+纯代码回滚，无 DDL、无数据变更：`git revert` 对应提交即可。前提是本段**不引入 `tenant_id` 列**
+——列由 `T-56` 加，本段靠「列不存在时 `tid` 恒为默认值」兼容。这也是为什么本段能先合。
+
+## 4. P1a / `T-64`：ctx 贯穿
+
+### 4.1 三步走（每步一次提交）
+
+| 步 | 范围 | 改法 | 判据 |
+| --- | --- | --- | --- |
+| 1 | `api.go` 17 个文件 | 已经能拿到 `c`，把 `c.Request.Context()` 往下传 | 编译通过 + 现有测试绿 |
+| 2 | `service.go` 2 个文件 | 签名加 `ctx context.Context` 首参 | 同上 |
+| 3 | `app/admin/model/**` 约 20 个文件 | 同上，逐个改 | `TEN002` 的 WARN 数下降 |
+
+**为什么传 `context.Context` 而不是 `*gin.Context`**：矩阵 A2 要求「`gin.Context` 不出 api 层」，
+model 层 import gin 现在被判 ERROR。传 `*gin.Context` 会把已经清到 0 的 `LAY001` 重新点着。
+
+### 4.2 resolver 的形状（本段只立接口，不接实现）
+
+```go
+// pkg/tenant：所有业务 DB 访问的唯一入口
+type Resolver interface {
+    For(ctx context.Context) (*gorm.DB, error)
+}
+
+// ctx 里没有租户 → 返回错误，不返回主库句柄。
+var ErrNoTenant = errors.New("tenant: 上下文里没有租户")
+```
+
+本段交付的是「调用点能拿到 ctx」这一件事，`For` 的实现留 `T-56`。所以 `TEN002`
+（不得直调 `mysql.MysqlDb()`）在这一段只能以 **WARN** 上线测零——判 ERROR 会让
+「还没接 resolver」的中间态永远红。这是刻意的，写在 `T-56` 的升档条件里。
+
+### 4.3 风险
+
+- 签名改动会波及 `tests/` 里的现有测试；每改一层跑一次 `make check-all`，别攒到最后。
+- `app/admin/model/system/sysUser.go:153` 的 `FindUserByName` 现在 `panic(R.FailResult(err))`，
+  改签名时顺手改成返回 error——panic 在 gin.Recovery 下会变成 500，登录失败看起来像服务器崩了。
+
+## 5. P1d / `T-66`：索引基线
+
+### 5.1 先量再建（不许无脑每表加一列）
+
+| 查询形状 | 出现在哪 | 索引 |
+| --- | --- | --- |
+| 按租户 + 用户名 | `sysUser.go:127/155`、`auth/service.go:27` | `(tenant_id, username)` |
+| 按租户 + 主键 | 各模块 `First(&x, "id = ?")` | `(tenant_id, id)` |
+| 按租户 + 时间倒序分页 | 各列表接口的 `crtim` 排序 | `(tenant_id, crtim)` |
+| 按租户 + 手机/邮箱 | `IsExistUserByPhoneNumber`/`ByEmail` | `(tenant_id, monum)`、`(tenant_id, email)` |
+
+### 5.2 DDL 走手写 up/down（照现有形状）
+
+`cmd/migrate/sql/` 下已有 `20261204_sys_api_rule.up.sql` / `.down.sql`，`runSQLMigration`
++ `splitStatements` 已能跑。新增 `20261210_tenant_index.up.sql` / `.down.sql`，
+Makefile 加 `migrate-tenant-index` / `migrate-tenant-index-down` 两个目标（命令表同步更新）。
+
+`down` 必须真的能回：`DROP INDEX` 逐条写，不写「注释掉 up 的语句」。
+
+### 5.3 验收
+
+```bash
+grep -cE "^\s+(UNIQUE )?KEY " thooh-go.sql          # 建完后应显著大于 2
+EXPLAIN SELECT * FROM sys_user WHERE tenant_id=1 AND username='admin';   # 期望走索引，不是 ALL
+```
+
+`EXPLAIN` 那一条是人工核对，不是门禁断言——所以本任务在 `saas-platform.md` 里
+没有 registry 断言，属于「靠停机条件验收」的一类（见 §7 的表注）。
+
+## 6. P1c / `T-56`：控制面 + `row` 策略
+
+### 6.1 控制面三张表（先建表，再写代码）
+
+| 表 | 关键列 | 说明 |
+| --- | --- | --- |
+| `ctl_tenant` | `id`、`code`、`name`、`isolation`（`row`/`schema`/`db`）、`status`、`dsn`、`expire_at`、`crtim` | `isolation` 是租户级字段，不是全局配置 |
+| `ctl_plan` | `id`、`code`、`name`、`limits_json` | 配额定义，`T-62` 消费 |
+| `ctl_tenant_plugin` | `tenant_id`、`plugin_name`、`enabled` | `PLG003` 判它每行指向已注册 manifest |
+
+### 6.2 中间件插入点（顺序不能错）
+
+```text
+logs.Logger → gin.Recovery → error2.Recover → utils.Core
+  → tenant.Resolve   ← 新：header X-Tenant → host 子域 → 默认租户
+  → jwt.Gate         ← 读 token，校验 token.tenant_id == 已解析租户
+  → permGate
+```
+
+`tenant.Resolve` 必须在 `jwt.Gate` **之前**：`/login` 在 `gate.go:18` 的 `publicExact` 里，
+登录请求也要有租户可查（否则 §3 改的 SQL 没有 `tid` 可用）。
+
+### 6.3 42 张表的 expand-contract（三阶段，每阶段一次迁移）
+
+| 阶段 | 做什么 | 可回滚？ | 观测 |
+| --- | --- | --- | --- |
+| 1 | 加 `tenant_id BIGINT NOT NULL DEFAULT 0`（默认值让存量行落在默认租户） | 可：`DROP COLUMN` | 无 |
+| 2 | 双写：写入时显式给 `tenant_id`；读取仍兼容默认值 | 可：去掉写入 | 比对 `tenant_id=0` 的行数是否停止增长 |
+| 3 | 收紧：去掉默认值、加 `(tenant_id, …)` 索引、开启 `TEN001`/`TEN002` ERROR | **不可逆**（丢默认值语义） | 先备份，再灰度 |
+
+阶段 3 之前必须有备份，且 `cmd/migrate` 要打印这次动了哪些表（现有机制会打印）。
+
+### 6.4 验收
+
+```bash
+make check-all                                   # 0 ERROR，TEN001–TEN006 已升 ERROR
+# 两个租户各建一个用户，A 读不到 B：
+curl -H 'X-Tenant: a' -H "Authorization: $TA" '.../sys/user/list' | grep -c '"userName":"b-only"'
+# 期望 0
+```
+
+## 7. P2–P7 概要（每段：改动面 / 验收 / 回滚）
+
+| 段 | 改动面 | 验收 | 回滚 |
+| --- | --- | --- | --- |
+| P2 `T-57` | `pkg/tenant` 加 `schema`/`db` 两实现；每租户一个 `*gorm.DB`；`make migrate-tenant` 循环 | 同实例三种租户各 CRUD 一遍；迁移幂等 | 策略字段回落 `row`，多余的池关掉 |
+| P3 `T-58` | 20 个 `modules/*/plugin.go`；`app/admin/router.go` 改遍历注册表；`module_new.py` 写注册 | `PLG001`/`PLG003`；`grep -c 'xxx.Init(e)'` 归零 | 注册表退回手写 import（保留两套一天） |
+| P4 `T-59` | `tool_form` → 路由生成器；生成路由必须过 `permGate` | 一个资源不改代码可增删改查 | 关掉生成开关，路由消失 |
+| P5 `T-60` | 进程插件契约：`TENANT_ID`/`DB_DSN`/`PORT` 下发 + 健康检查 + 重启上限 | 一个仓外插件可启停，进程可观测 | 停进程即可，无数据变更 |
+| P6 `T-61` | `GET /api/ui/schema`；Redis 缓存 + 按 resource 失效；`tests/ui-schema/*.json` | `UIS001` 通过 | 接口下线，前端回退硬编码 |
+| P7 `T-62` | `ctl_plan.limits_json` 读取方；用量事件表（只追加） | 超限行为可复现 | 关掉限额检查 |
+
+注：`T-57`/`T-59`/`T-60`/`T-65`/`T-66` 五段**没有 registry 断言**，验收靠上表的
+「停机条件」。这是已知缺口，不是遗漏——它们该有的机器判据是集成/契约测试，落在 `tests/`，
+不需要新 scope。
+
+## 8. 每个任务的操作规程（五段循环的落地动作）
+
+```bash
+git status                       # 干净
+make task-new TASK=T-65          # 开树，看板自动写 doing + worktree
+cd ../thooh-admin-wt/T-65
+# …改代码，每改一类跑一次 make check…
+make evidence                    # 结论必须带证据
+git commit -F -                     # 一次提交说一件事
+make task-done TASK=T-65         # 干净 + 看板 done + 已合并，三条都过才撤树
+```
+
+## 9. 不可逆操作与回滚（逐条写）
+
+| 操作 | 可逆？ | 回滚路径 | 触发条件 |
+| --- | --- | --- | --- |
+| 加 `tenant_id` 列 | 是 | `DROP COLUMN`（阶段 3 之前） | — |
+| 阶段 3 收紧（去默认值 + 索引） | **否** | 只能从备份恢复；`down` 脚本删索引但找不回被拒写的行 | 先备份 + 灰度一天 |
+| 登录 SQL 加租户条件 | 是 | `git revert` | 登录失败率上升 |
+| 缓存键加租户前缀 | 是 | `git revert`；旧键自然过期 | 计数不生效 |
+| `sys_api_rule` 迁移 | 是 | `make migrate-rules-down` | — |
+| 插件注册表切换 | 是 | 退回手写 import（两套并行一天） | 有模块路由 404 |
+
+## 10. 深挖新增的三条缺陷（不在原计划里）
+
+| # | 缺陷 | 证据 | 归到 |
+| --- | --- | --- | --- |
+| 1 | JWT 没有租户声明 | `app/core/utils/jwt/jwt.go:14` 的 `CreateToken` 只写 `user_name/user_id/dept_id/exp/iss/uuid` | `T-56`（§1 的裁决 B） |
+| 2 | 平台身份硬编码 `u1` | `sysUser.go:115` 的 `IsAdmin` 判 `UserId == "u1"`，`sysRoles.go:101` 用它决定「看全部角色」 | `T-56`（§1 的裁决 C） |
+| 3 | 登录路径用 `panic` 报错 | `sysUser.go:153` 的 `FindUserByName` → `panic(R.FailResult(err))`，被 `gin.Recovery` 吞成 500 | `T-64`（改签名时顺手） |
+
+## 11. 本文件数字的出处
+
+```bash
+grep -rn 'Where("username = ?' --include=*.go app modules | wc -l        # 3    §3.1
+grep -rn "PasswordTryCount" --include=*.go app modules | wc -l           # 12   含 3 处定义与 3 条注释，调用点 6
+grep -rn "IsAdmin(" --include=*.go app modules | wc -l                   # 2    定义 + 1 处使用
+grep -rn "func CreateToken" -A 8 --include=*.go app | wc -l              # 9    §10-1
+grep -cE "^\s+(UNIQUE )?KEY " thooh-go.sql                               # 2    §5.3
+grep -rn "WithContext" --include=*.go app modules common pkg | wc -l     # 0    §4.1
+```
