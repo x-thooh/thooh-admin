@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	utils2 "github.com/x-thooh/thooh-admin/app/core/utils"
+
 	apptenant "github.com/x-thooh/thooh-admin/pkg/tenant"
 )
 
@@ -65,6 +67,27 @@ func TestProvisionCreatesUsableTenant(t *testing.T) {
 	}
 	if owner != "u-p56" {
 		t.Errorf("ctl_tenant.owner_id 是 %q，期望 u-p56：开户没登记超管", owner)
+	}
+
+	// 超管必须能真的登进来：开户建了用户却没有口令散列的话，
+	// PasswordVerify 永远 false——「开户成功，谁都登不进去」。
+	var hash string
+	if err := base.Raw("select coalesce(password,'') from sys_user where tenant_id = 'p56' and username = 'admin'").
+		Scan(&hash).Error; err != nil {
+		t.Fatalf("查口令失败：%v", err)
+	}
+	if hash == "" {
+		t.Fatal("开户建的超管没有口令散列：这个租户谁都登不进去")
+	}
+	ok := false
+	for _, pwd := range []string{"123456", "admin123"} {
+		if utils2.PasswordVerify(pwd, hash) {
+			ok = true
+			break
+		}
+	}
+	if !ok {
+		t.Fatal("超管的口令散列对不上任何候选初始口令")
 	}
 
 	// 幂等：再开一次不该多出行

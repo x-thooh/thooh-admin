@@ -7,6 +7,7 @@ import (
 
 	"gorm.io/gorm"
 
+	utils2 "github.com/x-thooh/thooh-admin/app/core/utils"
 	apptenant "github.com/x-thooh/thooh-admin/pkg/tenant"
 )
 
@@ -39,6 +40,19 @@ func Provision(ctx context.Context, t CtlTenant) error {
 		return nil
 	}
 
+	// 初始口令：与「导入用户」同一条口径——读 sys_config 的 sys.user.initPassword，
+	// 读不到就 123456。不在这里发明第二个默认值。
+	initPwd := "123456"
+	var cfgPwd string
+	if err := db.Raw("select keval from sys_config where tenant_id = ? and kenam = ?",
+		t.Code, "sys.user.initPassword").Scan(&cfgPwd).Error; err == nil && cfgPwd != "" {
+		initPwd = cfgPwd
+	}
+	pwdHash, hashErr := utils2.PasswordHash(initPwd)
+	if hashErr != nil {
+		return fmt.Errorf("开户 %q：初始口令散列失败：%w", t.Code, hashErr)
+	}
+
 	return db.Transaction(func(tx *gorm.DB) error {
 		now := time.Now()
 		orgId := "org-" + t.Code
@@ -58,8 +72,10 @@ func Provision(ctx context.Context, t CtlTenant) error {
 				[]any{postId, "默认岗位", orgId, "_" + orgId + "_", 1, now, t.Code}},
 			{"参与者", "INSERT INTO sys_actor (id,name,type,tenant_id) VALUES (?,?,?,?)",
 				[]any{actorId, "管理员", 1, t.Code}},
-			{"超管用户", "INSERT INTO sys_user (id,username,name,orgid,avtag,crtim,tenant_id) VALUES (?,?,?,?,?,?,?)",
-				[]any{userId, "admin", "管理员", orgId, 1, now, t.Code}},
+			// 超管必须带一个能用的口令散列：不带的话开户「成功」，但这个租户谁
+			// 都登不进去——PasswordVerify("", hash) 永远 false。
+			{"超管用户", "INSERT INTO sys_user (id,username,name,orgid,avtag,password,crtim,tenant_id) VALUES (?,?,?,?,?,?,?,?)",
+				[]any{userId, "admin", "管理员", orgId, 1, pwdHash, now, t.Code}},
 			{"超级管理员角色", "INSERT INTO sys_role (id,name,scope,type,avtag,crtim,tenant_id) VALUES (?,?,?,?,?,?,?)",
 				[]any{roleId, "超级管理员", "1", 1, 1, now, t.Code}},
 			{"角色绑参与者", "INSERT INTO sys_role_actor (rid,aid,tenant_id) VALUES (?,?,?)",
