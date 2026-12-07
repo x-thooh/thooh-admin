@@ -692,13 +692,13 @@
     {
       "id": "T-65",
       "title": "SaaS P1b：登录与缓存键的租户化（安全修复，可先合）",
-      "status": "doing",
+      "status": "done",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "",
-      "detail": "两条缺陷，必须分开提交（回滚粒度不同）。① 登录串号：三处 `Where(\"username = ?\")`（`app/admin/model/system/sysUser.go:127`、`:155`、`modules/auth/service.go:27`）在共享表里会跨租户命中，而 `username` 既无唯一索引也无索引——DB 不拦，Go 也不一定拦。② 跨租户 DoS：`app/admin/model/cache/pwdErrCntCache.go:13` 的键是 `PwdErrCntCacheKey + username`，A 租户连错 5 次会锁死B 租户同名用户；调用方 `user.go:85/94`、`auth/api.go:46/53`。停机条件：同用户名两租户各自登录成功且互不可见；缓存键带租户前缀，且有单测钉住。这一段不依赖 T-56，可以先做。",
-      "evidence": "",
+      "detail": "两条缺陷，必须分开提交（回滚粒度不同）。① 登录串号：三处 `Where(\"username = ?\")`（`app/admin/model/system/sysUser.go:127`、`:155`、`modules/auth/service.go:27`）在共享表里会跨租户命中，而 `username` 既无唯一索引也无索引——DB 不拦，Go 也不一定拦。② 跨租户 DoS：`app/admin/model/cache/pwdErrCntCache.go:13` 的键是 `PwdErrCntCacheKey + username`，A 租户连错 5 次会锁死B 租户同名用户；调用方 `user.go:85/94`、`auth/api.go:46/53`。停机条件：同用户名两租户各自登录成功且互不可见；缓存键带租户前缀，且有单测钉住。这一段不依赖 T-56，可以先做。 ——已落地（2026-12-08）：① pkg/tenant 给出请求头→子域→默认租户的归属解析（17 条用例）；② sys_user 加 tenant_id varchar(32) DEFAULT 'default'，up/down 成对（20261208_tenant_user.*.sql），cmd/migrate 新增 -sql=<前缀>:<方向> 与 make migrate-sql 一个入口；③ 6 处登录查询按租户限定，11 个调用点传 tid；④ 密码计数键加租户前缀，6 个调用点。判据修正写进 saas-rollout.md §3.4–§3.6：原文「不引入 tenant_id 列」自相矛盾（列不存在时 WHERE 直接报错），租户码改字符串（数字 0 与系统租户撞车），并记下 make check-all 不跑 go test。",
+      "evidence": "path:.harness/deliverables/evidence/verify-20261207T100237Z.txt",
       "worktree": "T-65"
     },
     {
