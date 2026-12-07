@@ -782,14 +782,14 @@
     {
       "id": "T-72",
       "title": "配额的 Check 在请求路径上算全部四项：改成按需只算一项",
-      "status": "open",
+      "status": "doing",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "",
       "detail": "T-71 把 quotaGate 挂上中间件链之后，每个请求都调 Check；而 Check 走 usage()，usage() 一次算全部四项限额——其中 QuotaStorage 是 `select coalesce(sum(fsize),0) from tool_oss_file`，全表聚合。等于每个 HTTP 请求多跑 3 条 SQL、其中一条全表扫，限流本身变成新的慢查询。修法：拆出 usageOf(ctx, kind) 按需只算一项，Check 用它；usage() 保留给「一次看全」的场景，且四项逐条赋值而不是 for 循环（TEN007 按 out[<kind>] 字面量对账，循环写法会让判据失效——这条已在新代码注释里写明）。停机条件：Check 走到 usageOf 只算一项；TEN007 仍 0 命中；make check 0 ERROR。",
       "evidence": "",
-      "worktree": ""
+      "worktree": "T-72"
     }
   ]
 }
