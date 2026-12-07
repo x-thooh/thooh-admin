@@ -88,6 +88,29 @@ func TestProvisionCreatesUsableTenant(t *testing.T) {
 		}
 	}
 
+	// 引用完整性：只数行数看不出「行数对、dicid 全指错」。每个字典数据都必须挂在
+	// 本租户真实存在的分类上，且每个分类的数据条数与默认租户一致。
+	var orphan int64
+	_ = base.Raw(`select count(*) from tool_dict_data d
+		left join tool_dict t on t.id = d.dicid and t.tenant_id = d.tenant_id
+		where d.tenant_id = 'p56' and t.id is null`).Scan(&orphan).Error
+	if orphan != 0 {
+		t.Errorf("字典数据有 %d 条挂在不存在或别租户的分类上——dicid 没改写对", orphan)
+	}
+	// 逐分类与默认租户对账：19 是所有分类合计（实际 10/5/4），按 dicid 数条数会误判；
+	// 要比的是「同一个 code 下的数据条数，新旧租户一致」。
+	var mismatch int64
+	_ = base.Raw(`select count(*) from (
+		select t.code, count(*) c from tool_dict_data d join tool_dict t on t.id = d.dicid and t.tenant_id = d.tenant_id
+		where d.tenant_id = 'p56' group by t.code
+	) n join (
+		select t.code, count(*) c from tool_dict_data d join tool_dict t on t.id = d.dicid and t.tenant_id = d.tenant_id
+		where d.tenant_id = 'default' group by t.code
+	) o on o.code = n.code and o.c <> n.c`).Scan(&mismatch).Error
+	if mismatch != 0 {
+		t.Errorf("有 %d 个字典分类的数据条数与默认租户不一致——分类之间串了", mismatch)
+	}
+
 	// 超管必须能真的登进来：开户建了用户却没有口令散列的话，
 	// PasswordVerify 永远 false——「开户成功，谁都登不进去」。
 	var hash string

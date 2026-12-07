@@ -160,38 +160,46 @@ func copySeeds(tx *gorm.DB, seedFrom *gorm.DB, code string, offset int64) error 
 		}
 	}
 
-	// 先复制字典分类，记下旧 id -> 新 id 的映射
-	var dicts []map[string]any
-	if err := seedFrom.Raw("select id from tool_dict where tenant_id = ?", base).Scan(&dicts).Error; err != nil {
-		return fmt.Errorf("读字典分类失败：%w", err)
-	}
-	idMap := map[int64]int64{}
-	for i, row := range dicts {
-		oldId, _ := toInt64(row["id"])
-		idMap[oldId] = offset + int64(i)
-	}
-
-	// next 是全局递增的 id 分配器。原来按每次调用从 0 起算，而 tool_dict_data
-	// 要按分类循环调用，第二次就从头再来——主键直接撞（Duplicate entry ... for key PRIMARY）。
+	// id 只有一个来源：next()。早期版本另用 offset+i 预计算字典分类的 id，与 next()
+	// 从同一个 offset 起递增，两套号段重叠——dicid 于是指向错的分类或悬空，
+	// 而只数行数的用例看不出来（行数对，引用全错）。
 	next := func() int64 {
 		offset++
 		return offset
 	}
-	// 各表用不同的 id 段，方便排查时一眼看出这张行是哪张表复制来的
-	bases := map[string]int64{"tool_dict": 0, "tool_dict_data": 0, "sys_config": 0}
-	_ = bases
+
+	// 字典分类：复制的同时记下旧 id -> 新 id，供 dicid 改写
+	var dictOld []int64
+	{
+		var rows []map[string]any
+		if err := seedFrom.Raw("select id from tool_dict where tenant_id = ?", base).Scan(&rows).Error; err != nil {
+			return fmt.Errorf("读字典分类失败：%w", err)
+		}
+		for _, r := range rows {
+			if id, ok := toInt64(r["id"]); ok {
+				dictOld = append(dictOld, id)
+			}
+		}
+	}
+	dictNew := make([]int64, len(dictOld))
+	for i := range dictNew {
+		dictNew[i] = next()
+	}
+	idMap := map[int64]int64{}
+	for i, old := range dictOld {
+		idMap[old] = dictNew[i]
+	}
 
 	for _, spec := range seeds {
 		switch spec.table {
 		case "tool_dict":
-			if err := copyTable(tx, seedFrom, spec, base, code, next, nil); err != nil {
+			if err := copyTableIDs(tx, seedFrom, spec, base, code, dictNew, nil); err != nil {
 				return err
 			}
 		case "tool_dict_data":
 			// 每个分类单独复制：dicid 要换成新 id
 			for oldId, newId := range idMap {
-				remap := map[int64]int64{oldId: newId}
-				if err := copyTable(tx, seedFrom, spec, oldId, code, next, remap); err != nil {
+				if err := copyTable(tx, seedFrom, spec, oldId, code, next, map[int64]int64{oldId: newId}); err != nil {
 					return err
 				}
 			}
@@ -204,8 +212,18 @@ func copySeeds(tx *gorm.DB, seedFrom *gorm.DB, code string, offset int64) error 
 	return nil
 }
 
+// copyTableIDs 与 copyTable 相同，但 id 由调用方给定（字典分类要先定 id 再改 dicid）。
+func copyTableIDs(tx *gorm.DB, seedFrom *gorm.DB, spec seedSpec, key any, code string, ids []int64, remap map[int64]int64) error {
+	return copyRows(tx, seedFrom, spec, key, code, func(i int) int64 { return ids[i] }, remap)
+}
+
 // copyTable 复制一张表。key 是 spec.where 的第一个参数（租户码或旧 dicid）。
 func copyTable(tx *gorm.DB, seedFrom *gorm.DB, spec seedSpec, key any, code string, next func() int64, remap map[int64]int64) error {
+	i := -1
+	return copyRows(tx, seedFrom, spec, key, code, func(int) int64 { i++; return next() }, remap)
+}
+
+func copyRows(tx *gorm.DB, seedFrom *gorm.DB, spec seedSpec, key any, code string, idAt func(int) int64, remap map[int64]int64) error {
 	args := []any{key}
 	if spec.remap != "" {
 		args = append(args, "default")
@@ -215,13 +233,13 @@ func copyTable(tx *gorm.DB, seedFrom *gorm.DB, spec seedSpec, key any, code stri
 		return fmt.Errorf("读 %s 失败：%w", spec.table, err)
 	}
 	marks := "?" + strings.Repeat(",?", len(spec.cols)-1)
-	for _, row := range rows {
+	for ri, row := range rows {
 		vals := make([]any, 0, len(spec.cols))
 		for _, c := range spec.cols {
 			v := row[c]
 			switch {
 			case c == "id":
-				v = next()
+				v = idAt(ri)
 			case c == "tenant_id":
 				v = code
 			case spec.remap != "" && c == spec.remap:
