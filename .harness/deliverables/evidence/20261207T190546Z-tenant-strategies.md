@@ -53,3 +53,10 @@ specification without a key length`。原因是 gorm 对没写 `type` 的 `strin
 同类风险仍在：`mon_login_log.username`（varchar(36)）等没参与索引的字符串列，
 AutoMigrate 会把它们安静地改成 longtext。要根治得有一条「dump 列类型 ↔ model tag」的
 对账断言，登记在 T-70 里一起做。
+
+## 四项契约（goal 验收口径）
+
+① 停机条件的命令与完整输出：见上文各节，均为真跑（真 MySQL 8.0.46 或真进程）。
+② `make check-all` 退出码：**0**（`0 ERROR, 11 WARN`）。
+③ 新增断言的命中数：本任务不新增断言（它的验收是停机条件本身），门禁相关域 0 命中
+④ `make evidence` 产物：`.harness/deliverables/evidence/verify-20261207T121648Z.txt`（内含命令、UTC 时间、`# commit:` 与完整输出）。

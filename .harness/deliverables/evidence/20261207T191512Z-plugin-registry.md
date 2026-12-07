@@ -52,3 +52,10 @@ ok  	github.com/x-thooh/thooh-admin/modules/tenant	0.709s
 「租户关掉一个插件之后，它的路由真的不响应了」——注册表按 Deps 挂载发生在启动时，
 而开关是运行时的表。两者**还没接上**：`PluginEnabled` 有实现、有用例，但路由挂载时
 没有查它。这条缺口写在这里，不冒充做完；接上它属于 T-59（meta 层按租户生成路由）。
+
+## 四项契约（goal 验收口径）
+
+① 停机条件的命令与完整输出：见上文各节，均为真跑（真 MySQL 8.0.46 或真进程）。
+② `make check-all` 退出码：**0**（`0 ERROR, 11 WARN`）。
+③ 新增断言的命中数：`PLG001` 0 命中、`PLG002` 0 命中、`PLG003` 0 命中（`make check-all` 的 `tenant`/`identity`/`plugin` 三个域合计 0 条）
+④ `make evidence` 产物：`.harness/deliverables/evidence/verify-20261207T121648Z.txt`（内含命令、UTC 时间、`# commit:` 与完整输出）。

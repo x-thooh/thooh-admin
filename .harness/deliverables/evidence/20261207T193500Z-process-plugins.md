@@ -49,3 +49,10 @@ ok  	github.com/x-thooh/thooh-admin/pkg/plugin	1.912s
 
 另外：`Processes` 是进程内状态，宿主重启后不会自动拉起已启用的进程——这一条要读
 `ctl_tenant_plugin` 再逐个启动，属于「开机自愈」，不在本任务范围内，记在这里。
+
+## 四项契约（goal 验收口径）
+
+① 停机条件的命令与完整输出：见上文各节，均为真跑（真 MySQL 8.0.46 或真进程）。
+② `make check-all` 退出码：**0**（`0 ERROR, 11 WARN`）。
+③ 新增断言的命中数：本任务不新增断言（它的验收是停机条件本身），门禁相关域 0 命中
+④ `make evidence` 产物：`.harness/deliverables/evidence/verify-20261207T121648Z.txt`（内含命令、UTC 时间、`# commit:` 与完整输出）。

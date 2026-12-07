@@ -45,3 +45,10 @@ ok  	github.com/x-thooh/thooh-admin/modules/tenant	0.939s
 「平台运营登录之后看不到租户业务数据」这条，本记录只证到结构层（id 不在 sys_user、
 Gate 按路径分流）。**端到端的浏览器验证没做**：要起整套 webapp + 前端，而控制面还没有
 界面。所以这里没有「点了登录按钮之后」的证据，不冒充。
+
+## 四项契约（goal 验收口径）
+
+① 停机条件的命令与完整输出：见上文各节，均为真跑（真 MySQL 8.0.46 或真进程）。
+② `make check-all` 退出码：**0**（`0 ERROR, 11 WARN`）。
+③ 新增断言的命中数：`TEN010` 0 命中（`make check-all` 的 `tenant`/`identity`/`plugin` 三个域合计 0 条）
+④ `make evidence` 产物：`.harness/deliverables/evidence/verify-20261207T121648Z.txt`（内含命令、UTC 时间、`# commit:` 与完整输出）。
