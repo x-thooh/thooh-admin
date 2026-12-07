@@ -706,13 +706,14 @@
     {
       "id": "T-66",
       "title": "SaaS P1d：row 策略的索引基线——按查询形状补复合索引",
-      "status": "open",
+      "status": "doing",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "",
       "detail": "为什么单独一段：`grep -cE \"^\\s+(UNIQUE )?KEY \" thooh-go.sql` = 2，全库只有 `uk_method_path` 与 `idx_apiid`，其余 41 张表零二级索引。加上 `WHERE tenant_id = ?` 之后每条查询都是全表扫，并发一上来就是全站慢查询。停机条件：登记表上的 `(tenant_id, …)` 索引存在，关键查询的 EXPLAIN 不再出现全表扫。按真实查询形状定，不是每表无脑加一列：`(tenant_id, id)`、`(tenant_id, username)`、`(tenant_id, crtim)`。DDL 走手写 up/down（照 `cmd/migrate/sql/20261204_sys_api_rule.*.sql` 的形状），跑前备份。",
-      "evidence": ""
+      "evidence": "",
+      "worktree": "T-66"
     },
     {
       "id": "T-67",
