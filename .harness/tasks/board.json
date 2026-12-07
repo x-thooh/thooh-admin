@@ -617,13 +617,14 @@
     {
       "id": "T-58",
       "title": "SaaS P3：插件基座（manifest + 注册表 + 租户级开关）",
-      "status": "open",
+      "status": "doing",
       "priority": "high",
       "owner": "thooh",
       "scope": "modules",
       "waiting_on": "T-56",
       "detail": "停机条件：现有 20 个模块全部经注册表加载，`app/admin/router.go` 不再手写 import 与 xxx.Init(e)；`PLG001`（Name 与目录名一致且不重复）与 `PLG003`（ctl_tenant_plugin 每行指向已注册 manifest）上线。这一步同时兑现矩阵 A1 的「一处声明」：make module-new 写注册表，人不再改 router.go。一次一个模块改造，可灰。 另需承载 job handler 注册：pkg/scheduler/cron.go:34-38 的 m map（ryTask.ryNoParams 等 3 条硬编码）与 plugin.Manifest 是同一件事——都按名字找可执行代码。不合并就会写出两套注册机制。",
-      "evidence": ""
+      "evidence": "",
+      "worktree": "T-58"
     },
     {
       "id": "T-59",
