@@ -15,9 +15,11 @@ import (
 // 每个租户都有一份；平台运营不隶属于任何租户，把它塞进某一张租户表，
 // 就等于让「谁是平台运营」这件事取决于那个租户还在不在。
 type CtlPlatformUser struct {
-	Id       string     `json:"id" gorm:"column:id;primaryKey"`
-	Username string     `json:"username" gorm:"column:username"`
-	Password string     `json:"-" gorm:"column:password"`
+	Id string `json:"id" gorm:"column:id;type:varchar(36);primaryKey"`
+	// 列宽必须钉死：模型里不写 type 时 gorm 按 longtext 处理，而这张表上有 uk_username，
+	// 把 username 改成 longtext 会被 MySQL 拒（1170 BLOB/TEXT used in key specification）
+	Username string     `json:"username" gorm:"column:username;type:varchar(32);uniqueIndex:uk_username"`
+	Password string     `json:"-" gorm:"column:password;type:varchar(64)"`
 	Status   string     `json:"status" gorm:"column:status;default:active"`
 	Crtim    timex.Time `json:"crtim" gorm:"column:crtim"`
 }

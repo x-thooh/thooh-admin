@@ -56,13 +56,31 @@ func Current(ctx context.Context) string {
 // 注意：本函数需要真实连接句柄（mysql.MysqlDb 连不上会直接退出进程），
 // 所以它没有单测；能测的是 WithContext/FromContext 的往返，见 db_test.go。
 func DB(ctx context.Context) *gorm.DB {
+	code, ok := FromContext(ctx)
+	if !ok || code == "" {
+		db := mysql.MysqlDb().WithContext(ctx)
+		db.AddError(ErrNoTenant)
+		return db
+	}
+	s, err := loadStrategy(ctx, code)
+	if err != nil {
+		// 策略读不到也走「带错误的句柄」：查询全失败，绝不回落到主库去读别人的数据
+		db := mysql.MysqlDb().WithContext(ctx)
+		db.AddError(err)
+		return db
+	}
+	if s.isolation != IsolationRow {
+		db, err := perTenantDB(ctx, code, s)
+		if err != nil {
+			d := mysql.MysqlDb().WithContext(ctx)
+			d.AddError(err)
+			return d
+		}
+		return db.WithContext(ctx)
+	}
 	db := mysql.MysqlDb().WithContext(ctx)
 	// 回调只装一次：装好之后，凡是有 tenant_id 列的 model 都会被自动限定
 	install(db)
-	if _, ok := FromContext(ctx); !ok {
-		// AddError 设的是 db.Error，后续链式调用会直接短路返回它
-		db.AddError(ErrNoTenant)
-	}
 	return db
 }
 
