@@ -24,9 +24,15 @@ func Provision(ctx context.Context, t CtlTenant) error {
 	ctx = apptenant.WithContext(ctx, t.Code)
 	db := apptenant.DB(ctx)
 
-	// 幂等判据放在事务外先查一次：已经开过就什么都不做
+	// 幂等判据放在事务外先查一次：这个租户已经开过就什么都不做。
+	//
+	// tenant_id 必须**显式**写进条件：用 db.Table("sys_user") 时 Statement.Schema 是 nil，
+	// 租户回调判不出该不该加条件，于是这个 count 数的是全库的 admin——默认租户里就有一个，
+	// 于是每一次开户都在这里提前 return nil，一行都没开出去。
+	// 回调不是万能的：拿不到 schema 的地方必须自己写租户条件。
 	var n int64
-	if err := db.Table("sys_user").Where("username = ?", "admin").Count(&n).Error; err != nil {
+	if err := db.Raw("select count(*) from sys_user where tenant_id = ? and username = ?",
+		t.Code, "admin").Scan(&n).Error; err != nil {
 		return fmt.Errorf("开户前查 %q 的 admin 失败：%w", t.Code, err)
 	}
 	if n > 0 {

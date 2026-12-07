@@ -1,0 +1,71 @@
+package tenant
+
+import (
+	"context"
+	"testing"
+
+	apptenant "github.com/x-thooh/thooh-admin/pkg/tenant"
+)
+
+// T-56 的停机条件：开户之后那个租户能用——有超管、有组织、有角色、有授权。
+func TestProvisionCreatesUsableTenant(t *testing.T) {
+	loadTestDB(t)
+	base := apptenant.Platform()
+	_ = base.Exec("delete from ctl_tenant where code = 'p56'")
+	t.Cleanup(func() {
+		for _, q := range []string{
+			"delete from sys_role_api where tenant_id = 'p56'",
+			"delete from sys_role_actor where tenant_id = 'p56'",
+			"delete from sys_post_actor where tenant_id = 'p56'",
+			"delete from sys_role where tenant_id = 'p56'",
+			"delete from sys_user where tenant_id = 'p56'",
+			"delete from sys_actor where tenant_id = 'p56'",
+			"delete from sys_post where tenant_id = 'p56'",
+			"delete from sys_org where tenant_id = 'p56'",
+			"delete from ctl_tenant where code = 'p56'",
+		} {
+			_ = base.Exec(q).Error
+		}
+	})
+
+	ten := CtlTenant{Code: "p56", Name: "开户探针", Isolation: IsolationRow, Status: StatusActive}
+	if err := base.Create(&ten).Error; err != nil {
+		t.Fatalf("建租户行失败：%v", err)
+	}
+	if err := Provision(context.Background(), ten); err != nil {
+		t.Fatalf("开户失败：%v", err)
+	}
+
+	ctx := apptenant.WithContext(context.Background(), "p56")
+	checks := []struct{ what, sql string }{
+		{"超管用户", "select count(*) from sys_user where tenant_id = 'p56' and username = 'admin'"},
+		{"根组织", "select count(*) from sys_org where tenant_id = 'p56'"},
+		{"岗位", "select count(*) from sys_post where tenant_id = 'p56'"},
+		{"参与者", "select count(*) from sys_actor where tenant_id = 'p56'"},
+		{"角色", "select count(*) from sys_role where tenant_id = 'p56'"},
+		{"角色绑参与者", "select count(*) from sys_role_actor where tenant_id = 'p56'"},
+		{"岗位绑参与者", "select count(*) from sys_post_actor where tenant_id = 'p56'"},
+		{"超管授权", "select count(*) from sys_role_api where tenant_id = 'p56'"},
+	}
+	for _, c := range checks {
+		var n int64
+		if err := base.Raw(c.sql).Scan(&n).Error; err != nil {
+			t.Fatalf("%s 查询失败：%v", c.what, err)
+		}
+		if n == 0 {
+			t.Errorf("%s 是 0 行：开户没把这个租户开成能用的样子", c.what)
+		}
+	}
+
+	// 幂等：再开一次不该多出行
+	var before int64
+	_ = base.Raw("select count(*) from sys_role where tenant_id = 'p56'").Scan(&before).Error
+	if err := Provision(ctx, ten); err != nil {
+		t.Fatalf("第二次开户失败：%v", err)
+	}
+	var after int64
+	_ = base.Raw("select count(*) from sys_role where tenant_id = 'p56'").Scan(&after).Error
+	if after != before {
+		t.Fatalf("重复开户产生了新角色：%d → %d", before, after)
+	}
+}
