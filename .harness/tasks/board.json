@@ -681,13 +681,14 @@
     {
       "id": "T-64",
       "title": "SaaS P1a：ctx 贯穿——让租户能被传进数据层",
-      "status": "open",
+      "status": "doing",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "",
       "detail": "为什么必须先做：`grep -rn WithContext --include=*.go app modules common pkg | wc -l` = 0，ctx 从不进 GORM；`app/admin/model/system/sysUser.go:127` 的签名是 `(loginName string)`，连 ctx 都没有。所以 `tenant.Resolver.For(ctx)` 在当前代码里没有可用的调用点。停机条件：新增的 resolver 调用点全部能拿到租户（不依赖全局句柄），`TEN002` 以 WARN 档上线并测零。范围：`api.go` 17 个文件（已有 *gin.Context，好办）、`service.go` 2 个、`app/admin/model/**` 约 20 个（签名要改）、`app/core/routers/perm.go` 1 个。一次只改一类：先 api 层，再 model 层。",
-      "evidence": ""
+      "evidence": "",
+      "worktree": "T-64"
     },
     {
       "id": "T-65",
