@@ -48,6 +48,19 @@ func TestRowIsolation(t *testing.T) {
 	loadTestDB(t)
 
 	base := Platform()
+	// 自足：T-57 起策略层要求租户在 ctl_tenant 里，否则 DB(ctx) 直接返回错误。
+	// 这条用例写在 T-57 之前，当时没有策略层——现在补上它需要的前置。
+	for _, code := range []string{"acme", "globex"} {
+		_ = base.Exec("delete from ctl_tenant where code = ?", code)
+		if err := base.Exec(
+			"insert into ctl_tenant (code,name,isolation,status,crtim) values (?,?,'row','active',NOW(6))",
+			code, code+" 租户").Error; err != nil {
+			t.Fatalf("建租户 %q 失败：%v", code, err)
+		}
+	}
+	t.Cleanup(func() {
+		_ = Platform().Exec("delete from ctl_tenant where code in ('acme','globex')").Error
+	})
 	// 自清理：这类用例要能反复跑，否则第二次就撞主键——而「第二次失败」看起来像回归
 	if err := base.Exec("delete from sys_user where id like ?", "u-test-%").Error; err != nil {
 		t.Fatalf("清理失败：%v", err)

@@ -9,31 +9,46 @@ import (
 // 三种隔离策略各 CRUD 一遍（T-57 的停机条件）。
 //
 // 前置（环境准备，不在用例里做）：库里已有 default（row）以及两个额外的库——
-// schema 策略的库名就是租户码（acme），db 策略用 thooh_globex，各自导入过 thooh-go.sql。
+// schema 策略的库名就是租户码（s57），db 策略用 thooh_d57。两个库由用例自己建，
+// 只复制它需要的那张表——不依赖「有人提前建好库」，那种依赖换台机器就会变成「未知数据库」。
 // 没有 THOOH_TEST_MYSQL 就 Skip，跳过的不是通过。loadTestDB 与 resolver_test.go 共用。
 func TestThreeIsolationStrategies(t *testing.T) {
 	loadTestDB(t)
 	ctx := context.Background()
 	base := Platform()
 
-	// 三个租户：default 已经在种子里（row），另外两个由用例自建自清
-	if err := base.Exec("delete from ctl_tenant where code in ('acme','globex')").Error; err != nil {
+	// 三个租户：default 在种子里（row）；另两个由用例自建自清。
+	// 用 s57/d57 而不是 acme/globex：策略缓存（metas，30s TTL）按租户码缓存，
+	// 同进程里的另一个用例用过 acme，会把 row 的那份缓存下来。
+	if err := base.Exec("delete from ctl_tenant where code in ('s57','d57')").Error; err != nil {
 		t.Fatalf("清理租户失败：%v", err)
 	}
 	t.Cleanup(func() {
-		_ = Platform().Exec("delete from ctl_tenant where code in ('acme','globex')").Error
+		_ = Platform().Exec("delete from ctl_tenant where code in ('s57','d57')").Error
 	})
 	if err := base.Exec(
-		"insert into ctl_tenant (code,name,isolation,status,crtim) values ('acme','乙租户','schema','active',NOW(6))").Error; err != nil {
-		t.Fatalf("建 acme 失败：%v", err)
+		"insert into ctl_tenant (code,name,isolation,status,crtim) values ('s57','schema 探针','schema','active',NOW(6))").Error; err != nil {
+		t.Fatalf("建 schema 探针租户失败：%v", err)
 	}
 	dsn := "root:" + os.Getenv("THOOH_TEST_MYSQL_PW") + "@tcp(127.0.0.1:" + os.Getenv("THOOH_TEST_MYSQL") +
-		")/thooh_globex?charset=utf8mb4&parseTime=True&loc=Local"
+		")/thooh_d57?charset=utf8mb4&parseTime=True&loc=Local"
 	if err := base.Exec(
-		"insert into ctl_tenant (code,name,isolation,status,dsn,crtim) values ('globex','丙租户','db','active',?,NOW(6))",
+		"insert into ctl_tenant (code,name,isolation,status,dsn,crtim) values ('d57','db 探针','db','active',?,NOW(6))",
 		dsn).Error; err != nil {
-		t.Fatalf("建 globex 失败：%v", err)
+		t.Fatalf("建 db 探针租户失败：%v", err)
 	}
+
+	// 两个额外的库由用例自己建：依赖「有人提前建好库」的测试，在换一台机器时
+	// 会以「未知数据库」的样子失败，看起来像代码坏了。
+	for _, db := range []string{"s57", "thooh_d57"} {
+		_ = base.Exec("create database if not exists `" + db + "`").Error
+		_ = base.Exec("create table if not exists `" + db + "`.sys_user like `thooh-go`.sys_user").Error
+	}
+	t.Cleanup(func() {
+		for _, db := range []string{"s57", "thooh_d57"} {
+			_ = Platform().Exec("drop database if exists `" + db + "`").Error
+		}
+	})
 
 	cases := []struct {
 		code  string
@@ -41,8 +56,8 @@ func TestThreeIsolationStrategies(t *testing.T) {
 		label string
 	}{
 		{"default", "thooh-go", "row 共享库加 tenant_id"},
-		{"acme", "acme", "schema 同实例换库名"},
-		{"globex", "thooh_globex", "db 独立库"},
+		{"s57", "s57", "schema 同实例换库名"},
+		{"d57", "thooh_d57", "db 独立库"},
 	}
 	for _, c := range cases {
 		t.Run(c.label, func(t *testing.T) {
