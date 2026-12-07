@@ -729,13 +729,14 @@
     {
       "id": "T-68",
       "title": "平台运营身份独立：ctl_platform_user 与 IsAdmin 拆分",
-      "status": "open",
+      "status": "doing",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "T-56",
       "detail": "裁决 C（2026-12-07）：平台运营是**特殊身份**，与租户内超管分开。改动面：① 新表 ctl_platform_user（id/username/password/status/crtim，控制面）；② 独立登录入口 /platform/login，只查这张表，不进 sys_user；③ IsAdmin（sysUser.go:115，现判 UserId==\"u1\"）拆成 IsTenantOwner（替代 sysRoles.go:101 的现有调用）与IsPlatformOperator（读 ctl_platform_user，走 WithoutScope 并登记越权点）。停机条件：平台运营能登录且看不到任何租户业务数据；租户内超管不再是平台管理员；TEN010（禁硬编码身份）通过。单独开树：它改登录路径与身份语义，与租户隔离是两类改动。步骤见 saas-rollout.md §1「C. 平台运营身份」。",
-      "evidence": ""
+      "evidence": "",
+      "worktree": "T-68"
     },
     {
       "id": "T-69",
