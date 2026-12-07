@@ -34,7 +34,7 @@ export GOPROXY := https://goproxy.cn,direct
 export GOFLAGS := -buildvcs=false
 
 .DEFAULT_GOAL := help
-.PHONY: help migrate migrate-all migrate-rules migrate-rules-down init check check-all check-json check-strict fix guide index ignored evidence retro selftest commit-msg \
+.PHONY: help migrate migrate-all migrate-rules migrate-rules-down migrate-sql init check check-all check-json check-strict fix guide index ignored evidence retro selftest commit-msg \
 	task-new task-done task-list module-new build vet fmt test go-all up down clean
 
 help: ## 列出可用命令
@@ -135,6 +135,10 @@ migrate-rules: ## 应用手写 SQL 迁移（up）：权限规则表 sys_api_rule
 
 migrate-rules-down: ## 回滚权限规则表迁移（down）：删 sys_api_rule
 	@cd $(ROOT) && go run ./cmd/migrate -rules=down
+
+migrate-sql: ## 跑任意手写 SQL 迁移：make migrate-sql NAME=<前缀> DIR=up|down（up/down 成对）
+	@test -n "$(NAME)" || { echo "要 NAME=<文件名前缀>，例如 tenant_user"; exit 2; }
+	@cd $(ROOT) && go run ./cmd/migrate -sql=$(NAME):$(or $(DIR),up)
 
 build: ## go build
 	@cd $(ROOT) && go build ./... > /tmp/vben-build.log 2>&1; rc=$$?; \

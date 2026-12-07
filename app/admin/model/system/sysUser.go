@@ -19,6 +19,7 @@ type SysUser struct {
 	UserId       string     `json:"userId" gorm:"column:id;primaryKey"` //表示主键
 	DeptId       string     `json:"deptId" gorm:"column:orgid"`
 	UserName     string     `json:"userName" gorm:"column:username"`
+	TenantId     string     `json:"tenantId" gorm:"column:tenant_id;default:default"` // 租户码（见 pkg/tenant）
 	NickName     string     `json:"nickName" gorm:"column:name"`
 	UserType     string     `json:"userType" gorm:"column:type"`
 	Email        string     `json:"email" gorm:"column:email"`

@@ -46,6 +46,7 @@ import (
 var configFile = flag.String("f", "./config.yaml", "配置文件路径")
 var all = flag.Bool("all", false, "全量迁移：dump 里有 model 的每一张表都过一遍 AutoMigrate")
 var rules = flag.String("rules", "", "只跑手写 SQL 迁移：up（建表+种子）或 down（回滚）")
+var sqlSpec = flag.String("sql", "", "跑任意手写 SQL 迁移：<文件名前缀>:<up|down>，例如 tenant_user:up")
 
 // defaultTables 是 make migrate 的默认覆盖面：group 三张。
 var defaultTables = []any{
@@ -76,18 +77,18 @@ var allTables = []any{
 	&sysapi.SysApiRule{},
 }
 
-// runSQLMigration 跑 cmd/migrate/sql/ 下手写 SQL：up 建表 + 种子，down 回滚。
+// runSQLMigration 跑 cmd/migrate/sql/ 下手写 SQL：<name>.up.sql 建表/改表 + 种子，<name>.down.sql 回滚。
 //
-// 为什么手写 SQL 而不是 AutoMigrate：这张表有唯一键（method, path）与注释，AutoMigrate
-// 表达不了「up 与 down 成对」这件事；而回滚路径必须存在（AGENTS 硬规则：不可逆操作先给回滚）。
+// 为什么手写 SQL 而不是 AutoMigrate：有唯一键、默认值与注释的表 AutoMigrate 表达不了；
+// 而「up 与 down 成对」这件事必须存在（AGENTS 硬规则：不可逆操作先给回滚）。
 // 语句按行尾分号切：这些文件里没有存储过程，也没有分号出现在字符串里的情况。
-func runSQLMigration(direction string) error {
+func runSQLMigration(name, direction string) error {
 	if direction != "up" && direction != "down" {
 		return fmt.Errorf("未知方向 %q：只认 up / down", direction)
 	}
-	files, err := filepath.Glob(filepath.Join("cmd", "migrate", "sql", "*sys_api_rule."+direction+".sql"))
+	files, err := filepath.Glob(filepath.Join("cmd", "migrate", "sql", "*"+name+"."+direction+".sql"))
 	if err != nil || len(files) != 1 {
-		return fmt.Errorf("找不到唯一的 %s 脚本（%d 个）", direction, len(files))
+		return fmt.Errorf("找不到唯一的 %s %s 脚本（%d 个）", name, direction, len(files))
 	}
 	body, err := os.ReadFile(files[0])
 	if err != nil {
@@ -132,7 +133,20 @@ func main() {
 	config.InitAppConfig(*configFile)
 
 	if *rules != "" {
-		if err := runSQLMigration(*rules); err != nil {
+		if err := runSQLMigration("sys_api_rule", *rules); err != nil {
+			fmt.Fprintf(os.Stderr, "SQL 迁移失败：%v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	if *sqlSpec != "" {
+		name, direction, ok := strings.Cut(*sqlSpec, ":")
+		if !ok || name == "" {
+			fmt.Fprintf(os.Stderr, "-sql 要写成 <文件名前缀>:<up|down>，拿到的是 %q\n", *sqlSpec)
+			os.Exit(2)
+		}
+		if err := runSQLMigration(name, direction); err != nil {
 			fmt.Fprintf(os.Stderr, "SQL 迁移失败：%v\n", err)
 			os.Exit(1)
 		}
