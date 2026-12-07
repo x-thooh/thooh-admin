@@ -22,9 +22,23 @@ import (
 //
 // 为什么用裸 SQL 而不是各模块的 model：modules/tenant 一旦 import modules/sys/user、
 // modules/sys/role，就触发 LAY002（模块之间不许引对方本体），而这条断言是钉住的。
+// Provision 开户：自己开一个事务。
 func Provision(ctx context.Context, t CtlTenant) error {
 	ctx = apptenant.WithContext(ctx, t.Code)
-	db := apptenant.DB(ctx)
+	return provisionOn(apptenant.DB(ctx), ctx, t)
+}
+
+// ProvisionTx 在调用方给的事务里开户。
+//
+// 事务由调用方给的理由：row 策略下控制面行（ctl_tenant）与租户数据在**同一个库**，
+// 开户必须「一次成或一次不成」（saas-rollout §13.4 第 2 条）。分开写的话，
+// Provision 失败会留下一条 status=active 但什么都干不了的租户行。
+func ProvisionTx(tx *gorm.DB, ctx context.Context, t CtlTenant) error {
+	return provisionOn(tx, ctx, t)
+}
+
+func provisionOn(db *gorm.DB, ctx context.Context, t CtlTenant) error {
+	ctx = apptenant.WithContext(ctx, t.Code)
 
 	// 幂等判据放在事务外先查一次：这个租户已经开过就什么都不做。
 	//
