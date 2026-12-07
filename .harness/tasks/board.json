@@ -605,13 +605,13 @@
     {
       "id": "T-57",
       "title": "SaaS P2：schema/db 两策略 + 按租户迁移",
-      "status": "doing",
+      "status": "done",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "T-56",
-      "detail": "停机条件：同一实例里三种策略的租户各 CRUD 一遍通过；`make migrate-tenant TENANT=<id>` 幂等（跑两次结果一致）。要点：schema/db 策略下每租户一个 *gorm.DB（DSN 带 dbname），不能共用连接池——`USE` 是连接级状态；db 策略的 DSN 存控制面，要空闲回收；迁移按策略分派，控制面只跑一次。",
-      "evidence": "",
+      "detail": "停机条件：同一实例里三种策略的租户各 CRUD 一遍通过；`make migrate-tenant TENANT=<id>` 幂等（跑两次结果一致）。要点：schema/db 策略下每租户一个 *gorm.DB（DSN 带 dbname），不能共用连接池——`USE` 是连接级状态；db 策略的 DSN 存控制面，要空闲回收；迁移按策略分派，控制面只跑一次。 ——已落地（2026-12-08）：schema/db 各建专属池（USE 是连接级状态，共享池切库会串），策略从 ctl_tenant 读并缓存 30 秒，读不到就返回带错误的句柄不回落主库；make migrate-tenant 按租户跑全量 AutoMigrate，两次执行输出逐字相同。真库验证三档各 CRUD 一遍（row=thooh-go、schema=acme、db=thooh_globex）。抓到一条静态门禁看不出的问题：gorm 把没写 type 的 string 当 longtext，而索引建在那些列上，AutoMigrate 改列被 MySQL 拒（1170）；已把参与索引的列钉死类型，并把这件「dump 列类型 ↔ model tag 对账」补进 T-70。",
+      "evidence": "path:.harness/deliverables/gates/20261207T190546Z-tenant-strategies.md",
       "worktree": "T-57"
     },
     {
@@ -758,7 +758,7 @@
       "owner": "thooh",
       "scope": "stale",
       "waiting_on": "",
-      "detail": "L-31：给 23 张表加 tenant_id 时，两个纸面校验器都报「列数 == 值数」，真库导入第一句就 ERROR 1136——sys_user 的 tenant_id 列是 4 空格缩进（其余列 2 空格），扫描器按 ^  \\` 数漏了它。校验器与被校验数据共用同一个假设，假设错了两边一起错。修法：① 静态断言「同一张表内所有列行的缩进必须一致」，不依赖数据库，能抓这一类；② 导入流程加一条真库对账（information_schema.columns 与 INSERT 值数），那需要数据库，属集成测试。做完把 L-31 的「该加哪条断言」勾掉。",
+      "detail": "L-31：给 23 张表加 tenant_id 时，两个纸面校验器都报「列数 == 值数」，真库导入第一句就 ERROR 1136——sys_user 的 tenant_id 列是 4 空格缩进（其余列 2 空格），扫描器按 ^  \\` 数漏了它。校验器与被校验数据共用同一个假设，假设错了两边一起错。修法：① 静态断言「同一张表内所有列行的缩进必须一致」，不依赖数据库，能抓这一类；② 导入流程加一条真库对账（information_schema.columns 与 INSERT 值数），那需要数据库，属集成测试。做完把 L-31 的「该加哪条断言」勾掉。 另（T-57 发现）：dump 的列类型与 model 的 gorm tag 从来没有对账——gorm 对没写 type 的 string 按 longtext 处理，列一旦参与索引，AutoMigrate 就被 MySQL 拒（1170）。这条对账要一起做，否则「模型能跑」与「库是那个形状」永远两回事。",
       "evidence": ""
     }
   ]
