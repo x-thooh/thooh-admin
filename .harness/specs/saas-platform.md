@@ -176,14 +176,21 @@ P4/P5 依赖 P3 的 manifest。
 
 | 编号 | 域 | 档 | 判据 | 上线时机 |
 | --- | --- | --- | --- | --- |
-| `TEN001` | platform | ERROR | `TENANT_TABLES` 登记表内的 model 必须有 `TenantID` 字段 | P1 |
-| `TEN002` | platform | ERROR | `app/`、`modules/` 下不得直接调用 `mysql.MysqlDb()`（必须走 resolver） | P1 |
-| `TEN003` | platform | ERROR | `tenant.WithoutScope()` 调用点必须在 `tenant-bypass.json` 逐条登记 | P1 |
-| `TEN005` | platform | ERROR | 租户状态只能取闭集，注销必须软删 + 冷静期字段非空 | P1 |
-| `PLG001` | modules | ERROR | manifest 的 `Name` 与目录名一致且不重复 | P3 |
-| `PLG002` | modules | ERROR | 注册表里的插件 manifest 必须有非空 `Migrate`（可空但需显式 `Migrate: nil` 注释） | P3 |
-| `PLG003` | platform | ERROR | `ctl_tenant_plugin` 每行指向已注册 manifest | P3 |
-| `UIS001` | platform | ERROR | schema 响应与 `tests/ui-schema/*.json` golden fixture 一致 | P6 |
+| `TEN001` | platform | ERROR | `TENANT_TABLES` 登记表内的 model 必须有 `TenantID` 字段 | P1c（T-56） |
+| `TEN002` | platform | ERROR | `app/`、`modules/` 下不得直接调用 `mysql.MysqlDb()`（必须走 resolver） | P1a 先以 WARN 测零（T-64），P1c 升 ERROR |
+| `TEN003` | platform | ERROR | `tenant.WithoutScope()` 调用点必须在 `tenant-bypass.json` 逐条登记 | P1c（T-56） |
+| `TEN005` | platform | ERROR | 租户状态只能取闭集，注销必须软删 + 冷静期字段非空 | P1c（T-56） |
+| `TEN006` | platform | ERROR | 租户识别的三种来源（子域 / header / JWT claim）有优先级表，且三者冲突时取谁被单测钉住 | P1c（T-56） |
+| `TEN007` | platform | ERROR | 每个配额项（用户数 / 存储 / QPS / 插件数）都有读取方，超限行为只有一种 | P7（T-62） |
+| `PLG001` | modules | ERROR | manifest 的 `Name` 与目录名一致且不重复 | P3（T-58） |
+| `PLG002` | modules | ERROR | 注册表里的插件 manifest 必须有非空 `Migrate`（可空但需显式 `Migrate: nil` 注释） | P3（T-58） |
+| `PLG003` | platform | ERROR | `ctl_tenant_plugin` 每行指向已注册 manifest | P3（T-58） |
+| `UIS001` | platform | ERROR | schema 响应与 `tests/ui-schema/*.json` golden fixture 一致 | P6（T-61） |
+
+编号说明：`TEN004` **未使用**——起草时删掉了一条候选，不复用该号，避免后来者把两个不同的判据
+当成同一条的历史。`TEN005`–`TEN007` 在 §6 的功能清单里被引用，必须在这里有对应行，
+否则就是「文档引用一条没登记的东西」——与 `HOOK007` 在矩阵里拦的是同一类错误，
+只是这里门禁扫不到（`HOOK007` 只扫矩阵），所以靠人守。
 
 未落能力之前，A12–A14 三格在矩阵里登记 `not_applicable` + 理由，**不假装能判**（硬规则 11）。
 
