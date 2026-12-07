@@ -593,13 +593,14 @@
     {
       "id": "T-56",
       "title": "SaaS P1c：控制面骨架 + row 策略 + 租户识别中间件",
-      "status": "open",
+      "status": "doing",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "T-64,T-65,T-66",
       "detail": "停机条件：两个租户各建一个用户，A 读不到 B；`TEN001`/`TEN002` 升 ERROR。前置三条来自 2026-12-07 深挖（saas-platform.md §11）：T-64（ctx 贯穿——WithContext 全仓 0 处，resolver 现在没有可用的入口）、T-65（登录与缓存键的租户化——三处 `Where(\"username = ?\")` 会串号，密码计数键是纯 username）、T-66（索引基线——全库只有 2 个二级索引，加 tenant_id 条件后全是全表扫）。真实工作量：254 处全局句柄调用、38 个文件收敛到 tenant.Resolver；42 张表 expand-contract 两阶段。另需先定定时任务（xxl-job / pkg/scheduler）的租户身份：系统租户还是按租户迭代，否则 job 集体报错。 三条裁决已定（2026-12-07，saas-rollout.md §1）：A 系统租户（tenant_id=0，定时任务走 tenant.System()（落点是 pkg/scheduler/cron.go，见 saas-rollout.md §12），配 TEN008）；B 租户进 JWT（CreateToken 加 tenant_id claim，Gate 校验一致否则 401，缺 claim 一律拒，配 TEN009）；C 平台运营身份拆到 T-68。执行级步骤见 saas-rollout.md §6。 另两件本段必须落地（saas-rollout.md §13）：① TENANT_TABLES 登记表——42 张表分三类，sys_api(73)/sys_api_rule(75)/mon_job 是平台资产不加 tenant_id，约 35 张租户数据要加，sys_menu 已裁为平台资产（§13.2 ①，不加 tenant_id，套餐差异靠 permGate）；tool_dict/tool_dict_data 按语义推定为租户数据（§13.2b，未单独裁决）；② 开户实现——grep 开户/provision/seed 只命中一个测试文件，现在完全没有这段代码，空库租户的表现是「登录成功、菜单空、前端白屏」。开户要 seed 角色/角色权限/组织/岗位/actor/超管用户/字典/配置，按 §13.3 的清单，要求幂等（(tenant_id,code) 幂等键）、单事务、写审计。",
-      "evidence": ""
+      "evidence": "",
+      "worktree": "T-56"
     },
     {
       "id": "T-57",
