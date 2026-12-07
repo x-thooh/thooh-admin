@@ -653,13 +653,14 @@
     {
       "id": "T-61",
       "title": "SaaS P6：UI 元数据契约 + golden fixture",
-      "status": "open",
+      "status": "doing",
       "priority": "medium",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "T-58",
       "detail": "停机条件：`GET /api/ui/schema?resource=<key>` 对 19 个菜单资源全部返回 list/form/perms/dicts 四段 + schemaVersion；`UIS001` 比对 tests/ui-schema/*.json 通过；Redis 缓存在元数据写操作后按 resource 失效。前端渲染一致性判不了（源码不在本仓），B5 保持 not_applicable。",
-      "evidence": ""
+      "evidence": "",
+      "worktree": "T-61"
     },
     {
       "id": "T-62",

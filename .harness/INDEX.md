@@ -5,7 +5,7 @@
 
 ## 下一步（看板）
 
-- 看板更新于 2026-12-05，共 69 条：open 6、blocked 1、done 62
+- 看板更新于 2026-12-05，共 69 条：open 5、doing 1、blocked 1、done 62
 - 高优先级未完成（逐条点名，不写概括句）：
   - `T-69` 定时任务基座：panic 隔离、失败可见、并发字段不造假
 - `T-9` main.go 里 r.Static() 挂载的 ./static/images 目录不存在：blocked，等 使用者回答：静态资源是否入库
