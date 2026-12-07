@@ -48,6 +48,8 @@ func FromContext(ctx context.Context) (string, bool) {
 // 所以它没有单测；能测的是 WithContext/FromContext 的往返，见 db_test.go。
 func DB(ctx context.Context) *gorm.DB {
 	db := mysql.MysqlDb().WithContext(ctx)
+	// 回调只装一次：装好之后，凡是有 tenant_id 列的 model 都会被自动限定
+	install(db)
 	if _, ok := FromContext(ctx); !ok {
 		// AddError 设的是 db.Error，后续链式调用会直接短路返回它
 		db.AddError(ErrNoTenant)
