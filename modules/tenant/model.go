@@ -24,6 +24,7 @@ type CtlTenant struct {
 	Code      string     `json:"code" gorm:"column:code;primaryKey"` // 租户码，就是各表的 tenant_id
 	Name      string     `json:"name" gorm:"column:name"`
 	Isolation string     `json:"isolation" gorm:"column:isolation;default:row"`
+	OwnerId   string     `json:"ownerId" gorm:"column:owner_id"` // 本租户超管（T-68：超管只在本租户内是超管）
 	Status    string     `json:"status" gorm:"column:status;default:active"`
 	Dsn       string     `json:"dsn" gorm:"column:dsn"` // 仅 schema/db 策略用
 	ExpireAt  timex.Time `json:"expireAt" gorm:"column:expire_at"`

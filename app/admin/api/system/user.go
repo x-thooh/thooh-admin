@@ -107,7 +107,7 @@ func findUser(param system.LoginParam, context *gin.Context) {
 	userAgent := context.Request.Header.Get("User-Agent")
 	os := useragent.GetOsName(userAgent)
 	browser := useragent.GetBrowserName(userAgent)
-	tokenString, err := jwt.CreateToken(user.UserName, user.UserId, user.DeptId, tenant.FromRequest(context), newUUID.String())
+	tokenString, err := jwt.CreateToken(user.UserName, user.UserId, user.DeptId, jwt.KindTenant, tenant.FromRequest(context), newUUID.String())
 	if err != nil {
 		monitor.LoginInfoAdd(context.Request.Context(), clientMeta(context), param, "登录失败，"+err.Error(), false)
 		context.JSON(http.StatusOK, R.ReturnFailMsg("登录失败"))
@@ -803,7 +803,7 @@ func ChangeUserStatus(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	if user.UserId == constants.AdminId {
+	if system.IsTenantOwner(context.Request.Context(), user.UserId) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("管理员数据不开操作"))
 		return
 	}
@@ -817,7 +817,7 @@ func GetAuthUserRole(context *gin.Context) {
 	uId := utils2.GetInterfaceToStr(uIdStr)
 	// 登录者的权限
 	var roles []system.SysRoles
-	if system.IsAdminById(uId) {
+	if system.IsTenantOwner(context.Request.Context(), uId) {
 		roles = system.SelectRolePermissionByUserId(context.Request.Context(), uId)
 	} else {
 		roles = system.SelectRolePermissionByUserId(context.Request.Context(), userIdStr)

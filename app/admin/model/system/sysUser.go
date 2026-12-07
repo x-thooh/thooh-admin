@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/x-thooh/thooh-admin/app/admin/model/constants"
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
 	utils2 "github.com/x-thooh/thooh-admin/app/core/utils"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
@@ -114,13 +113,26 @@ func (SysUser) TableName() string {
 }
 
 // IsAdmin 指定数据库表名称
-func IsAdmin(user *SysUser) bool {
-	return user.UserId == "u1"
-}
-
-// IsAdmin 指定数据库表名称
-func IsAdminById(userId string) bool {
-	return userId == "u1"
+// IsTenantOwner 判「这个用户是不是**本租户**的超管」。
+//
+// 原来的 IsAdmin 判的是 userId == "u1"：单租户下没问题，多租户下每个租户里都可能有一个
+// u1，于是每个租户的第一个用户自动成了「超管」，而且它在任何租户里都成立。
+// 现在判据来自控制面 ctl_tenant.owner_id——超管是那一行写明的，不是 id 长得像谁。
+//
+// 用裸 SQL 读控制面而不是 import modules/tenant：那个模块含 api.go，
+// 从 model 层引它会触发 LAY002（跨层引模块本体）。
+func IsTenantOwner(ctx context.Context, userId string) bool {
+	if userId == "" {
+		return false
+	}
+	tid := tenant.Current(ctx)
+	if tid == "" {
+		return false
+	}
+	var owner string
+	err := tenant.Platform().WithContext(ctx).
+		Raw("select owner_id from ctl_tenant where code = ?", tid).Scan(&owner).Error
+	return err == nil && owner != "" && owner == userId
 }
 
 // IsExistUser 判断用户是否存在 返回bool类型
@@ -201,7 +213,7 @@ func UploadUserPassWord(ctx context.Context, id any, password string) {
 
 /*校验用户是否有数据权限*/
 func CheckUserDataScope(ctx context.Context, userId string, useridP string) {
-	if !IsAdminById(userId) {
+	if !IsTenantOwner(ctx, userId) {
 		var param = tools.SearchTableDataParam{
 			Other: SysUser{
 				UserId: useridP,
@@ -539,7 +551,8 @@ func EditProfileUserInfo(ctx context.Context, userId string, param Userparam) R.
 
 func DeleteUser(ctx context.Context, userId []string) R.Result {
 	for _, v := range userId {
-		if v == constants.AdminId {
+		// 本租户的超管不可删：判据来自 ctl_tenant.owner_id，不是某个硬编码的 id
+		if IsTenantOwner(ctx, v) {
 			return R.ReturnFailMsg("管理员数据不开操作")
 		}
 	}

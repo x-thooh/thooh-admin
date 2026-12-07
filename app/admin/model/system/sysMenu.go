@@ -67,7 +67,7 @@ func (SysMenu) TableName() string {
 
 func SelectMenuTreeByUserId(ctx context.Context, userId string) []SysMenu {
 	var menu []SysMenu
-	if IsAdminById(userId) {
+	if IsTenantOwner(ctx, userId) {
 		err := tenant.DB(ctx).Where("type in (?) ", []string{"M", "C"}).Where("avtag", "0").Order("pid").Order("ornum").Find(&menu).Error
 		if err != nil {
 			panic(R.ReturnFailMsg("查询错误"))
@@ -85,7 +85,7 @@ func SelectMenuTree(ctx context.Context, userId string, menu SysMenu) []SysMenu 
 	var menus []SysMenu
 	sql := "select distinct m.id, m.pid, m.name, m.path, m.comp, m.param, m.shtag, m.avtag, '' as perms, m.outag, m.catag, m.type, m.icon, m.ornum, m.crtim "
 	sql += "from sys_menu m "
-	if IsAdminById(userId) {
+	if IsTenantOwner(ctx, userId) {
 		var menuName = menu.MenuName
 		if menuName != "" {
 			sql += "AND m.name like concat('%', " + menuName + ", '%')"

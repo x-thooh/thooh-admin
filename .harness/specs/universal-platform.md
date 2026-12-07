@@ -28,7 +28,7 @@
 
 | 格 | 能力 | 现状（2026-11-20 扫描） | 目标 | 判定 |
 | --- | --- | --- | --- | --- |
-| A1 | 模块插件一处声明 | 21 个 `router.go`、108 处路由注册；新增模块要改两处（建目录 + `app/admin/router.go` 里 import 与 `xxx.Init(e)`），漏一处**静默不存在**、编译照过 | 一处声明，注册表由 `make module-new` 写入 | `MOD001`–`MOD005`（已有，事后报）+ `make module-new` 写注册（落笔时拦，见 D-28）。**改判定留痕**：原计划预留一个新编号，实际不需要——「一处声明」由生成器保证，注册结果仍由 MOD001/MOD003 判 |
+| A1 | 模块插件一处声明 | 21 个 `router.go`、109 处路由注册；新增模块要改两处（建目录 + `app/admin/router.go` 里 import 与 `xxx.Init(e)`），漏一处**静默不存在**、编译照过 | 一处声明，注册表由 `make module-new` 写入 | `MOD001`–`MOD005`（已有，事后报）+ `make module-new` 写注册（落笔时拦，见 D-28）。**改判定留痕**：原计划预留一个新编号，实际不需要——「一处声明」由生成器保证，注册结果仍由 MOD001/MOD003 判 |
 | A2 | 分层单向依赖 | `app/admin/model` 里 **0 个 import gin**（`grep -rl 'gin-gonic/gin' app/admin/model --include=*.go` 实跑）。**改数字留痕**：原文还写了「25 个文件」，那个数每加一个测试文件就漂一次，而它不是判据（判据是 0 个 import gin），T-65 加测试文件时被 `PLT002` 连报两次，故删去（2026-12-04 清）；`modules/auth`/`modules/pub` 反向依赖别的模块本体共 **8 条**（LAY002），已逐条盖章进 `.harness/accepted.json`（复查日期 2026-12-31），门禁里显示为 `WARN 基线内`；全仓无 `domain`/`application`/`infrastructure` 目录 | domain 零框架依赖；`gin.Context` 不出 api 层 | `platform` 域：`LAY001`（**ERROR**，2026-12-04 清到 0 并升档：把要用的值摘成参数传进 model——ip / User-Agent / userId / method / path；导出改收 `http.ResponseWriter`）、`LAY002`（ERROR）：模块 import 另一个含 api.go/service.go 的模块包。**改判定留痕**：原写 LAY001 判 ERROR，与实现不符——存量当场会把门禁打红，而账本首版必须为空（D-27）；清到 0 之后又升回 ERROR，棘轮只往一个方向转 |
 | A3 | 权限粒度 | **路由级已落地（T-43 + T-47）**：`permGate` 按 `sys_api_rule(method, path)` join `sys_api.perm` 校验写请求，规则 75 行、可用一条 SQL 回答「这个接口要什么权限」；`grep -c 'Casbin\|Enforce('` = **0**（没有 Casbin，用的是自家门 + `GetMenuPermission`）；全仓返回 `gin.HandlerFunc` 的函数 **7 个**，**没有按钮级或数据级鉴权调用**；`modules/sys/menu/model.go` **无 perms 字段**。**改现状留痕**：原文写「只有 JWT 认证 + 路由存在性，没有按钮级/数据级鉴权」——那在 T-43 之前成立；T-43 加了路由级门，T-47 把规则搬到数据侧 | **按钮级权限**：`sys_menu` 加 perms 字段，handler 声明所需权限，一处声明式中间件校验。这是「万能后台」与「一堆能跑的 CRUD」的分界线 | 路由级：`app/core/routers/perm_test.go`（匹配算法 14 条 + 种子覆盖 17 条，直接读迁移脚本）。**按钮级 `not_applicable`**：判据依赖 `sys_menu.perms`，字段不存在——先在实现里落能力，再落断言 |
 | A4 | 事务边界 | `grep -c 'Transaction('` = **1**（`SaveUser`：用户行 + sys_actor + 角色关联 + 岗位关联一个事务）；其余写链仍无显式事务 | application 层显式事务；跨表写入要么全成要么全不成 | `TXN001`（**ERROR**，2026-12-04 清到 0 并升档）：判的是「用 `defer`+`recover` 兜底补偿」这个代理形态，**不是**「该不该开事务」。**改判定留痕**：原文写「跨 3 张以上表的写链且无事务」，静态分析做不到（写多数走 gorm `Create`，表名不在语句里）；真判它要等 application 层事务落地 |
@@ -37,10 +37,10 @@
 | A7 | 审计日志 | `mon_oper_log` 表与 `modules/mon/oper` model 存在；写入点未核 | 增删改全覆盖，含操作人/IP/耗时 | `not_applicable`：缺少「哪些写接口必须落审计」的登记表；登记表不定，判据就是猜 |
 | A8 | 导入导出 | `app/admin/model/tools/excelize.go` 一处，只有用户导入；导出未见通用实现 | **不承诺**（2026-11-20 裁决） | `not_applicable`：只有一个真实导入需求，抽象要由第二个需求驱动。出现第二个导入时，把本格从 not_applicable 改成断言 |
 | A9 | 代码生成 | 本轮前快照：无生成器。现在 `app/admin/router.go:29,77` 已埋两段 codegen 标记，`.harness/scripts/module_new.py` 已就位（复跑 `grep -c codegen:` 会得到非零，这是快照值） | `make module-new` 生成 `api.go`/`model.go`/`router.go` **三个**文件并写注册表；`service.go`/`vo.go` 不生成（标准 CRUD 用不上，需要时手写） | `CMD002`（target 必须进命令表）、`CMD003`（Makefile 引用的脚本必须在磁盘上）、`MOD006`（两段 codegen 标记块必须存在，否则生成器无处写注册）、`BLD003`（生成物要能编译）。**改判定留痕**：原写一个字母后缀的占位符编号（不可核验，HOOK007 现在会拦）与「五个文件」（与 `module_new.py` 实际产出不符），本轮一并订正 |
-| A10 | OpenAPI 契约 | `docs/` 三份元数据（`docs.go`、`swagger.json`、`swagger.yaml`）+ 各 handler 的 `@Router` 注解 | 注解、三份元数据、实际路由三者一致 | `not_applicable`：注解只有 **10 条**、集中在 2 个文件（`modules/auth/api.go`、`modules/sys/user/api.go`），而模块有 21 个 `router.go`、108 处注册；`swagger.json` 的 `paths` 有 **8 条**。所以缺的不是「可比对的另一侧」，而是两件没有判据的事：① **覆盖率**——哪些 handler 必须有注解，口径未定；② **注解 ↔ 实际路由**的一致性比对未实现（注解里写的 path 与真实注册是否对得上）。元数据三方一致由 `STL001` 覆盖，那只是本格目标的一半。**改判定留痕**：原判据说的是「全仓没有注解、缺可核对的另一侧」——那是 `3ac4b79` 之前的旧事实，审计据此推翻；现改为上面的覆盖率口径理由 |
+| A10 | OpenAPI 契约 | `docs/` 三份元数据（`docs.go`、`swagger.json`、`swagger.yaml`）+ 各 handler 的 `@Router` 注解 | 注解、三份元数据、实际路由三者一致 | `not_applicable`：注解只有 **10 条**、集中在 2 个文件（`modules/auth/api.go`、`modules/sys/user/api.go`），而模块有 21 个 `router.go`、109 处注册；`swagger.json` 的 `paths` 有 **8 条**。所以缺的不是「可比对的另一侧」，而是两件没有判据的事：① **覆盖率**——哪些 handler 必须有注解，口径未定；② **注解 ↔ 实际路由**的一致性比对未实现（注解里写的 path 与真实注册是否对得上）。元数据三方一致由 `STL001` 覆盖，那只是本格目标的一半。**改判定留痕**：原判据说的是「全仓没有注解、缺可核对的另一侧」——那是 `3ac4b79` 之前的旧事实，审计据此推翻；现改为上面的覆盖率口径理由 |
 | A11 | 列表/分页约定 | `common/r/page.go` 已给出唯一形状（`PaginationQuery` / `PageData[T]` / `Paginate`）；`modules/` 下 16 个目录**全部**在用（16 处 `DefaultQuery("pageNum"` 与 16 处 `r.Paginate(` 的目录集合完全相等）；`app/admin/api` 仍是另一套（**12** 个文件用 `SearchTableDataParam`、**13** 个用 `gin.H`，同为该目录口径；`SearchTableDataParam` 在 `app/` 全量是 29 个文件，别混着读） | 保持 `modules/` 的统一形状；`app/admin/api` 的统一另作一件事 | `PAGE001`（`modules/` 的列表 handler 解析了 `pageNum` 却没用 `r.Paginate` = ERROR；现零命中）。**改判定留痕**：原文把本格判成「结构不存在」——与 `common/r/page.go` 相反，审计据此推翻；真实缺口是 `app/admin/api` 的第二套形状，不在本格 |
 | A12 | 租户隔离 | **归属解析已落地（T-65），隔离仍未做**：`pkg/tenant` 给出「请求头 → 子域 → 默认租户」的解析（17 条用例），`sys_user` 已有 `tenant_id` 列（`20261208_tenant_user.up.sql`），登录查询开始按租户限定；但 `grep -rl "tenant.Resolver\|WithoutScope"` = **0**——**没有 resolver、没有越权入口、没有按策略分库**，隔离能力仍是零。判据仍为 `not_applicable`。**改判据留痕**：原文用 `grep -ril "tenant\|租户"` 计数，那条会随实现增长（T-65 加两个文件就从 3 变 5），量的是「提到过租户」而不是「有隔离」；现改为量 resolver 与越权入口；`sys_corp` 是公司档案不是隔离维度；所有业务 DB 访问走 `mysql.MysqlDb()` 全局句柄，没有可绑租户的入口（处数不再手抄进矩阵：**以 `make check` 的 `tenant` 域 `TEN002` 输出为准**，它随 T-64 逐文件下降，手抄的数每次提交都会漂——T-65 之后被 `PLT002` 连报三次） | 控制面 `ctl_*` + **租户级**策略字段（不是全局配置），三策略 `row`/`schema`/`db` 共用 `tenant.Resolver`；默认 `row` | `not_applicable`：能力不存在，判据依赖 resolver 与 `TenantID` 字段。设计见 `saas-platform.md` §3；断言候选在 §8，**未注册**，落能力当天才进 `registry.py`。**不假装能判**（硬规则 11） |
-| A13 | 模块插件化 | **未落地**：21 个 `router.go`、108 处注册，注册要手改 `app/admin/router.go`（与 A1 同一事实）；`grep -ril "plugin\|插件"`（排除 `.go/`、`web/`）只命中 `.harness/` 内的文档 | `plugin.Manifest` + 三层加载器（`build`/`process`/`meta`）+ 租户级开关表 `ctl_tenant_plugin` | `not_applicable`：manifest 与加载器都不存在。设计见 `saas-platform.md` §4；断言候选在 §8，**未注册**。A1 的「一处声明」由本格兑现，不另开格 |
+| A13 | 模块插件化 | **未落地**：21 个 `router.go`、109 处注册，注册要手改 `app/admin/router.go`（与 A1 同一事实）；`grep -ril "plugin\|插件"`（排除 `.go/`、`web/`）只命中 `.harness/` 内的文档 | `plugin.Manifest` + 三层加载器（`build`/`process`/`meta`）+ 租户级开关表 `ctl_tenant_plugin` | `not_applicable`：manifest 与加载器都不存在。设计见 `saas-platform.md` §4；断言候选在 §8，**未注册**。A1 的「一处声明」由本格兑现，不另开格 |
 | A14 | UI 元数据契约 | **未落地**：无 schema 接口；元数据底子只有表与 CRUD（`tool_form`、`tool_code_field`、`tool_dict`，读取方是 `modules/tool/form/api.go`），没有「按元数据出页面形状」的出口 | `GET /api/ui/schema`：`list`/`form`/`perms`/`dicts` 四段 + `schemaVersion` + golden fixture | `not_applicable`：接口不存在。设计见 `saas-platform.md` §5；断言候选在 §8，**未注册** |
 
 ## B. 前端
@@ -80,15 +80,15 @@
 
 ```bash
 find modules admin -name router.go | wc -l                                   # 21   A1 模块 router.go
-grep -rhoE '\b[A-Za-z_]\w*\.(GET|POST|PUT|DELETE|PATCH|Any)\(' modules admin --include=router.go | wc -l  # 108  A1 注册点
+grep -rhoE '\b[A-Za-z_]\w*\.(GET|POST|PUT|DELETE|PATCH|Any)\(' modules admin --include=router.go | wc -l  # 109  A1 注册点
 grep -rl 'gin-gonic/gin' app/admin/model --include=*.go | wc -l              # 0    A2 import gin
 grep -rn 'err\.Error()' --include=*.go app modules | grep -E 'api\.go|/api/' | grep -v 'log\.\|lolog\.\|LoginInfoAdd\|fmt\.' | wc -l  # 0    A5 裸透传
-grep -oE 'CREATE TABLE `[^`]+`' thooh-go.sql | sort -u | wc -l               # 43   C2 dump 表
-grep -oE '&[a-z]+\.[A-Za-z]+\{\}' cmd/migrate/main.go | wc -l              # 33   C2 migrate 表（默认档 3 + 全量清单）
+grep -oE 'CREATE TABLE `[^`]+`' thooh-go.sql | sort -u | wc -l               # 44   C2 dump 表
+grep -oE '&[a-z]+\.[A-Za-z]+\{\}' cmd/migrate/main.go | wc -l              # 34   C2 migrate 表（默认档 3 + 全量清单）
 grep -c 'INSERT INTO `sys_menu`' thooh-go.sql                                # 19   B2 菜单行
 grep -rhoE '"\./[A-Za-z0-9_/-]+/index"' web/admin/static/js | sort -u | wc -l   # 19   B2 产物键
 grep -c 'r.Static(' app/core/routers/routers.go                              # 4    B4 挂载点
-grep -c 'CREATE TABLE' thooh-go.sql                                           # 43   A12 dump 表
+grep -c 'CREATE TABLE' thooh-go.sql                                           # 44   A12 dump 表
 grep -rl "tenant.Resolver\|WithoutScope" --include=*.go app modules pkg | wc -l   # 0    A12 隔离逻辑（resolver 与越权入口）
 ```
 
