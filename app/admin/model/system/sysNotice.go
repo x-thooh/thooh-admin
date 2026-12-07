@@ -11,7 +11,8 @@ import (
 )
 
 type SysNotice struct {
-	NoticeId      int       `json:"noticeId" gorm:"column:id;primaryKey"` //表示主键
+	TenantId      string    `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	NoticeId      int       `json:"noticeId" gorm:"column:id;primaryKey"`             //表示主键
 	NoticeTitle   string    `json:"noticeTitle" gorm:"column:name"`
 	NoticeType    string    `json:"noticeType" gorm:"column:type"`
 	NoticeContent string    `json:"noticeContent" gorm:"column:cont"`

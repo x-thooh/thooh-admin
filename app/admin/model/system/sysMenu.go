@@ -73,7 +73,7 @@ func SelectMenuTreeByUserId(ctx context.Context, userId string) []SysMenu {
 			panic(R.ReturnFailMsg("查询错误"))
 		}
 	} else {
-		err := tenant.DB(ctx).Raw("select distinct m.* from sys_menu m left join sys_role_menu rm on m.id = rm.mid left join sys_role_actor ur on rm.rid = ur.rid left join sys_role ro on ur.rid = ro.id left join sys_user u on ur.aid = u.id where u.id = ? and m.type in ('M', 'C') and m.avtag = 0  AND ro.avtag = 0 order by m.pid, m.ornum", userId).Scan(&menu).Error
+		err := tenant.DB(ctx).Raw("select distinct m.* from sys_menu m left join sys_role_menu rm on m.id = rm.mid left join sys_role_actor ur on rm.rid = ur.rid left join sys_role ro on ur.rid = ro.id left join sys_user u on ur.aid = u.id where u.id = ? and rm.tenant_id = ? and m.type in ('M', 'C') and m.avtag = 0  AND ro.avtag = 0 order by m.pid, m.ornum", userId, tenant.Current(ctx)).Scan(&menu).Error
 		if err != nil {
 			panic(R.ReturnFailMsg("查询错误"))
 		}
@@ -106,7 +106,8 @@ func SelectMenuTree(ctx context.Context, userId string, menu SysMenu) []SysMenu 
 		sql += "left join sys_role_menu rm on m.id = rm.mid "
 		sql += "left join sys_role_actor ur on rm.rid = ur.rid "
 		sql += "left join sys_role ro on ur.rid = ro.id "
-		sql += "where ur.aid = '" + userId + "'"
+		// 菜单是平台资产（没有 tenant_id），但「谁能看」挂在租户数据上
+		sql += "where ur.aid = '" + userId + "' and rm.tenant_id = '" + tenant.Current(ctx) + "'"
 		var menuName = menu.MenuName
 		if menuName != "" {
 			sql += "AND m.name like concat('%', " + menuName + ", '%')"

@@ -18,6 +18,32 @@ SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
 -- ----------------------------
+-- 控制面：租户注册表（T-56）
+-- 这张表本身就是「租户」这个维度，所以没有 tenant_id 列。
+-- 隔离策略是租户级字段（D-35），不是全局配置。
+-- ----------------------------
+CREATE TABLE `ctl_tenant`  (
+  `code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '租户码，就是各表的 tenant_id',
+  `name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '租户名称',
+  `isolation` varchar(8) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'row' COMMENT '隔离策略：row/schema/db',
+  `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'active' COMMENT '状态闭集：active/suspended/closed',
+  `dsn` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '仅 schema/db 策略用',
+  `expire_at` datetime(6) NULL DEFAULT NULL COMMENT '到期时间',
+  `deleted_at` datetime(6) NULL DEFAULT NULL COMMENT '注销时间（软删 + 冷静期，closed 时必须非空）',
+  `crtim` datetime(6) NULL DEFAULT NULL COMMENT '创建时间',
+  `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`code`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '租户（控制面）' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of ctl_tenant
+-- system 是定时任务的身份（D-40）：不可登录、不可建用户；
+-- default 承接存量数据，不带租户头的老客户端落在这里。
+-- ----------------------------
+INSERT INTO `ctl_tenant` VALUES ('system', '系统租户', 'row', 'active', NULL, NULL, NULL, '2026-12-08 00:00:00.000000', NULL);
+INSERT INTO `ctl_tenant` VALUES ('default', '默认租户', 'row', 'active', NULL, NULL, NULL, '2026-12-08 00:00:00.000000', NULL);
+
+-- ----------------------------
 -- Table structure for demo_link
 -- ----------------------------
 DROP TABLE IF EXISTS `demo_link`;
@@ -115,6 +141,7 @@ CREATE TABLE `demo_single`  (
   `notes` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '备注',
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `upuid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '单一主表' ROW_FORMAT = Dynamic;
 
@@ -139,6 +166,7 @@ CREATE TABLE `demo_single_cate`  (
   `tier` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '层级信息',
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `upuid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '单一树表' ROW_FORMAT = Dynamic;
 
@@ -179,6 +207,7 @@ CREATE TABLE `mon_job_log`  (
   `name` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
   `ret` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
   `sttim` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
 
@@ -203,6 +232,7 @@ CREATE TABLE `mon_login_log`  (
   `sutag` bit(1) NULL DEFAULT NULL COMMENT '登录状态',
   `tenid` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '租户编号',
   `username` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '用户账号',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '登录日志' ROW_FORMAT = Dynamic;
 
@@ -233,6 +263,7 @@ CREATE TABLE `mon_oper_log`  (
   `reway` varchar(8) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '请求方式',
   `sutag` bit(1) NULL DEFAULT NULL COMMENT '操作状态',
   `tenid` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '租户编号',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '操作日志' ROW_FORMAT = Dynamic;
 
@@ -248,43 +279,44 @@ CREATE TABLE `sys_actor`  (
   `id` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '主键ID',
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '名称',
   `type` int NULL DEFAULT NULL COMMENT '类型',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统参与者' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of sys_actor
 -- ----------------------------
-INSERT INTO `sys_actor` VALUES ('g3001', '北京分公司管理组', 8);
-INSERT INTO `sys_actor` VALUES ('g3002', '北京分公司销售员', 8);
-INSERT INTO `sys_actor` VALUES ('o1000', 'XX科技', 1);
-INSERT INTO `sys_actor` VALUES ('o1100', '北京分公司', 1);
-INSERT INTO `sys_actor` VALUES ('o1110', '北京分公司销售部', 1);
-INSERT INTO `sys_actor` VALUES ('o1111', '北京分公司销售部一组', 1);
-INSERT INTO `sys_actor` VALUES ('o1112', '北京分公司销售部二组', 1);
-INSERT INTO `sys_actor` VALUES ('o1120', '北京分公司人事部', 1);
-INSERT INTO `sys_actor` VALUES ('o1130', '北京分公司财务部', 1);
-INSERT INTO `sys_actor` VALUES ('o1140', '北京分公司综合部', 1);
-INSERT INTO `sys_actor` VALUES ('o1200', '上海分公司', 1);
-INSERT INTO `sys_actor` VALUES ('o1210', '上海分公司销售部', 1);
-INSERT INTO `sys_actor` VALUES ('o1220', '上海分公司人事部', 1);
-INSERT INTO `sys_actor` VALUES ('o1230', '上海分公司财务部', 1);
-INSERT INTO `sys_actor` VALUES ('o1300', '广州分公司', 1);
-INSERT INTO `sys_actor` VALUES ('o1310', '广州分公司综合部', 1);
-INSERT INTO `sys_actor` VALUES ('o1320', '广州分公司销售部', 1);
-INSERT INTO `sys_actor` VALUES ('o1330', '广州分公司人事部', 1);
-INSERT INTO `sys_actor` VALUES ('p2001', '董事长', 4);
-INSERT INTO `sys_actor` VALUES ('p2002', '北京分公司总经理', 4);
-INSERT INTO `sys_actor` VALUES ('p2003', '北京分公司销售部长', 4);
-INSERT INTO `sys_actor` VALUES ('p2004', '北京分公司销售经理', 4);
-INSERT INTO `sys_actor` VALUES ('u1', '管理员', 2);
-INSERT INTO `sys_actor` VALUES ('u2', '小狐狸', 2);
-INSERT INTO `sys_actor` VALUES ('u3', '张三', 2);
-INSERT INTO `sys_actor` VALUES ('u4', '李四', 2);
-INSERT INTO `sys_actor` VALUES ('u5', '王五', 2);
-INSERT INTO `sys_actor` VALUES ('u6', '赵六', 2);
-INSERT INTO `sys_actor` VALUES ('u7', '孙七', 2);
-INSERT INTO `sys_actor` VALUES ('u8', '周八', 2);
-INSERT INTO `sys_actor` VALUES ('u9', '吴九', 2);
+INSERT INTO `sys_actor` VALUES ('g3001', '北京分公司管理组', 8, 'default');
+INSERT INTO `sys_actor` VALUES ('g3002', '北京分公司销售员', 8, 'default');
+INSERT INTO `sys_actor` VALUES ('o1000', 'XX科技', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('o1100', '北京分公司', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('o1110', '北京分公司销售部', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('o1111', '北京分公司销售部一组', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('o1112', '北京分公司销售部二组', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('o1120', '北京分公司人事部', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('o1130', '北京分公司财务部', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('o1140', '北京分公司综合部', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('o1200', '上海分公司', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('o1210', '上海分公司销售部', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('o1220', '上海分公司人事部', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('o1230', '上海分公司财务部', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('o1300', '广州分公司', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('o1310', '广州分公司综合部', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('o1320', '广州分公司销售部', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('o1330', '广州分公司人事部', 1, 'default');
+INSERT INTO `sys_actor` VALUES ('p2001', '董事长', 4, 'default');
+INSERT INTO `sys_actor` VALUES ('p2002', '北京分公司总经理', 4, 'default');
+INSERT INTO `sys_actor` VALUES ('p2003', '北京分公司销售部长', 4, 'default');
+INSERT INTO `sys_actor` VALUES ('p2004', '北京分公司销售经理', 4, 'default');
+INSERT INTO `sys_actor` VALUES ('u1', '管理员', 2, 'default');
+INSERT INTO `sys_actor` VALUES ('u2', '小狐狸', 2, 'default');
+INSERT INTO `sys_actor` VALUES ('u3', '张三', 2, 'default');
+INSERT INTO `sys_actor` VALUES ('u4', '李四', 2, 'default');
+INSERT INTO `sys_actor` VALUES ('u5', '王五', 2, 'default');
+INSERT INTO `sys_actor` VALUES ('u6', '赵六', 2, 'default');
+INSERT INTO `sys_actor` VALUES ('u7', '孙七', 2, 'default');
+INSERT INTO `sys_actor` VALUES ('u8', '周八', 2, 'default');
+INSERT INTO `sys_actor` VALUES ('u9', '吴九', 2, 'default');
 
 -- ----------------------------
 -- Table structure for sys_api
@@ -496,15 +528,16 @@ CREATE TABLE `sys_config`  (
   `notes` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '备注',
   `ornum` int NULL DEFAULT NULL,
   `uptim` datetime(6) NULL DEFAULT NULL,
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统参数' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of sys_config
 -- ----------------------------
-INSERT INTO `sys_config` VALUES (1, b'1', '2026-01-20 15:03:01.374000', b'1', 'sys.user.initPassword', '123456', '用户管理-账号初始密码', NULL, NULL, '2026-01-20 15:03:01.374000');
-INSERT INTO `sys_config` VALUES (2, b'1', '2026-01-20 15:03:01.374000', b'1', 'sys.account.registerUser', 'false', '账号自助-是否开启用户注册功能', NULL, NULL, '2026-01-20 15:03:01.374000');
-INSERT INTO `sys_config` VALUES (3, b'1', '2026-01-20 15:03:01.374000', b'1', 'sys.account.captchaEnabled', 'false', '账号自助-是否开启登录验证码', NULL, NULL, '2026-01-20 15:03:01.374000');
+INSERT INTO `sys_config` VALUES (1, b'1', '2026-01-20 15:03:01.374000', b'1', 'sys.user.initPassword', '123456', '用户管理-账号初始密码', NULL, NULL, '2026-01-20 15:03:01.374000', 'default');
+INSERT INTO `sys_config` VALUES (2, b'1', '2026-01-20 15:03:01.374000', b'1', 'sys.account.registerUser', 'false', '账号自助-是否开启用户注册功能', NULL, NULL, '2026-01-20 15:03:01.374000', 'default');
+INSERT INTO `sys_config` VALUES (3, b'1', '2026-01-20 15:03:01.374000', b'1', 'sys.account.captchaEnabled', 'false', '账号自助-是否开启登录验证码', NULL, NULL, '2026-01-20 15:03:01.374000', 'default');
 
 -- ----------------------------
 -- Table structure for sys_corp
@@ -562,14 +595,15 @@ CREATE TABLE `sys_group`  (
   `ornum` int NULL DEFAULT NULL COMMENT '排序号',
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `upuid` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统群组' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of sys_group
 -- ----------------------------
-INSERT INTO `sys_group` VALUES ('g3001', b'1', NULL, '2026-01-20 15:03:01.088000', NULL, NULL, '北京分公司管理组', NULL, 3001, NULL, NULL);
-INSERT INTO `sys_group` VALUES ('g3002', b'1', NULL, '2026-01-20 15:03:01.093000', NULL, NULL, '北京分公司销售员', NULL, 3002, NULL, NULL);
+INSERT INTO `sys_group` VALUES ('g3001', b'1', NULL, '2026-01-20 15:03:01.088000', NULL, NULL, '北京分公司管理组', NULL, 3001, NULL, NULL, 'default');
+INSERT INTO `sys_group` VALUES ('g3002', b'1', NULL, '2026-01-20 15:03:01.093000', NULL, NULL, '北京分公司销售员', NULL, 3002, NULL, NULL, 'default');
 
 -- ----------------------------
 -- Table structure for sys_group_actor
@@ -578,6 +612,7 @@ DROP TABLE IF EXISTS `sys_group_actor`;
 CREATE TABLE `sys_group_actor`  (
   `gid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
   `aid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   INDEX `FKip1xv3f82g83rcx576crjxgu4`(`aid` ASC) USING BTREE,
   INDEX `FKe960yje7qotse51ycr7b4qcf3`(`gid` ASC) USING BTREE,
   CONSTRAINT `FKe960yje7qotse51ycr7b4qcf3` FOREIGN KEY (`gid`) REFERENCES `sys_group` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -587,12 +622,12 @@ CREATE TABLE `sys_group_actor`  (
 -- ----------------------------
 -- Records of sys_group_actor
 -- ----------------------------
-INSERT INTO `sys_group_actor` VALUES ('g3001', 'u4');
-INSERT INTO `sys_group_actor` VALUES ('g3001', 'u5');
-INSERT INTO `sys_group_actor` VALUES ('g3001', 'p2004');
-INSERT INTO `sys_group_actor` VALUES ('g3001', 'o1140');
-INSERT INTO `sys_group_actor` VALUES ('g3002', 'u8');
-INSERT INTO `sys_group_actor` VALUES ('g3002', 'u9');
+INSERT INTO `sys_group_actor` VALUES ('g3001', 'u4', 'default');
+INSERT INTO `sys_group_actor` VALUES ('g3001', 'u5', 'default');
+INSERT INTO `sys_group_actor` VALUES ('g3001', 'p2004', 'default');
+INSERT INTO `sys_group_actor` VALUES ('g3001', 'o1140', 'default');
+INSERT INTO `sys_group_actor` VALUES ('g3002', 'u8', 'default');
+INSERT INTO `sys_group_actor` VALUES ('g3002', 'u9', 'default');
 
 -- ----------------------------
 -- Table structure for sys_group_cate
@@ -603,6 +638,7 @@ CREATE TABLE `sys_group_cate`  (
   `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '名称',
   `ornum` int NULL DEFAULT NULL COMMENT '排序号',
   `pid` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '父ID',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统群组分类' ROW_FORMAT = Dynamic;
 
@@ -673,13 +709,14 @@ CREATE TABLE `sys_notice`  (
   `ornum` int NULL DEFAULT NULL COMMENT '排序号',
   `type` int NULL DEFAULT NULL COMMENT '公告类型（1通知 2公告）',
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '通知公告' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of sys_notice
 -- ----------------------------
-INSERT INTO `sys_notice` VALUES (1, b'1', '系统将于今天晚上20点到22点进行停机维护，请提前做好工作安排', '2026-01-20 15:03:01.379000', '系统停机公告', NULL, 1, 1, '2026-01-20 15:03:01.379000');
+INSERT INTO `sys_notice` VALUES (1, b'1', '系统将于今天晚上20点到22点进行停机维护，请提前做好工作安排', '2026-01-20 15:03:01.379000', '系统停机公告', NULL, 1, 1, '2026-01-20 15:03:01.379000', 'default');
 
 -- ----------------------------
 -- Table structure for sys_org
@@ -699,28 +736,29 @@ CREATE TABLE `sys_org`  (
   `type` int NULL DEFAULT NULL COMMENT '组织类型',
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `upuid` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统组织（公司，机构，部门）' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of sys_org
 -- ----------------------------
-INSERT INTO `sys_org` VALUES ('o1000', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, 'XX科技', NULL, 1000, NULL, '_o1000_', 1, NULL, NULL);
-INSERT INTO `sys_org` VALUES ('o1100', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '北京分公司', NULL, 1100, 'o1000', '_o1000_o1100_', 2, NULL, NULL);
-INSERT INTO `sys_org` VALUES ('o1110', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '北京分公司销售部', NULL, 1110, 'o1100', '_o1000_o1100_o1110_', 8, NULL, NULL);
-INSERT INTO `sys_org` VALUES ('o1111', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '北京分公司销售部一组', NULL, 1111, 'o1110', '_o1000_o1100_o1110_o1111_', 8, NULL, NULL);
-INSERT INTO `sys_org` VALUES ('o1112', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '北京分公司销售部二组', NULL, 1112, 'o1110', '_o1000_o1100_o1110_o1112_', 8, NULL, NULL);
-INSERT INTO `sys_org` VALUES ('o1120', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '北京分公司人事部', NULL, 1120, 'o1100', '_o1000_o1100_o1120_', 8, NULL, NULL);
-INSERT INTO `sys_org` VALUES ('o1130', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '北京分公司财务部', NULL, 1130, 'o1100', '_o1000_o1100_o1130_', 8, NULL, NULL);
-INSERT INTO `sys_org` VALUES ('o1140', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '北京分公司综合部', NULL, 1140, 'o1100', '_o1000_o1100_o1410_', 8, NULL, NULL);
-INSERT INTO `sys_org` VALUES ('o1200', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '上海分公司', NULL, 1200, 'o1000', '_o1000_o1200_', 2, NULL, NULL);
-INSERT INTO `sys_org` VALUES ('o1210', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '上海分公司销售部', NULL, 1210, 'o1200', '_o1000_o1200_o1210_', 8, NULL, NULL);
-INSERT INTO `sys_org` VALUES ('o1220', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '上海分公司人事部', NULL, 1220, 'o1200', '_o1000_o1200_o1220_', 8, NULL, NULL);
-INSERT INTO `sys_org` VALUES ('o1230', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '上海分公司财务部', NULL, 1230, 'o1200', '_o1000_o1200_o1230_', 8, NULL, NULL);
-INSERT INTO `sys_org` VALUES ('o1300', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '广州分公司', NULL, 1300, 'o1000', '_o1000_o1300_', 2, NULL, NULL);
-INSERT INTO `sys_org` VALUES ('o1310', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '广州分公司综合部', NULL, 1310, 'o1300', '_o1000_o1300_o1310_', 8, NULL, NULL);
-INSERT INTO `sys_org` VALUES ('o1320', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '广州分公司销售部', NULL, 1320, 'o1300', '_o1000_o1300_o1320_', 8, NULL, NULL);
-INSERT INTO `sys_org` VALUES ('o1330', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '广州分公司人事部', NULL, 1330, 'o1300', '_o1000_o1300_o1330_', 8, NULL, NULL);
+INSERT INTO `sys_org` VALUES ('o1000', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, 'XX科技', NULL, 1000, NULL, '_o1000_', 1, NULL, NULL, 'default');
+INSERT INTO `sys_org` VALUES ('o1100', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '北京分公司', NULL, 1100, 'o1000', '_o1000_o1100_', 2, NULL, NULL, 'default');
+INSERT INTO `sys_org` VALUES ('o1110', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '北京分公司销售部', NULL, 1110, 'o1100', '_o1000_o1100_o1110_', 8, NULL, NULL, 'default');
+INSERT INTO `sys_org` VALUES ('o1111', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '北京分公司销售部一组', NULL, 1111, 'o1110', '_o1000_o1100_o1110_o1111_', 8, NULL, NULL, 'default');
+INSERT INTO `sys_org` VALUES ('o1112', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '北京分公司销售部二组', NULL, 1112, 'o1110', '_o1000_o1100_o1110_o1112_', 8, NULL, NULL, 'default');
+INSERT INTO `sys_org` VALUES ('o1120', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '北京分公司人事部', NULL, 1120, 'o1100', '_o1000_o1100_o1120_', 8, NULL, NULL, 'default');
+INSERT INTO `sys_org` VALUES ('o1130', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '北京分公司财务部', NULL, 1130, 'o1100', '_o1000_o1100_o1130_', 8, NULL, NULL, 'default');
+INSERT INTO `sys_org` VALUES ('o1140', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '北京分公司综合部', NULL, 1140, 'o1100', '_o1000_o1100_o1410_', 8, NULL, NULL, 'default');
+INSERT INTO `sys_org` VALUES ('o1200', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '上海分公司', NULL, 1200, 'o1000', '_o1000_o1200_', 2, NULL, NULL, 'default');
+INSERT INTO `sys_org` VALUES ('o1210', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '上海分公司销售部', NULL, 1210, 'o1200', '_o1000_o1200_o1210_', 8, NULL, NULL, 'default');
+INSERT INTO `sys_org` VALUES ('o1220', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '上海分公司人事部', NULL, 1220, 'o1200', '_o1000_o1200_o1220_', 8, NULL, NULL, 'default');
+INSERT INTO `sys_org` VALUES ('o1230', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '上海分公司财务部', NULL, 1230, 'o1200', '_o1000_o1200_o1230_', 8, NULL, NULL, 'default');
+INSERT INTO `sys_org` VALUES ('o1300', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '广州分公司', NULL, 1300, 'o1000', '_o1000_o1300_', 2, NULL, NULL, 'default');
+INSERT INTO `sys_org` VALUES ('o1310', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '广州分公司综合部', NULL, 1310, 'o1300', '_o1000_o1300_o1310_', 8, NULL, NULL, 'default');
+INSERT INTO `sys_org` VALUES ('o1320', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '广州分公司销售部', NULL, 1320, 'o1300', '_o1000_o1300_o1320_', 8, NULL, NULL, 'default');
+INSERT INTO `sys_org` VALUES ('o1330', b'1', '2026-01-20 15:03:00.881000', NULL, NULL, '广州分公司人事部', NULL, 1330, 'o1300', '_o1000_o1300_o1330_', 8, NULL, NULL, 'default');
 
 -- ----------------------------
 -- Table structure for sys_oss
@@ -797,16 +835,17 @@ CREATE TABLE `sys_post`  (
   `tier` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '层级',
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `upuid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统岗位' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of sys_post
 -- ----------------------------
-INSERT INTO `sys_post` VALUES ('p2001', b'1', '2026-01-20 15:03:01.046000', NULL, NULL, '董事长', NULL, 'o1000', 2001, '_o1000_p2001_', NULL, NULL);
-INSERT INTO `sys_post` VALUES ('p2002', b'1', '2026-01-20 15:03:01.056000', NULL, NULL, '北京分公司总经理', NULL, 'o1100', 2002, '_o1000_o1100_p2002_', NULL, NULL);
-INSERT INTO `sys_post` VALUES ('p2003', b'1', '2026-01-20 15:03:01.056000', NULL, NULL, '北京分公司销售部长', NULL, 'o1110', 2003, '_o1000_o1100_o1110_p2003_', NULL, NULL);
-INSERT INTO `sys_post` VALUES ('p2004', b'1', '2026-01-20 15:03:01.056000', NULL, NULL, '北京分公司销售经理', NULL, 'o1111', 2004, '_o1000_o1100_o1110_o1111_p2004_', NULL, NULL);
+INSERT INTO `sys_post` VALUES ('p2001', b'1', '2026-01-20 15:03:01.046000', NULL, NULL, '董事长', NULL, 'o1000', 2001, '_o1000_p2001_', NULL, NULL, 'default');
+INSERT INTO `sys_post` VALUES ('p2002', b'1', '2026-01-20 15:03:01.056000', NULL, NULL, '北京分公司总经理', NULL, 'o1100', 2002, '_o1000_o1100_p2002_', NULL, NULL, 'default');
+INSERT INTO `sys_post` VALUES ('p2003', b'1', '2026-01-20 15:03:01.056000', NULL, NULL, '北京分公司销售部长', NULL, 'o1110', 2003, '_o1000_o1100_o1110_p2003_', NULL, NULL, 'default');
+INSERT INTO `sys_post` VALUES ('p2004', b'1', '2026-01-20 15:03:01.056000', NULL, NULL, '北京分公司销售经理', NULL, 'o1111', 2004, '_o1000_o1100_o1110_o1111_p2004_', NULL, NULL, 'default');
 
 -- ----------------------------
 -- Table structure for sys_post_actor
@@ -815,6 +854,7 @@ DROP TABLE IF EXISTS `sys_post_actor`;
 CREATE TABLE `sys_post_actor`  (
   `pid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
   `aid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   INDEX `FK7kcaee2ekwfo9jc1s94r21n3e`(`aid` ASC) USING BTREE,
   INDEX `FKbrjugfpca985cebsdwqhefj35`(`pid` ASC) USING BTREE,
   CONSTRAINT `FK7kcaee2ekwfo9jc1s94r21n3e` FOREIGN KEY (`aid`) REFERENCES `sys_actor` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -824,11 +864,11 @@ CREATE TABLE `sys_post_actor`  (
 -- ----------------------------
 -- Records of sys_post_actor
 -- ----------------------------
-INSERT INTO `sys_post_actor` VALUES ('p2001', 'u3');
-INSERT INTO `sys_post_actor` VALUES ('p2002', 'u4');
-INSERT INTO `sys_post_actor` VALUES ('p2003', 'u5');
-INSERT INTO `sys_post_actor` VALUES ('p2004', 'u6');
-INSERT INTO `sys_post_actor` VALUES ('p2004', 'u7');
+INSERT INTO `sys_post_actor` VALUES ('p2001', 'u3', 'default');
+INSERT INTO `sys_post_actor` VALUES ('p2002', 'u4', 'default');
+INSERT INTO `sys_post_actor` VALUES ('p2003', 'u5', 'default');
+INSERT INTO `sys_post_actor` VALUES ('p2004', 'u6', 'default');
+INSERT INTO `sys_post_actor` VALUES ('p2004', 'u7', 'default');
 
 -- ----------------------------
 -- Table structure for sys_rece
@@ -862,14 +902,15 @@ CREATE TABLE `sys_role`  (
   `type` int NULL DEFAULT NULL COMMENT '角色类型',
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `upuid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '权限角色' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of sys_role
 -- ----------------------------
-INSERT INTO `sys_role` VALUES (1, b'1', '2026-01-20 15:03:01.229000', NULL, '管理员', '拥有所有权限', 1, NULL, NULL, '2026-01-20 15:03:01.229000', NULL);
-INSERT INTO `sys_role` VALUES (2, b'1', '2026-01-20 15:03:01.303000', NULL, '普通用户', '只包含流程使用权限', 2, NULL, NULL, '2026-01-20 15:03:01.303000', NULL);
+INSERT INTO `sys_role` VALUES (1, b'1', '2026-01-20 15:03:01.229000', NULL, '管理员', '拥有所有权限', 1, NULL, NULL, '2026-01-20 15:03:01.229000', NULL, 'default');
+INSERT INTO `sys_role` VALUES (2, b'1', '2026-01-20 15:03:01.303000', NULL, '普通用户', '只包含流程使用权限', 2, NULL, NULL, '2026-01-20 15:03:01.303000', NULL, 'default');
 
 -- ----------------------------
 -- Table structure for sys_role_actor
@@ -878,6 +919,7 @@ DROP TABLE IF EXISTS `sys_role_actor`;
 CREATE TABLE `sys_role_actor`  (
   `rid` bigint NOT NULL,
   `aid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   INDEX `FKfny0antg5w2x6no0kw63c6xm3`(`aid` ASC) USING BTREE,
   INDEX `FKi7d9sn34a15ly7ie76kqng40r`(`rid` ASC) USING BTREE,
   CONSTRAINT `FKfny0antg5w2x6no0kw63c6xm3` FOREIGN KEY (`aid`) REFERENCES `sys_actor` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -890,15 +932,15 @@ CREATE TABLE `sys_role_actor`  (
 -- u1 是内置超管（sys_user.notes 写着「管理员不给修改」），原来这个角色一行都没绑：
 -- token 拿得到，但 getInfo 回来 roles/permissions 全空、getRouters 一棵树也没有。
 -- 权限从数据走，所以补的是这一行，而不是在 Go 里写死「id 等于 u1 就给全部」。
-INSERT INTO `sys_role_actor` VALUES (1, 'u1');
-INSERT INTO `sys_role_actor` VALUES (1, 'u2');
-INSERT INTO `sys_role_actor` VALUES (1, 'u3');
-INSERT INTO `sys_role_actor` VALUES (1, 'u4');
-INSERT INTO `sys_role_actor` VALUES (1, 'u5');
-INSERT INTO `sys_role_actor` VALUES (2, 'u6');
-INSERT INTO `sys_role_actor` VALUES (2, 'u7');
-INSERT INTO `sys_role_actor` VALUES (2, 'u8');
-INSERT INTO `sys_role_actor` VALUES (2, 'u9');
+INSERT INTO `sys_role_actor` VALUES (1, 'u1', 'default');
+INSERT INTO `sys_role_actor` VALUES (1, 'u2', 'default');
+INSERT INTO `sys_role_actor` VALUES (1, 'u3', 'default');
+INSERT INTO `sys_role_actor` VALUES (1, 'u4', 'default');
+INSERT INTO `sys_role_actor` VALUES (1, 'u5', 'default');
+INSERT INTO `sys_role_actor` VALUES (2, 'u6', 'default');
+INSERT INTO `sys_role_actor` VALUES (2, 'u7', 'default');
+INSERT INTO `sys_role_actor` VALUES (2, 'u8', 'default');
+INSERT INTO `sys_role_actor` VALUES (2, 'u9', 'default');
 
 -- ----------------------------
 -- Table structure for sys_role_api
@@ -907,6 +949,7 @@ DROP TABLE IF EXISTS `sys_role_api`;
 CREATE TABLE `sys_role_api`  (
   `rid` bigint NOT NULL,
   `aid` bigint NOT NULL,
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   INDEX `FKjn3td9tgpjp62deyom8b6i5hv`(`aid` ASC) USING BTREE,
   INDEX `FKfbfuye05ikel5hpyimdf9h0mk`(`rid` ASC) USING BTREE,
   CONSTRAINT `FKfbfuye05ikel5hpyimdf9h0mk` FOREIGN KEY (`rid`) REFERENCES `sys_role` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -916,82 +959,82 @@ CREATE TABLE `sys_role_api`  (
 -- ----------------------------
 -- Records of sys_role_api
 -- ----------------------------
-INSERT INTO `sys_role_api` VALUES (1, 101001);
-INSERT INTO `sys_role_api` VALUES (1, 101002);
-INSERT INTO `sys_role_api` VALUES (1, 101003);
-INSERT INTO `sys_role_api` VALUES (1, 102001);
-INSERT INTO `sys_role_api` VALUES (1, 102002);
-INSERT INTO `sys_role_api` VALUES (1, 102003);
-INSERT INTO `sys_role_api` VALUES (1, 102004);
-INSERT INTO `sys_role_api` VALUES (1, 102005);
-INSERT INTO `sys_role_api` VALUES (1, 103001);
-INSERT INTO `sys_role_api` VALUES (1, 103002);
-INSERT INTO `sys_role_api` VALUES (1, 103003);
-INSERT INTO `sys_role_api` VALUES (1, 104001);
-INSERT INTO `sys_role_api` VALUES (1, 104002);
-INSERT INTO `sys_role_api` VALUES (1, 104003);
-INSERT INTO `sys_role_api` VALUES (1, 104004);
-INSERT INTO `sys_role_api` VALUES (1, 104005);
-INSERT INTO `sys_role_api` VALUES (1, 104006);
-INSERT INTO `sys_role_api` VALUES (1, 105001);
-INSERT INTO `sys_role_api` VALUES (1, 105002);
-INSERT INTO `sys_role_api` VALUES (1, 105003);
-INSERT INTO `sys_role_api` VALUES (1, 106001);
-INSERT INTO `sys_role_api` VALUES (1, 106002);
-INSERT INTO `sys_role_api` VALUES (1, 106003);
-INSERT INTO `sys_role_api` VALUES (1, 107001);
-INSERT INTO `sys_role_api` VALUES (1, 107002);
-INSERT INTO `sys_role_api` VALUES (1, 107003);
-INSERT INTO `sys_role_api` VALUES (1, 108001);
-INSERT INTO `sys_role_api` VALUES (1, 108002);
-INSERT INTO `sys_role_api` VALUES (1, 108003);
-INSERT INTO `sys_role_api` VALUES (1, 109001);
-INSERT INTO `sys_role_api` VALUES (1, 109002);
-INSERT INTO `sys_role_api` VALUES (1, 109003);
-INSERT INTO `sys_role_api` VALUES (1, 201001);
-INSERT INTO `sys_role_api` VALUES (1, 201002);
-INSERT INTO `sys_role_api` VALUES (1, 202001);
-INSERT INTO `sys_role_api` VALUES (1, 202002);
-INSERT INTO `sys_role_api` VALUES (1, 203001);
-INSERT INTO `sys_role_api` VALUES (1, 203002);
-INSERT INTO `sys_role_api` VALUES (1, 204001);
-INSERT INTO `sys_role_api` VALUES (1, 205001);
-INSERT INTO `sys_role_api` VALUES (1, 206001);
-INSERT INTO `sys_role_api` VALUES (1, 206002);
-INSERT INTO `sys_role_api` VALUES (1, 206003);
-INSERT INTO `sys_role_api` VALUES (1, 206101);
-INSERT INTO `sys_role_api` VALUES (1, 206102);
-INSERT INTO `sys_role_api` VALUES (1, 301001);
-INSERT INTO `sys_role_api` VALUES (1, 301002);
-INSERT INTO `sys_role_api` VALUES (1, 301003);
-INSERT INTO `sys_role_api` VALUES (1, 301004);
-INSERT INTO `sys_role_api` VALUES (1, 301005);
-INSERT INTO `sys_role_api` VALUES (1, 301006);
-INSERT INTO `sys_role_api` VALUES (1, 302001);
-INSERT INTO `sys_role_api` VALUES (1, 302002);
-INSERT INTO `sys_role_api` VALUES (1, 302003);
-INSERT INTO `sys_role_api` VALUES (1, 603001);
-INSERT INTO `sys_role_api` VALUES (1, 603002);
-INSERT INTO `sys_role_api` VALUES (1, 603003);
-INSERT INTO `sys_role_api` VALUES (1, 801001);
-INSERT INTO `sys_role_api` VALUES (1, 801002);
-INSERT INTO `sys_role_api` VALUES (1, 801003);
-INSERT INTO `sys_role_api` VALUES (1, 801004);
-INSERT INTO `sys_role_api` VALUES (1, 802001);
-INSERT INTO `sys_role_api` VALUES (1, 802002);
-INSERT INTO `sys_role_api` VALUES (1, 802003);
-INSERT INTO `sys_role_api` VALUES (1, 802004);
-INSERT INTO `sys_role_api` VALUES (1, 803001);
-INSERT INTO `sys_role_api` VALUES (1, 803002);
-INSERT INTO `sys_role_api` VALUES (1, 803003);
-INSERT INTO `sys_role_api` VALUES (1, 803004);
-INSERT INTO `sys_role_api` VALUES (1, 803011);
-INSERT INTO `sys_role_api` VALUES (1, 803012);
-INSERT INTO `sys_role_api` VALUES (1, 803013);
-INSERT INTO `sys_role_api` VALUES (1, 803014);
-INSERT INTO `sys_role_api` VALUES (2, 603001);
-INSERT INTO `sys_role_api` VALUES (2, 603002);
-INSERT INTO `sys_role_api` VALUES (2, 603003);
+INSERT INTO `sys_role_api` VALUES (1, 101001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 101002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 101003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 102001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 102002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 102003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 102004, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 102005, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 103001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 103002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 103003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 104001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 104002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 104003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 104004, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 104005, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 104006, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 105001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 105002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 105003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 106001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 106002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 106003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 107001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 107002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 107003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 108001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 108002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 108003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 109001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 109002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 109003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 201001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 201002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 202001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 202002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 203001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 203002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 204001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 205001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 206001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 206002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 206003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 206101, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 206102, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 301001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 301002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 301003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 301004, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 301005, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 301006, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 302001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 302002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 302003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 603001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 603002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 603003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 801001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 801002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 801003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 801004, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 802001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 802002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 802003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 802004, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 803001, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 803002, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 803003, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 803004, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 803011, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 803012, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 803013, 'default');
+INSERT INTO `sys_role_api` VALUES (1, 803014, 'default');
+INSERT INTO `sys_role_api` VALUES (2, 603001, 'default');
+INSERT INTO `sys_role_api` VALUES (2, 603002, 'default');
+INSERT INTO `sys_role_api` VALUES (2, 603003, 'default');
 
 -- ----------------------------
 -- Table structure for sys_role_menu
@@ -1000,6 +1043,7 @@ DROP TABLE IF EXISTS `sys_role_menu`;
 CREATE TABLE `sys_role_menu`  (
   `rid` bigint NOT NULL,
   `mid` bigint NOT NULL,
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   INDEX `FK5grhomnyrb2nkm20ee7a2iv92`(`mid` ASC) USING BTREE,
   INDEX `FK5pc0747orubmrx2oe86newexy`(`rid` ASC) USING BTREE,
   CONSTRAINT `FK5grhomnyrb2nkm20ee7a2iv92` FOREIGN KEY (`mid`) REFERENCES `sys_menu` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -1009,25 +1053,25 @@ CREATE TABLE `sys_role_menu`  (
 -- ----------------------------
 -- Records of sys_role_menu
 -- ----------------------------
-INSERT INTO `sys_role_menu` VALUES (1, 1000);
-INSERT INTO `sys_role_menu` VALUES (1, 1010);
-INSERT INTO `sys_role_menu` VALUES (1, 1020);
-INSERT INTO `sys_role_menu` VALUES (1, 1030);
-INSERT INTO `sys_role_menu` VALUES (1, 1050);
-INSERT INTO `sys_role_menu` VALUES (1, 1070);
-INSERT INTO `sys_role_menu` VALUES (1, 1080);
-INSERT INTO `sys_role_menu` VALUES (1, 1090);
-INSERT INTO `sys_role_menu` VALUES (1, 2000);
-INSERT INTO `sys_role_menu` VALUES (1, 2010);
-INSERT INTO `sys_role_menu` VALUES (1, 2020);
-INSERT INTO `sys_role_menu` VALUES (1, 2030);
-INSERT INTO `sys_role_menu` VALUES (1, 2040);
-INSERT INTO `sys_role_menu` VALUES (1, 2050);
-INSERT INTO `sys_role_menu` VALUES (1, 2060);
-INSERT INTO `sys_role_menu` VALUES (1, 3000);
-INSERT INTO `sys_role_menu` VALUES (1, 3010);
-INSERT INTO `sys_role_menu` VALUES (1, 3040);
-INSERT INTO `sys_role_menu` VALUES (1, 3050);
+INSERT INTO `sys_role_menu` VALUES (1, 1000, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 1010, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 1020, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 1030, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 1050, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 1070, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 1080, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 1090, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 2000, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 2010, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 2020, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 2030, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 2040, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 2050, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 2060, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 3000, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 3010, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 3040, 'default');
+INSERT INTO `sys_role_menu` VALUES (1, 3050, 'default');
 
 -- ----------------------------
 -- Table structure for sys_social
@@ -1100,7 +1144,7 @@ CREATE TABLE `sys_user`  (
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `upuid` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
   `username` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '用户名（账号）',
-    `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
 PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统用户' ROW_FORMAT = Dynamic;
 
@@ -1189,15 +1233,16 @@ CREATE TABLE `tool_dict`  (
   `notes` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '名称',
   `ornum` int NULL DEFAULT NULL COMMENT '排序号',
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '字典信息' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of tool_dict
 -- ----------------------------
-INSERT INTO `tool_dict` VALUES (1, NULL, NULL, 'sys_oper_type', '2026-01-20 15:03:01.387000', '操作类型', NULL, 1, NULL);
-INSERT INTO `tool_dict` VALUES (2, NULL, NULL, 'sys_grant_type', '2026-01-20 15:03:01.387000', '授权类型', NULL, 2, NULL);
-INSERT INTO `tool_dict` VALUES (3, NULL, NULL, 'sys_device_type', '2026-01-20 15:03:01.387000', '设备类型', NULL, 3, NULL);
+INSERT INTO `tool_dict` VALUES (1, NULL, NULL, 'sys_oper_type', '2026-01-20 15:03:01.387000', '操作类型', NULL, 1, NULL, 'default');
+INSERT INTO `tool_dict` VALUES (2, NULL, NULL, 'sys_grant_type', '2026-01-20 15:03:01.387000', '授权类型', NULL, 2, NULL, 'default');
+INSERT INTO `tool_dict` VALUES (3, NULL, NULL, 'sys_device_type', '2026-01-20 15:03:01.387000', '设备类型', NULL, 3, NULL, 'default');
 
 -- ----------------------------
 -- Table structure for tool_dict_cate
@@ -1230,31 +1275,32 @@ CREATE TABLE `tool_dict_data`  (
   `ornum` int NULL DEFAULT NULL COMMENT '排序号',
   `shsty` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '显示样式',
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '字典数据' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of tool_dict_data
 -- ----------------------------
-INSERT INTO `tool_dict_data` VALUES (101, b'1', '2026-01-20 15:03:01.387000', '新增', '1', NULL, 1, NULL, 1, 'primary', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (102, b'1', '2026-01-20 15:03:01.387000', '修改', '2', NULL, 1, NULL, 2, 'primary', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (103, b'1', '2026-01-20 15:03:01.387000', '删除', '3', NULL, 1, NULL, 3, 'danger', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (104, b'1', '2026-01-20 15:03:01.387000', '授权', '4', NULL, 1, NULL, 4, 'primary', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (105, b'1', '2026-01-20 15:03:01.387000', '导出', '5', NULL, 1, NULL, 5, 'warning', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (106, b'1', '2026-01-20 15:03:01.387000', '导入', '6', NULL, 1, NULL, 6, 'warning', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (107, b'1', '2026-01-20 15:03:01.387000', '强退', '7', NULL, 1, NULL, 7, 'danger', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (108, b'1', '2026-01-20 15:03:01.387000', '生成代码', '8', NULL, 1, NULL, 8, 'warning', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (109, b'1', '2026-01-20 15:03:01.387000', '清空数据', '9', NULL, 1, NULL, 9, 'danger', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (199, b'1', '2026-01-20 15:03:01.387000', '其他操作', '0', NULL, 1, NULL, 99, 'warning', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (201, b'1', '2026-01-20 15:03:01.387000', '密码认证', 'password', NULL, 2, NULL, 1, 'default', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (202, b'1', '2026-01-20 15:03:01.387000', '短信认证', 'sms', NULL, 2, NULL, 2, 'default', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (203, b'1', '2026-01-20 15:03:01.387000', '邮箱认证', 'email', NULL, 2, NULL, 3, 'default', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (204, b'1', '2026-01-20 15:03:01.387000', '小程序认证', 'xcx', NULL, 2, NULL, 4, 'default', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (205, b'1', '2026-01-20 15:03:01.387000', '三方登录认证', 'social', NULL, 2, NULL, 5, 'default', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (301, b'1', '2026-01-20 15:03:01.387000', 'PC', 'PC', NULL, 3, NULL, 1, 'default', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (302, b'1', '2026-01-20 15:03:01.387000', '安卓', 'android', NULL, 3, NULL, 2, 'default', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (303, b'1', '2026-01-20 15:03:01.387000', '苹果', 'IOS', NULL, 3, NULL, 3, 'default', '2026-01-20 15:03:01.387000');
-INSERT INTO `tool_dict_data` VALUES (304, b'1', '2026-01-20 15:03:01.387000', '小程序', 'XCX', NULL, 3, NULL, 4, 'default', '2026-01-20 15:03:01.387000');
+INSERT INTO `tool_dict_data` VALUES (101, b'1', '2026-01-20 15:03:01.387000', '新增', '1', NULL, 1, NULL, 1, 'primary', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (102, b'1', '2026-01-20 15:03:01.387000', '修改', '2', NULL, 1, NULL, 2, 'primary', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (103, b'1', '2026-01-20 15:03:01.387000', '删除', '3', NULL, 1, NULL, 3, 'danger', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (104, b'1', '2026-01-20 15:03:01.387000', '授权', '4', NULL, 1, NULL, 4, 'primary', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (105, b'1', '2026-01-20 15:03:01.387000', '导出', '5', NULL, 1, NULL, 5, 'warning', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (106, b'1', '2026-01-20 15:03:01.387000', '导入', '6', NULL, 1, NULL, 6, 'warning', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (107, b'1', '2026-01-20 15:03:01.387000', '强退', '7', NULL, 1, NULL, 7, 'danger', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (108, b'1', '2026-01-20 15:03:01.387000', '生成代码', '8', NULL, 1, NULL, 8, 'warning', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (109, b'1', '2026-01-20 15:03:01.387000', '清空数据', '9', NULL, 1, NULL, 9, 'danger', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (199, b'1', '2026-01-20 15:03:01.387000', '其他操作', '0', NULL, 1, NULL, 99, 'warning', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (201, b'1', '2026-01-20 15:03:01.387000', '密码认证', 'password', NULL, 2, NULL, 1, 'default', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (202, b'1', '2026-01-20 15:03:01.387000', '短信认证', 'sms', NULL, 2, NULL, 2, 'default', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (203, b'1', '2026-01-20 15:03:01.387000', '邮箱认证', 'email', NULL, 2, NULL, 3, 'default', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (204, b'1', '2026-01-20 15:03:01.387000', '小程序认证', 'xcx', NULL, 2, NULL, 4, 'default', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (205, b'1', '2026-01-20 15:03:01.387000', '三方登录认证', 'social', NULL, 2, NULL, 5, 'default', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (301, b'1', '2026-01-20 15:03:01.387000', 'PC', 'PC', NULL, 3, NULL, 1, 'default', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (302, b'1', '2026-01-20 15:03:01.387000', '安卓', 'android', NULL, 3, NULL, 2, 'default', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (303, b'1', '2026-01-20 15:03:01.387000', '苹果', 'IOS', NULL, 3, NULL, 3, 'default', '2026-01-20 15:03:01.387000', 'default');
+INSERT INTO `tool_dict_data` VALUES (304, b'1', '2026-01-20 15:03:01.387000', '小程序', 'XCX', NULL, 3, NULL, 4, 'default', '2026-01-20 15:03:01.387000', 'default');
 
 -- ----------------------------
 -- Table structure for tool_form
@@ -1270,6 +1316,7 @@ CREATE TABLE `tool_form`  (
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `upuid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
   `frule` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '表单规则',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '在线表单' ROW_FORMAT = Dynamic;
 
@@ -1296,13 +1343,14 @@ CREATE TABLE `tool_num`  (
   `nupre` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '编号前缀',
   `ornum` int NULL DEFAULT NULL COMMENT '排序号',
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
+  `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '编号信息' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of tool_num
 -- ----------------------------
-INSERT INTO `tool_num` VALUES ('BUS', b'1', '2026-01-20 15:03:01.413000', NULL, NULL, '流程编号', b'1', NULL, 4, 'YYYYMMDD', NULL, 'BUS', 1, '2026-01-20 15:03:01.413000');
+INSERT INTO `tool_num` VALUES ('BUS', b'1', '2026-01-20 15:03:01.413000', NULL, NULL, '流程编号', b'1', NULL, 4, 'YYYYMMDD', NULL, 'BUS', 1, '2026-01-20 15:03:01.413000', 'default');
 
 -- ----------------------------
 -- Table structure for tool_oss

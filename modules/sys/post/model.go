@@ -7,6 +7,7 @@ import (
 )
 
 type SysPost struct {
+	TenantId string `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
 	//主键ID
 	Id string `json:"id" gorm:"primaryKey"`
 	//名称
@@ -42,8 +43,9 @@ func (SysPost) TableName() string {
 }
 
 type SysPostActor struct {
-	Pid string `gorm:"primaryKey"`
-	Aid string `gorm:"primaryKey"`
+	TenantId string `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	Pid      string `gorm:"primaryKey"`
+	Aid      string `gorm:"primaryKey"`
 
 	//Post SysPost    `gorm:"foreignKey:pid;references:id"`
 	//User actor.SysActor `gorm:"foreignKey:oid;references:id"`

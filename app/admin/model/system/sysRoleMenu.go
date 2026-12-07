@@ -7,8 +7,9 @@ import (
 )
 
 type SysRoleMenu struct {
-	RoleId int `json:"roleId" gorm:"column:rid"`
-	MenuId int `json:"menuId" gorm:"column:mid"`
+	TenantId string `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	RoleId   int    `json:"roleId" gorm:"column:rid"`
+	MenuId   int    `json:"menuId" gorm:"column:mid"`
 }
 
 // TableName 指定数据库表名称

@@ -6,7 +6,8 @@ import (
 )
 
 type MonLoginLog struct {
-	Id int64 `json:"id" gorm:"type:bigint;primaryKey"` //主键ID
+	TenantId string `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	Id       int64  `json:"id" gorm:"type:bigint;primaryKey"`                 //主键ID
 	//Tenid    string     `json:"tenid" gorm:"type:varchar(16)"`    //租户编号
 	Username string     `json:"username" gorm:"type:varchar(36)"` //用户账号
 	Clkey    string     `json:"clkey" gorm:"type:varchar(32)"`    //客户端key

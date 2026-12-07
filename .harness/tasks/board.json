@@ -746,6 +746,17 @@
       "waiting_on": "",
       "detail": "不依赖任何 SaaS 任务，可先修（saas-rollout.md §12）。三条现存缺陷：① pkg/scheduler/cron.go:21-25 的 cron 回调没有 recover，handler 一 panic 进程就退出——单租户下是「任务失败」，多租户下是「一个租户崩掉全站」；task.go:463 的 recover 在死代码里（ServiceTask 无调用方）。② cron.go:23 的 utils.Call 返回值被丢弃，invokeTarget 不在 map 里时（invokeTarget.go:11）只返回一个 error，任务「跑过」但什么都没做且无日志。③ mon_job 的 Concurrent 是 gorm:\"-\"（sysJob.go:32，dump 无此列）恒为 0，cron.go:62 的 if concurrent == 0 恒真，并发策略完全无效——加列或删字段，二选一不许留假字段。停机条件：故意 panic 的 handler 不让进程退出且日志有 job 名与堆栈；不存在的 invokeTarget 在 mon_job_log 里可见；并发行为可复现。",
       "evidence": ""
+    },
+    {
+      "id": "T-70",
+      "title": "dump 列行缩进不一致：加这条断言再补一次真库导入",
+      "status": "open",
+      "priority": "medium",
+      "owner": "thooh",
+      "scope": "stale",
+      "waiting_on": "",
+      "detail": "L-31：给 23 张表加 tenant_id 时，两个纸面校验器都报「列数 == 值数」，真库导入第一句就 ERROR 1136——sys_user 的 tenant_id 列是 4 空格缩进（其余列 2 空格），扫描器按 ^  \\` 数漏了它。校验器与被校验数据共用同一个假设，假设错了两边一起错。修法：① 静态断言「同一张表内所有列行的缩进必须一致」，不依赖数据库，能抓这一类；② 导入流程加一条真库对账（information_schema.columns 与 INSERT 值数），那需要数据库，属集成测试。做完把 L-31 的「该加哪条断言」勾掉。",
+      "evidence": ""
     }
   ]
 }

@@ -1,0 +1,36 @@
+{
+  "note": "TENANT_TABLES 的机器可读版本：哪些表加 tenant_id，哪些不加。判据见 decisions D-42；设计见 specs/saas-platform.md §3 硬约束 5。加一行要写理由，删一行要留痕。",
+  "platform": [
+    {"table": "sys_api", "reason": "代码的权限声明：路由存在与否取决于代码，不取决于租户（73 行）"},
+    {"table": "sys_api_rule", "reason": "路由 → 权限码的映射，随代码版本走（75 行）"},
+    {"table": "sys_menu", "reason": "功能入口的声明，D-42 裁决为平台资产；套餐差异靠 permGate，租户隐藏入口靠 sys_role_menu"},
+    {"table": "mon_job", "reason": "任务定义是平台资产（D-40）；mon_job_log 才是租户数据"},
+    {"table": "tool_code_table", "reason": "代码生成器读的是库表结构，属平台工具；租户级代码生成是另一个需求，出现时再改这一行"},
+    {"table": "tool_code_field", "reason": "同上，与 tool_code_table 成对"}
+  ],
+  "tenant": [
+    {"table": "sys_user", "reason": "登录、角色、组织都挂在这个身份上"},
+    {"table": "sys_role", "reason": "租户自己配角色"},
+    {"table": "sys_role_actor", "reason": "角色—参与者关联，跟着两端走"},
+    {"table": "sys_role_api", "reason": "角色授了哪些权限，是租户的配置（与平台级 sys_api_rule 分工见 D-42）"},
+    {"table": "sys_role_menu", "reason": "角色能看哪些菜单，租户自己配"},
+    {"table": "sys_actor", "reason": "参与者档案，租户数据"},
+    {"table": "sys_org", "reason": "组织树，租户数据"},
+    {"table": "sys_post", "reason": "岗位，租户数据"},
+    {"table": "sys_post_actor", "reason": "岗位—参与者关联"},
+    {"table": "sys_group", "reason": "分组，租户数据"},
+    {"table": "sys_group_actor", "reason": "分组—参与者关联"},
+    {"table": "sys_group_cate", "reason": "分组分类，租户数据"},
+    {"table": "sys_config", "reason": "S7：租户级配置覆盖"},
+    {"table": "sys_notice", "reason": "通知是发给某个租户的"},
+    {"table": "mon_login_log", "reason": "登录日志一定属于某次租户内登录"},
+    {"table": "mon_oper_log", "reason": "操作日志同上"},
+    {"table": "mon_job_log", "reason": "任务执行日志属于某次租户内执行（D-40）"},
+    {"table": "tool_dict", "reason": "业务字典随租户变（§13.2b 的推定）"},
+    {"table": "tool_dict_data", "reason": "同上，与 tool_dict 成对"},
+    {"table": "tool_form", "reason": "租户自助配的表单，元数据插件（P4）的载体"},
+    {"table": "tool_num", "reason": "编号器，按租户各自发号"},
+    {"table": "demo_single", "reason": "样例 CRUD 表，租户看到的是自己那份"},
+    {"table": "demo_single_cate", "reason": "同上，与 demo_single 成对"}
+  ]
+}

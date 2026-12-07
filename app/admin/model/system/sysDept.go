@@ -13,7 +13,8 @@ import (
 
 // SysDept model：数据库字段
 type SysDept struct {
-	DeptId     string    `json:"deptId" gorm:"column:id;primaryKey"` //表示主键
+	TenantId   string    `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	DeptId     string    `json:"deptId" gorm:"column:id;primaryKey"`               //表示主键
 	ParentId   string    `json:"parentId" gorm:"column:pid"`
 	Ancestors  string    `json:"ancestors" gorm:"-"`
 	DeptName   string    `json:"deptName" gorm:"column:name"`

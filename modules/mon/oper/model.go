@@ -6,7 +6,8 @@ import (
 )
 
 type MonOperLog struct {
-	Id int64 `json:"id" gorm:"type:bigint;primaryKey"` //主键ID
+	TenantId string `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	Id       int64  `json:"id" gorm:"type:bigint;primaryKey"`                 //主键ID
 	//Tenid    string     `json:"tenid" gorm:"type:varchar(16)"`    //租户编号
 	Opmod   string     `json:"clkey" gorm:"type:varchar(32)"`   //操作模块
 	Butyp   int        `json:"butyp"`                           //业务类型（0其它 1新增 2修改 3删除）

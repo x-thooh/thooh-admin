@@ -65,7 +65,7 @@ func Login(c *gin.Context) {
 		return
 	}
 	tokenId := newUUID.String()
-	tokenString, err := jwt.CreateToken(u.Username, u.Id, u.Orgid, tokenId)
+	tokenString, err := jwt.CreateToken(u.Username, u.Id, u.Orgid, tenant.FromRequest(c), tokenId)
 	if err != nil {
 		lolog.Insert(c, bo.UserName, "登录失败，"+err.Error(), false)
 		c.JSON(http.StatusOK, R.ReturnFailMsg("登录失败"))

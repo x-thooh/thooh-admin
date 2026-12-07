@@ -15,7 +15,8 @@ import (
 
 // SysRoles model：数据库字段
 type SysRoles struct {
-	RoleId            int       `json:"roleId" gorm:"column:id;primaryKey"` //表示主键
+	TenantId          string    `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	RoleId            int       `json:"roleId" gorm:"column:id;primaryKey"`               //表示主键
 	RoleName          string    `json:"roleName" gorm:"column:name"`
 	RoleKey           string    `json:"roleKey" gorm:"-"`
 	RoleSort          int       `json:"roleSort" gorm:"column:ornum"`
@@ -68,7 +69,9 @@ func SelectRolePermissionByUserId(ctx context.Context, userId string) []SysRoles
 			sql += " and ur.aid = '" + userId + "'"
 		}
 	}
-	err := tenant.DB(ctx).Raw(sql).Scan(&roles).Error
+	// 角色是租户数据：不限定的活，A 租户能看到 B 租户的角色
+	sql += " and r.tenant_id = ?"
+	err := tenant.DB(ctx).Raw(sql, tenant.Current(ctx)).Scan(&roles).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
@@ -107,7 +110,8 @@ func GetMenuPermission(ctx context.Context, user SysUser) []string {
 			join sys_role r on r.id = ra.rid and r.avtag = 1
 			join sys_role_api rpa on rpa.rid = r.id
 			join sys_api a on a.id = rpa.aid and a.avtag = 1
-			where ra.aid = ? and a.perm is not null order by a.perm`, user.UserId).
+			where ra.aid = ? and ra.tenant_id = ? and a.perm is not null order by a.perm`,
+			user.UserId, tenant.Current(ctx)).
 			Scan(&permissions).Error
 		if err != nil {
 			panic(R.FailResult(err))
@@ -124,7 +128,7 @@ func SelectRolesByUserName(ctx context.Context, userName string) string {
 		"left join sys_role_actor ur on ur.rid = r.id "+
 		"left join sys_user u on u.id = ur.aid "+
 		"left join sys_org d on u.orgid = d.id "+
-		"WHERE u.username = ?", userName).
+		"WHERE u.username = ? and r.tenant_id = ?", userName, tenant.Current(ctx)).
 		Scan(&roles).
 		Error
 	if err != nil {
@@ -426,7 +430,7 @@ func insertRoleMenu(ctx context.Context, roles SysRolesParam) {
 	for i := 0; i < len(menuIds); i++ {
 		menuId := menuIds[i]
 		roleId := roles.RoleId
-		roleMenu = append(roleMenu, SysRoleMenu{roleId, menuId})
+		roleMenu = append(roleMenu, SysRoleMenu{RoleId: roleId, MenuId: menuId})
 	}
 	err := tenant.DB(ctx).Model(&SysRoleMenu{}).Create(&roleMenu).Error
 	if err != nil {

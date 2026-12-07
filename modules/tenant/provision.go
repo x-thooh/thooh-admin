@@ -1,0 +1,78 @@
+package tenant
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"gorm.io/gorm"
+
+	apptenant "github.com/x-thooh/thooh-admin/pkg/tenant"
+)
+
+// Provision 给一个租户开好「能用」的最小环境：根组织、岗位、参与者、超管用户、
+// 超级管理员角色，以及超管的全量接口授权。
+//
+// 三条硬要求（saas-rollout.md §13.4）：
+//  1. 幂等：重复开户不产生重复角色/组织。判据是「这个租户已经有 admin 用户」。
+//  2. 单事务：半开完的租户比开不出来的更难查。
+//  3. 可审计：开户动作由调用方写 mon_oper_log（带 tenant_id）。
+//
+// 为什么用裸 SQL 而不是各模块的 model：modules/tenant 一旦 import modules/sys/user、
+// modules/sys/role，就触发 LAY002（模块之间不许引对方本体），而这条断言是钉住的。
+func Provision(ctx context.Context, t CtlTenant) error {
+	ctx = apptenant.WithContext(ctx, t.Code)
+	db := apptenant.DB(ctx)
+
+	// 幂等判据放在事务外先查一次：已经开过就什么都不做
+	var n int64
+	if err := db.Table("sys_user").Where("username = ?", "admin").Count(&n).Error; err != nil {
+		return fmt.Errorf("开户前查 %q 的 admin 失败：%w", t.Code, err)
+	}
+	if n > 0 {
+		return nil
+	}
+
+	return db.Transaction(func(tx *gorm.DB) error {
+		now := time.Now()
+		orgId := "org-" + t.Code
+		postId := "post-" + t.Code
+		actorId := "act-" + t.Code
+		userId := "u-" + t.Code
+		roleId := now.UnixNano() / 1000
+
+		steps := []struct {
+			what string
+			sql  string
+			args []any
+		}{
+			{"根组织", "INSERT INTO sys_org (id,name,pid,tier,avtag,crtim,tenant_id) VALUES (?,?,?,?,?,?,?)",
+				[]any{orgId, t.Name, "", "_" + orgId + "_", 1, now, t.Code}},
+			{"默认岗位", "INSERT INTO sys_post (id,name,orgid,tier,avtag,crtim,tenant_id) VALUES (?,?,?,?,?,?,?)",
+				[]any{postId, "默认岗位", orgId, "_" + orgId + "_", 1, now, t.Code}},
+			{"参与者", "INSERT INTO sys_actor (id,name,type,tenant_id) VALUES (?,?,?,?)",
+				[]any{actorId, "管理员", 1, t.Code}},
+			{"超管用户", "INSERT INTO sys_user (id,username,name,orgid,avtag,crtim,tenant_id) VALUES (?,?,?,?,?,?,?)",
+				[]any{userId, "admin", "管理员", orgId, 1, now, t.Code}},
+			{"超级管理员角色", "INSERT INTO sys_role (id,name,scope,type,avtag,crtim,tenant_id) VALUES (?,?,?,?,?,?,?)",
+				[]any{roleId, "超级管理员", "1", 1, 1, now, t.Code}},
+			{"角色绑参与者", "INSERT INTO sys_role_actor (rid,aid,tenant_id) VALUES (?,?,?)",
+				[]any{roleId, actorId, t.Code}},
+			{"岗位绑参与者", "INSERT INTO sys_post_actor (pid,aid,tenant_id) VALUES (?,?,?)",
+				[]any{postId, actorId, t.Code}},
+		}
+		for _, s := range steps {
+			if err := tx.Exec(s.sql, s.args...).Error; err != nil {
+				return fmt.Errorf("开户 %q：%s 失败：%w", t.Code, s.what, err)
+			}
+		}
+
+		// 超管全量授权：sys_api 是平台资产（D-42），跨租户读它是对的；写回 sys_role_api 时带租户
+		if err := tx.Exec(
+			"INSERT INTO sys_role_api (rid,aid,tenant_id) SELECT ?, id, ? FROM sys_api", roleId, t.Code,
+		).Error; err != nil {
+			return fmt.Errorf("开户 %q：超管授权失败：%w", t.Code, err)
+		}
+		return nil
+	})
+}

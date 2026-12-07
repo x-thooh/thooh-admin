@@ -15,7 +15,8 @@ import (
 
 // SysLogininfor model：数据库字段
 type SysLogininfor struct {
-	InfoId        int       `json:"infoId" gorm:"column:id;primaryKey"` //表示主键
+	TenantId      string    `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	InfoId        int       `json:"infoId" gorm:"column:id;primaryKey"`               //表示主键
 	UserName      string    `json:"userName" gorm:"column:username"`
 	Ipaddr        string    `json:"ipaddr" gorm:"column:loip"`
 	LoginLocation string    `json:"loginLocation" gorm:"column:loloc"`
@@ -137,8 +138,13 @@ func DelectLoginlog(ctx context.Context, operIds []int) R.Result {
 	return R.ReturnSuccess("操作成功")
 }
 
+// ClearLoginlog 清空**本租户**的登录日志。
+//
+// 原来是一句 `truncate table mon_login_log`：任何租户的管理员点一下「清空」，
+// 所有租户的登录日志一起消失。多租户下这不是「顺手」，是数据毁灭。
 func ClearLoginlog(ctx context.Context) R.Result {
-	if err := tenant.DB(ctx).Model(&SysLogininfor{}).Raw("truncate table mon_login_log").Find(SysLogininfor{}).Error; err != nil {
+	tid := tenant.Current(ctx)
+	if err := tenant.DB(ctx).Model(&SysLogininfor{}).Where("tenant_id = ?", tid).Delete(SysLogininfor{}).Error; err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")

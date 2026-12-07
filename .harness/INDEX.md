@@ -5,7 +5,7 @@
 
 ## 下一步（看板）
 
-- 看板更新于 2026-12-05，共 68 条：open 11、doing 1、blocked 1、done 55
+- 看板更新于 2026-12-05，共 69 条：open 12、doing 1、blocked 1、done 55
 - 高优先级未完成（逐条点名，不写概括句）：
   - `T-56` SaaS P1c：控制面骨架 + row 策略 + 租户识别中间件——卡在：T-64,T-65,T-66
   - `T-57` SaaS P2：schema/db 两策略 + 按租户迁移——卡在：T-56
@@ -32,7 +32,7 @@
 | `secret` | 配置里的密钥与弱凭据：只报「哪个键路径有问题」，永不报出值本身；命中基线的老账标「基线内」 | SEC001, SEC002, SEC003, SEC004, SEC005 |
 | `stale` | 会过期的引用：前端产物里被 `r.Static()` 挂载的资产还存不存在、swagger 三份元数据（注解 / docs.go / json / yaml）是否互相一致、文档时效是否越过告警线 | STL001, STL002, STL003, STL004, STL005, MIG001, MIG002 |
 | `state` | 状态层是事实不是装饰：看板每条有形状与闭集取值、完成态带可核验证据，INDEX 与磁盘现算一致 | STATE001, STATE002, STATE003, STATE004, STATE005, STATE006, STATE007, STATE008, STATE009 |
-| `tenant` | 业务 DB 访问只有一条入口：不许直调全局句柄，租户必须能被传进数据层 | TEN002 |
+| `tenant` | 业务 DB 访问只有一条入口：不许直调全局句柄，租户必须能被传进数据层 | TEN001, TEN002, TEN003, TEN005, TEN006, TEN008, TEN009 |
 | `worktree` | 任务级隔离是真的：每棵任务树在看板里有对应的进行中任务、分支名与树对得上、任务做完树就撤 | WKT001, WKT002, WKT003, WKT004, WKT005 |
 | `build` | 慢域：go.mod 的工具链下限、`go build` / `go vet` 是否真的跑过并留下带 commit 的证据、证据是否过期、gofmt 是否干净 | BLD001, BLD002, BLD003, BLD004, BLD005, BLD006, BLD007 |
 | `baseline` | 存量欠账的账本：老账逐条标「基线内 / 新欠」，总数只减不增；accepted 豁免必须有理由、负责人和未过期的复查日期 | BASE011, BASE012, BASE013, BASE014 |

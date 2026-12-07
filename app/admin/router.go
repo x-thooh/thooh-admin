@@ -22,6 +22,7 @@ import (
 	"github.com/x-thooh/thooh-admin/modules/sys/post"
 	"github.com/x-thooh/thooh-admin/modules/sys/role"
 	"github.com/x-thooh/thooh-admin/modules/sys/user"
+	ctltenant "github.com/x-thooh/thooh-admin/modules/tenant"
 	dictd "github.com/x-thooh/thooh-admin/modules/tool/dict/data"
 	dict "github.com/x-thooh/thooh-admin/modules/tool/dict/main"
 	"github.com/x-thooh/thooh-admin/modules/tool/form"
@@ -78,6 +79,7 @@ func Routers(e *gin.Engine) {
 	// codegen:modules end
 	auth.Init(e)
 	pub.Init(e)
+	ctltenant.Init(e)
 
 	/*sys*/
 	org.Init(e)

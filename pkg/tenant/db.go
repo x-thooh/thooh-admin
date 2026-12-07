@@ -35,6 +35,15 @@ func FromContext(ctx context.Context) (string, bool) {
 	return id, true
 }
 
+// Current 只取租户码，取不到给空串。
+//
+// 给「SQL 里要一个绑定参数」的场景用：那时调用方不需要判断有没有租户——
+// 空串匹配不到任何行，而 tenant.DB(ctx) 已经把 ErrNoTenant 挂上了。
+func Current(ctx context.Context) string {
+	id, _ := FromContext(ctx)
+	return id
+}
+
 // DB 返回绑定了租户的 *gorm.DB。
 //
 // 为什么返回值只有一个：调用方有 254 处，逐个处理 error 会让每一处多四行，而真正要保证的
@@ -48,6 +57,8 @@ func FromContext(ctx context.Context) (string, bool) {
 // 所以它没有单测；能测的是 WithContext/FromContext 的往返，见 db_test.go。
 func DB(ctx context.Context) *gorm.DB {
 	db := mysql.MysqlDb().WithContext(ctx)
+	// 回调只装一次：装好之后，凡是有 tenant_id 列的 model 都会被自动限定
+	install(db)
 	if _, ok := FromContext(ctx); !ok {
 		// AddError 设的是 db.Error，后续链式调用会直接短路返回它
 		db.AddError(ErrNoTenant)
