@@ -142,6 +142,7 @@ CREATE TABLE `demo_single`  (
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `upuid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '单一主表' ROW_FORMAT = Dynamic;
 
@@ -167,6 +168,7 @@ CREATE TABLE `demo_single_cate`  (
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `upuid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '单一树表' ROW_FORMAT = Dynamic;
 
@@ -208,6 +210,7 @@ CREATE TABLE `mon_job_log`  (
   `ret` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
   `sttim` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
 
@@ -233,6 +236,7 @@ CREATE TABLE `mon_login_log`  (
   `tenid` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '租户编号',
   `username` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '用户账号',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '登录日志' ROW_FORMAT = Dynamic;
 
@@ -264,6 +268,7 @@ CREATE TABLE `mon_oper_log`  (
   `sutag` bit(1) NULL DEFAULT NULL COMMENT '操作状态',
   `tenid` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '租户编号',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '操作日志' ROW_FORMAT = Dynamic;
 
@@ -280,6 +285,7 @@ CREATE TABLE `sys_actor`  (
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '名称',
   `type` int NULL DEFAULT NULL COMMENT '类型',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统参与者' ROW_FORMAT = Dynamic;
 
@@ -529,6 +535,7 @@ CREATE TABLE `sys_config`  (
   `ornum` int NULL DEFAULT NULL,
   `uptim` datetime(6) NULL DEFAULT NULL,
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统参数' ROW_FORMAT = Dynamic;
 
@@ -596,6 +603,7 @@ CREATE TABLE `sys_group`  (
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `upuid` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统群组' ROW_FORMAT = Dynamic;
 
@@ -613,6 +621,8 @@ CREATE TABLE `sys_group_actor`  (
   `gid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
   `aid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
+  INDEX `idx_tenant_gid` (`tenant_id`,`gid`),
   INDEX `FKip1xv3f82g83rcx576crjxgu4`(`aid` ASC) USING BTREE,
   INDEX `FKe960yje7qotse51ycr7b4qcf3`(`gid` ASC) USING BTREE,
   CONSTRAINT `FKe960yje7qotse51ycr7b4qcf3` FOREIGN KEY (`gid`) REFERENCES `sys_group` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -639,6 +649,7 @@ CREATE TABLE `sys_group_cate`  (
   `ornum` int NULL DEFAULT NULL COMMENT '排序号',
   `pid` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '父ID',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统群组分类' ROW_FORMAT = Dynamic;
 
@@ -710,6 +721,7 @@ CREATE TABLE `sys_notice`  (
   `type` int NULL DEFAULT NULL COMMENT '公告类型（1通知 2公告）',
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '通知公告' ROW_FORMAT = Dynamic;
 
@@ -737,6 +749,7 @@ CREATE TABLE `sys_org`  (
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `upuid` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统组织（公司，机构，部门）' ROW_FORMAT = Dynamic;
 
@@ -836,6 +849,7 @@ CREATE TABLE `sys_post`  (
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `upuid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统岗位' ROW_FORMAT = Dynamic;
 
@@ -855,6 +869,8 @@ CREATE TABLE `sys_post_actor`  (
   `pid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
   `aid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
+  INDEX `idx_tenant_pid` (`tenant_id`,`pid`),
   INDEX `FK7kcaee2ekwfo9jc1s94r21n3e`(`aid` ASC) USING BTREE,
   INDEX `FKbrjugfpca985cebsdwqhefj35`(`pid` ASC) USING BTREE,
   CONSTRAINT `FK7kcaee2ekwfo9jc1s94r21n3e` FOREIGN KEY (`aid`) REFERENCES `sys_actor` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -903,6 +919,7 @@ CREATE TABLE `sys_role`  (
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `upuid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '权限角色' ROW_FORMAT = Dynamic;
 
@@ -920,6 +937,8 @@ CREATE TABLE `sys_role_actor`  (
   `rid` bigint NOT NULL,
   `aid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
+  INDEX `idx_tenant_rid` (`tenant_id`,`rid`),
   INDEX `FKfny0antg5w2x6no0kw63c6xm3`(`aid` ASC) USING BTREE,
   INDEX `FKi7d9sn34a15ly7ie76kqng40r`(`rid` ASC) USING BTREE,
   CONSTRAINT `FKfny0antg5w2x6no0kw63c6xm3` FOREIGN KEY (`aid`) REFERENCES `sys_actor` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -950,6 +969,8 @@ CREATE TABLE `sys_role_api`  (
   `rid` bigint NOT NULL,
   `aid` bigint NOT NULL,
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
+  INDEX `idx_tenant_rid` (`tenant_id`,`rid`),
   INDEX `FKjn3td9tgpjp62deyom8b6i5hv`(`aid` ASC) USING BTREE,
   INDEX `FKfbfuye05ikel5hpyimdf9h0mk`(`rid` ASC) USING BTREE,
   CONSTRAINT `FKfbfuye05ikel5hpyimdf9h0mk` FOREIGN KEY (`rid`) REFERENCES `sys_role` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -1044,6 +1065,8 @@ CREATE TABLE `sys_role_menu`  (
   `rid` bigint NOT NULL,
   `mid` bigint NOT NULL,
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
+  INDEX `idx_tenant_rid` (`tenant_id`,`rid`),
   INDEX `FK5grhomnyrb2nkm20ee7a2iv92`(`mid` ASC) USING BTREE,
   INDEX `FK5pc0747orubmrx2oe86newexy`(`rid` ASC) USING BTREE,
   CONSTRAINT `FK5grhomnyrb2nkm20ee7a2iv92` FOREIGN KEY (`mid`) REFERENCES `sys_menu` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -1145,6 +1168,10 @@ CREATE TABLE `sys_user`  (
   `upuid` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
   `username` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '用户名（账号）',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
+  INDEX `idx_tenant_username` (`tenant_id`,`username`),
+  INDEX `idx_tenant_monum` (`tenant_id`,`monum`),
+  INDEX `idx_tenant_email` (`tenant_id`,`email`),
 PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统用户' ROW_FORMAT = Dynamic;
 
@@ -1234,6 +1261,7 @@ CREATE TABLE `tool_dict`  (
   `ornum` int NULL DEFAULT NULL COMMENT '排序号',
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '字典信息' ROW_FORMAT = Dynamic;
 
@@ -1276,6 +1304,8 @@ CREATE TABLE `tool_dict_data`  (
   `shsty` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '显示样式',
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
+  INDEX `idx_tenant_dicid` (`tenant_id`,`dicid`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '字典数据' ROW_FORMAT = Dynamic;
 
@@ -1317,6 +1347,7 @@ CREATE TABLE `tool_form`  (
   `upuid` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
   `frule` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '表单规则',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '在线表单' ROW_FORMAT = Dynamic;
 
@@ -1344,6 +1375,7 @@ CREATE TABLE `tool_num`  (
   `ornum` int NULL DEFAULT NULL COMMENT '排序号',
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+  INDEX `idx_tenant` (`tenant_id`),
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '编号信息' ROW_FORMAT = Dynamic;
 
