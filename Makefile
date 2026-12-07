@@ -107,8 +107,9 @@ evidence: ## 把一次全量校验的完整输出存成证据
 	# （ 2026-12-04 现场，`STATE009` 现在盯着这件事）。
 	for f in $$(ls -t $(HARNESS)/deliverables/evidence/verify-*.txt | tail -n +2); do \
 	  base=$$(basename $$f); \
-	  if grep -rq --exclude-dir=evidence "$$base" \
-	       $(HARNESS)/tasks $(HARNESS)/deliverables/gates $(HARNESS)/memory $(HARNESS)/specs; then \
+	  if grep -rq "$$base" \
+	       $(HARNESS)/tasks $(HARNESS)/deliverables/gates \
+	       $(HARNESS)/deliverables/evidence $(HARNESS)/memory $(HARNESS)/specs; then \
 	    echo "保留（被引用）：$$base"; \
 	  else \
 	    echo "裁剪陈旧证据：$$base"; rm -f $$f; \

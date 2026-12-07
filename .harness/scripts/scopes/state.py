@@ -192,6 +192,11 @@ def mentioned_evidence(root):
     named = {}
     sources = [base / BOARD_REL]
     sources += sorted((base / GATES_REL).glob("*.md")) if (base / GATES_REL).is_dir() else []
+    # 门记录 2026-12 搬到了 evidence/*.md，而这里原本只扫 gates/：于是 T-64/T-65 的
+    # 门记录点名 verify-*.txt、`make evidence` 却按同一份漏扫把它裁掉，两边一起漏判。
+    # 门记录住在哪，这里就得扫到哪。
+    sources += [p for p in sorted((base / EVIDENCE_REL).glob("*.md"))
+                if not EVIDENCE_NAME.match(p.name)]
     for sub in ("memory", "specs"):
         d = base / ".harness" / sub
         if d.is_dir():
