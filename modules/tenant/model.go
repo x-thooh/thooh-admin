@@ -31,7 +31,7 @@ type CtlTenant struct {
 	Isolation string     `json:"isolation" gorm:"column:isolation;default:row"`
 	OwnerId   string     `json:"ownerId" gorm:"column:owner_id"` // 本租户超管（T-68：超管只在本租户内是超管）
 	Status    string     `json:"status" gorm:"column:status;default:active"`
-	Dsn       string     `json:"dsn" gorm:"column:dsn"` // 仅 schema/db 策略用
+	Dsn       string     `json:"-" gorm:"column:dsn"` // 仅 schema/db 策略用；带库密码，绝不序列化给调用方
 	ExpireAt  timex.Time `json:"expireAt" gorm:"column:expire_at"`
 	DeletedAt timex.Time `json:"deletedAt" gorm:"column:deleted_at"` // 软删 + 冷静期
 	Crtim     timex.Time `json:"crtim" gorm:"column:crtim"`

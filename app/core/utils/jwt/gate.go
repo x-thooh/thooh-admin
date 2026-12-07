@@ -24,8 +24,13 @@ var publicPrefix = []string{"/admin/", "/static/", "/profile/", "/favicon.ico", 
 
 // isPlatformPath 认控制面的路径前缀。平台运营只能打这些，租户 token 打不进来；
 // 反过来平台 token 也打不进租户接口（见 Gate 里的分流）。
+//
+// 认的是整个 `/ctl/`，不是 `/ctl/tenant/platform/`——控制面的 List/Create 挂在
+// `/ctl/tenant` 上，只认 platform 子路径时它们落进「租户接口」分支：租户用户的 token
+// 能通过，而 List 用的是不按租户限定的句柄，于是任何一个租户用户都能列出全部租户、开户。
+// 登录入口不必在这里排除：它在 publicExact 里，Gate 读到 isPublic 就放行了。
 func isPlatformPath(path string) bool {
-	return strings.HasPrefix(path, "/ctl/tenant/platform/")
+	return strings.HasPrefix(path, "/ctl/")
 }
 
 func isPublic(path string) bool {
