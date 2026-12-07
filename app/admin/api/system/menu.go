@@ -11,14 +11,14 @@ import (
 	"github.com/x-thooh/thooh-admin/app/core/utils"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
 	"github.com/x-thooh/thooh-admin/common/json/bitx"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 )
 
 // GetRoutersHandler /*
 func GetRoutersHandler(context *gin.Context) {
 	userId, _ := context.Get("userId")
 	var user system.SysUser
-	err1 := mysql.MysqlDb().Where("id = ?", userId).First(&user)
+	err1 := tenant.DB(context.Request.Context()).Where("id = ?", userId).First(&user)
 
 	if err1.Error != nil {
 		context.JSON(http.StatusOK, gin.H{

@@ -17,7 +17,6 @@ import (
 	"github.com/x-thooh/thooh-admin/app/core/utils/jwt"
 	"github.com/x-thooh/thooh-admin/common/config"
 	"github.com/x-thooh/thooh-admin/pkg/cache/redisCache"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
 	"github.com/x-thooh/thooh-admin/pkg/tenant"
 
 	"github.com/gin-gonic/gin"
@@ -248,7 +247,7 @@ func UpdatePwdHandler(context *gin.Context) {
 func ProfileHandler(context *gin.Context) {
 	userId, _ := context.Get("userId")
 	var user system.SysUser
-	err1 := mysql.MysqlDb().Where("id = ?", userId).First(&user)
+	err1 := tenant.DB(context.Request.Context()).Where("id = ?", userId).First(&user)
 
 	if err1.Error != nil {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("未找到用户"))
@@ -287,7 +286,7 @@ func PostProfileHandler(context *gin.Context) {
 func AvatarHandler(context *gin.Context) {
 	userId, _ := context.Get("userId")
 	var user system.SysUser
-	err1 := mysql.MysqlDb().Where("id = ?", userId).First(&user)
+	err1 := tenant.DB(context.Request.Context()).Where("id = ?", userId).First(&user)
 
 	if err1.Error != nil {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("未找到用户"))
@@ -317,7 +316,7 @@ func AvatarHandler(context *gin.Context) {
 	}
 
 	// 更新 头像
-	err2 := mysql.MysqlDb().Model(&user).Update("avatar", "/profile/"+file.Filename)
+	err2 := tenant.DB(context.Request.Context()).Model(&user).Update("avatar", "/profile/"+file.Filename)
 	if err2.Error != nil {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("上传图片异常，请联系管理员"))
 		return
