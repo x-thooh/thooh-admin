@@ -33,12 +33,12 @@ func Login(c *gin.Context) {
 		c.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	if captchaEnabled() && !utils2.VerifyCaptcha(bo.Uuid, bo.Code) {
+	if captchaEnabled(c.Request.Context()) && !utils2.VerifyCaptcha(bo.Uuid, bo.Code) {
 		lolog.Insert(c, bo.UserName, "登录失败，验证码错误", false)
 		c.JSON(http.StatusOK, R.ReturnFailMsg("请输入正确的验证码"))
 		return
 	}
-	u, err := findUser(tenant.FromRequest(c), bo.UserName)
+	u, err := findUser(c.Request.Context(), bo.UserName)
 	if err != nil {
 		lolog.Insert(c, bo.UserName, "登录失败，用户不存在", false)
 		c.JSON(http.StatusOK, R.ReturnFailMsg("用户不存在"))
@@ -78,7 +78,7 @@ func Login(c *gin.Context) {
 		UserName:      u.Username,
 		NickName:      u.Name,
 		OrgId:         u.Orgid,
-		OrgName:       findOrgName(u.Orgid),
+		OrgName:       findOrgName(c.Request.Context(), u.Orgid),
 		Ipaddr:        c.ClientIP(),
 		LoginLocation: lolog.GetRealAddressByIP(c.ClientIP()),
 		Browser:       useragent.GetBrowserName(userAgent),
@@ -110,17 +110,17 @@ func Login(c *gin.Context) {
 // @Router /getInfo [get]
 func GetInfo(c *gin.Context) {
 	userId := c.GetString("userId")
-	u, err := findUserById(tenant.FromRequest(c), userId)
+	u, err := findUserById(c.Request.Context(), userId)
 	if err != nil {
 		R.FailErr(c, err)
 		return
 	}
-	roles, err := roleNames(userId)
+	roles, err := roleNames(c.Request.Context(), userId)
 	if err != nil {
 		R.FailErr(c, err)
 		return
 	}
-	permissions, err := permissionCodes(userId)
+	permissions, err := permissionCodes(c.Request.Context(), userId)
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -137,7 +137,7 @@ func GetInfo(c *gin.Context) {
 			Avatar:      u.Avatar,
 			Sex:         u.Gender,
 			CreateTime:  u.Crtim,
-			Dept:        findOrg(u.Orgid),
+			Dept:        findOrg(c.Request.Context(), u.Orgid),
 		},
 		"roles":       roles,
 		"permissions": permissions,
@@ -150,7 +150,7 @@ func GetInfo(c *gin.Context) {
 // @Success 200 {object} r.R "成功"
 // @Router /getRouters [get]
 func GetRouters(c *gin.Context) {
-	granted, err := grantedMenus(c.GetString("userId"))
+	granted, err := grantedMenus(c.Request.Context(), c.GetString("userId"))
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -187,7 +187,7 @@ func Logout(c *gin.Context) {
 // @Success 200 {object} r.R "成功"
 // @Router /auth/code [get]
 func Code(c *gin.Context) {
-	enabled := captchaEnabled()
+	enabled := captchaEnabled(c.Request.Context())
 	if !enabled {
 		c.JSON(http.StatusOK, gin.H{
 			"msg":            "操作成功",

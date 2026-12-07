@@ -1,6 +1,7 @@
 package system
 
 import (
+	"context"
 	"github.com/x-thooh/thooh-admin/common/json/bitx"
 	"strconv"
 	"strings"
@@ -8,7 +9,7 @@ import (
 
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 )
 
 // SysMenu model：数据库字段
@@ -64,15 +65,15 @@ func (SysMenu) TableName() string {
 	return "sys_menu"
 }
 
-func SelectMenuTreeByUserId(userId string) []SysMenu {
+func SelectMenuTreeByUserId(ctx context.Context, userId string) []SysMenu {
 	var menu []SysMenu
 	if IsAdminById(userId) {
-		err := mysql.MysqlDb().Where("type in (?) ", []string{"M", "C"}).Where("avtag", "0").Order("pid").Order("ornum").Find(&menu).Error
+		err := tenant.DB(ctx).Where("type in (?) ", []string{"M", "C"}).Where("avtag", "0").Order("pid").Order("ornum").Find(&menu).Error
 		if err != nil {
 			panic(R.ReturnFailMsg("查询错误"))
 		}
 	} else {
-		err := mysql.MysqlDb().Raw("select distinct m.* from sys_menu m left join sys_role_menu rm on m.id = rm.mid left join sys_role_actor ur on rm.rid = ur.rid left join sys_role ro on ur.rid = ro.id left join sys_user u on ur.aid = u.id where u.id = ? and m.type in ('M', 'C') and m.avtag = 0  AND ro.avtag = 0 order by m.pid, m.ornum", userId).Scan(&menu).Error
+		err := tenant.DB(ctx).Raw("select distinct m.* from sys_menu m left join sys_role_menu rm on m.id = rm.mid left join sys_role_actor ur on rm.rid = ur.rid left join sys_role ro on ur.rid = ro.id left join sys_user u on ur.aid = u.id where u.id = ? and m.type in ('M', 'C') and m.avtag = 0  AND ro.avtag = 0 order by m.pid, m.ornum", userId).Scan(&menu).Error
 		if err != nil {
 			panic(R.ReturnFailMsg("查询错误"))
 		}
@@ -80,7 +81,7 @@ func SelectMenuTreeByUserId(userId string) []SysMenu {
 	return menu
 }
 
-func SelectMenuTree(userId string, menu SysMenu) []SysMenu {
+func SelectMenuTree(ctx context.Context, userId string, menu SysMenu) []SysMenu {
 	var menus []SysMenu
 	sql := "select distinct m.id, m.pid, m.name, m.path, m.comp, m.param, m.shtag, m.avtag, '' as perms, m.outag, m.catag, m.type, m.icon, m.ornum, m.crtim "
 	sql += "from sys_menu m "
@@ -97,7 +98,7 @@ func SelectMenuTree(userId string, menu SysMenu) []SysMenu {
 		if status != "" {
 			sql += "AND m.avtag = " + bitOf(status)
 		}
-		err := mysql.MysqlDb().Raw(sql).Scan(&menus).Error
+		err := tenant.DB(ctx).Raw(sql).Scan(&menus).Error
 		if err != nil {
 			panic(R.FailResult(err))
 		}
@@ -118,7 +119,7 @@ func SelectMenuTree(userId string, menu SysMenu) []SysMenu {
 		if status != "" {
 			sql += "AND m.avtag = " + bitOf(status)
 		}
-		err := mysql.MysqlDb().Raw(sql).Scan(&menus).Error
+		err := tenant.DB(ctx).Raw(sql).Scan(&menus).Error
 		if err != nil {
 			panic(R.FailResult(err))
 		}
@@ -293,7 +294,7 @@ func FirstUpper(s string) string {
 }
 
 // SelectSysMenuList /*分页查询*/
-func SelectSysMenuList(params tools.SearchTableDataParam) []SysMenu {
+func SelectSysMenuList(ctx context.Context, params tools.SearchTableDataParam) []SysMenu {
 	sysMenu := params.Other.(SysMenu)
 	var rows []SysMenu
 	var sql = "select id, name, pid, ornum, path, comp, param, outag, catag, type, shtag, " +
@@ -310,14 +311,14 @@ func SelectSysMenuList(params tools.SearchTableDataParam) []SysMenu {
 	if status != "" {
 		sql += " AND avtag = " + bitOf(status)
 	}
-	err := mysql.MysqlDb().Raw(sql).Find(&rows).Error
+	err := tenant.DB(ctx).Raw(sql).Find(&rows).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return rows
 }
 
-func SelectMenuListByRoleId(roleId string, menuCheckStrictly bool) []int {
+func SelectMenuListByRoleId(ctx context.Context, roleId string, menuCheckStrictly bool) []int {
 	var sql = "select m.id from sys_menu m " +
 		"left join sys_role_menu rm on m.id = rm.mid " +
 		"where rm.rid = " + roleId + " "
@@ -326,14 +327,14 @@ func SelectMenuListByRoleId(roleId string, menuCheckStrictly bool) []int {
 	}
 	sql += "order by m.pid, m.ornum"
 	var menuIds []int
-	err := mysql.MysqlDb().Raw(sql).Scan(&menuIds).Error
+	err := tenant.DB(ctx).Raw(sql).Scan(&menuIds).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return menuIds
 }
 
-func SelectSysMenuListByUserId(userId string, params tools.SearchTableDataParam) []SysMenu {
+func SelectSysMenuListByUserId(ctx context.Context, userId string, params tools.SearchTableDataParam) []SysMenu {
 	sysMenu := params.Other.(SysMenu)
 	var sql = "select distinct m.id, m.pid, m.name, m.path, m.comp, m.param, m.shtag," +
 		" m.avtag, '' as perms, m.outag, m.catag, m.type, m.icon, m.ornum, m.crtim " +
@@ -358,80 +359,80 @@ func SelectSysMenuListByUserId(userId string, params tools.SearchTableDataParam)
 
 	sql += "order by m.pid, m.ornum"
 	var list []SysMenu
-	err := mysql.MysqlDb().Raw(sql).Scan(&list).Error
+	err := tenant.DB(ctx).Raw(sql).Scan(&list).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return list
 }
 
-func FindMenuInfoById(menuId string) SysMenu {
+func FindMenuInfoById(ctx context.Context, menuId string) SysMenu {
 	sql := "select id, name, pid, ornum, path, " +
 		"comp, param, outag, catag, type, shtag, avtag, '' as perms, icon, crtim " +
 		"from sys_menu "
 	sql = sql + "where id = " + menuId
 	var list SysMenu
-	err := mysql.MysqlDb().Raw(sql).First(&list).Error
+	err := tenant.DB(ctx).Raw(sql).First(&list).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return list
 }
 
-func hasChildByMenuId(menuId string) SysMenu {
+func hasChildByMenuId(ctx context.Context, menuId string) SysMenu {
 	var menu SysMenu
-	mysql.MysqlDb().Where("pid = ? ", menuId).First(&menu)
+	tenant.DB(ctx).Where("pid = ? ", menuId).First(&menu)
 	return menu
 }
 
-func hasChildCountByMenuId(menuId string) int {
+func hasChildCountByMenuId(ctx context.Context, menuId string) int {
 	var menuCount int
-	err := mysql.MysqlDb().Where("pid = ? ", menuId).Scan(&menuCount).Error
+	err := tenant.DB(ctx).Where("pid = ? ", menuId).Scan(&menuCount).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return menuCount
 }
 
-func checkMenuExistRole(menuId string) int {
+func checkMenuExistRole(ctx context.Context, menuId string) int {
 	var menuCount int
 	// WHY: sys_role_menu 的列是 rid/mid，没有 id（浏览器删菜单实测 1054）
-	err := mysql.MysqlDb().Raw("select count(1) from sys_role_menu where mid = " + menuId).Scan(&menuCount).Error
+	err := tenant.DB(ctx).Raw("select count(1) from sys_role_menu where mid = " + menuId).Scan(&menuCount).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return menuCount
 }
 
-func DeleteMenu(menuIds string) R.Result {
-	menu := hasChildByMenuId(menuIds)
+func DeleteMenu(ctx context.Context, menuIds string) R.Result {
+	menu := hasChildByMenuId(ctx, menuIds)
 	if menu.MenuId != 0 {
 		return R.ReturnFailMsg("存在子菜单,不允许删除")
 	}
 
-	menuCount := checkMenuExistRole(menuIds)
+	menuCount := checkMenuExistRole(ctx, menuIds)
 	if menuCount > 0 {
 		return R.ReturnFailMsg("菜单已分配,不允许删除")
 	}
 
-	err := mysql.MysqlDb().Exec("update sys_menu set avtag = 0 where id in (?) ", menuIds).Error
+	err := tenant.DB(ctx).Exec("update sys_menu set avtag = 0 where id in (?) ", menuIds).Error
 	if err == nil {
 		R.ReturnFailMsg("删除部门关联用户失败")
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func checkMenuNameUnique(parentId int, menuName string) int {
+func checkMenuNameUnique(ctx context.Context, parentId int, menuName string) int {
 	var menuCount int
-	err := mysql.MysqlDb().Raw("select count(1) from sys_menu where name = "+menuName+" and pid = "+strconv.Itoa(parentId), &menuCount).Error
+	err := tenant.DB(ctx).Raw("select count(1) from sys_menu where name = "+menuName+" and pid = "+strconv.Itoa(parentId), &menuCount).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return menuCount
 }
 
-func AddMenu(sysMenu SysMenu) R.Result {
-	count := checkMenuNameUnique(sysMenu.ParentId, sysMenu.MenuName)
+func AddMenu(ctx context.Context, sysMenu SysMenu) R.Result {
+	count := checkMenuNameUnique(ctx, sysMenu.ParentId, sysMenu.MenuName)
 	if count > 0 {
 		return R.ReturnFailMsg("新增菜单" + sysMenu.MenuName + "失败，菜单名称已存在")
 	}
@@ -445,7 +446,7 @@ func AddMenu(sysMenu SysMenu) R.Result {
 	if sysMenu.MenuId == 0 {
 		sysMenu.MenuId = int(newMenuId())
 	}
-	err := mysql.MysqlDb().Create(&sysMenu).Error
+	err := tenant.DB(ctx).Create(&sysMenu).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
@@ -453,13 +454,13 @@ func AddMenu(sysMenu SysMenu) R.Result {
 
 }
 
-func UpdateMenu(sysMenu SysMenu) R.Result {
+func UpdateMenu(ctx context.Context, sysMenu SysMenu) R.Result {
 	mId := sysMenu.MenuId
 	pId := sysMenu.ParentId
 	if pId == mId {
 		return R.ReturnFailMsg("修改菜单" + sysMenu.MenuName + "失败，上级菜单不能选择自己")
 	}
-	count := checkMenuNameUnique(pId, sysMenu.MenuName)
+	count := checkMenuNameUnique(ctx, pId, sysMenu.MenuName)
 	if count > 0 {
 		return R.ReturnFailMsg("修改菜单失败，菜单名称已存在" + sysMenu.MenuName + "失败，菜单名称已存在")
 	}
@@ -469,7 +470,7 @@ func UpdateMenu(sysMenu SysMenu) R.Result {
 	if isFrame == "true" && !isPath {
 		return R.ReturnFailMsg("修改菜单" + sysMenu.MenuName + "失败，地址必须以http(s)://开头")
 	}
-	err := mysql.MysqlDb().Updates(&sysMenu).Error
+	err := tenant.DB(ctx).Updates(&sysMenu).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}

@@ -1,6 +1,7 @@
 package system
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"time"
@@ -10,7 +11,7 @@ import (
 	utils2 "github.com/x-thooh/thooh-admin/app/core/utils"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
 	"github.com/x-thooh/thooh-admin/common/json/boolx"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 	"gorm.io/gorm"
 )
 
@@ -123,27 +124,27 @@ func IsAdminById(userId string) bool {
 }
 
 // IsExistUser 判断用户是否存在 返回bool类型
-func IsExistUser(tid, loginName string) bool {
+func IsExistUser(ctx context.Context, tid, loginName string) bool {
 	var user SysUser
-	err := mysql.MysqlDb().Where("tenant_id = ? AND username = ?", tid, loginName).First(&user).Error
+	err := tenant.DB(ctx).Where("tenant_id = ? AND username = ?", tid, loginName).First(&user).Error
 	if err != nil {
 		return false
 	}
 	return true
 }
 
-func IsExistUserByPhoneNumber(tid, phonenumber string) bool {
+func IsExistUserByPhoneNumber(ctx context.Context, tid, phonenumber string) bool {
 	var user SysUser
-	err := mysql.MysqlDb().Where("tenant_id = ? AND monum = ?", tid, phonenumber).First(&user).Error
+	err := tenant.DB(ctx).Where("tenant_id = ? AND monum = ?", tid, phonenumber).First(&user).Error
 	if err != nil {
 		return false
 	}
 	return true
 }
 
-func IsExistUserByEmail(tid, email string) bool {
+func IsExistUserByEmail(ctx context.Context, tid, email string) bool {
 	var user SysUser
-	err := mysql.MysqlDb().Where("tenant_id = ? AND email = ?", tid, email).First(&user).Error
+	err := tenant.DB(ctx).Where("tenant_id = ? AND email = ?", tid, email).First(&user).Error
 	if err != nil {
 		return false
 	}
@@ -151,18 +152,22 @@ func IsExistUserByEmail(tid, email string) bool {
 }
 
 // 登录用到
-func FindUserByName(tid, loginName string) SysUser {
+// FindUserByName 按租户 + 用户名查用户。
+//
+// 返回 error 而不是 panic：这是登录与导入路径上的正常失败态（用户不存在、库连不上），
+// panic 会被 gin.Recovery 吞成 500，让「查不到人」看起来像「服务器崩了」。
+func FindUserByName(ctx context.Context, tid, loginName string) (SysUser, error) {
 	var user SysUser
-	err := mysql.MysqlDb().Where("tenant_id = ? AND username = ?", tid, loginName).Find(&user).Error
+	err := tenant.DB(ctx).Where("tenant_id = ? AND username = ?", tid, loginName).Find(&user).Error
 	if err != nil {
-		panic(R.FailResult(err))
+		return user, fmt.Errorf("按租户 %q 的用户名 %q 查 sys_user 失败：%w", tid, loginName, err)
 	}
-	return user
+	return user, nil
 }
 
-func FindUserById(id any) SysUser {
+func FindUserById(ctx context.Context, id any) SysUser {
 	var user SysUser
-	var db = mysql.MysqlDb().Model(&user).
+	var db = tenant.DB(ctx).Model(&user).
 		Select("`sys_user`.*, d.name as dept_name, d.label as leader").
 		Joins("left join sys_org d on d.id = `sys_user`.orgid")
 	err := db.Where("`sys_user`.id = ?", fmt.Sprint(id)).First(&user).Error
@@ -174,9 +179,9 @@ func FindUserById(id any) SysUser {
 }
 
 // 查找用户密码
-func FindUserPassWordById(id any) string {
+func FindUserPassWordById(ctx context.Context, id any) string {
 	var user SysUser
-	var db = mysql.MysqlDb().Model(&user).
+	var db = tenant.DB(ctx).Model(&user).
 		Select("`sys_user`.*")
 	err := db.Where("`sys_user`.id = ?", fmt.Sprint(id)).First(&user).Error
 	if err != nil {
@@ -186,30 +191,30 @@ func FindUserPassWordById(id any) string {
 }
 
 // 更新用户密码
-func UploadUserPassWord(id any, password string) {
+func UploadUserPassWord(ctx context.Context, id any, password string) {
 	userId := utils2.GetInterfaceToInt(id)
-	err := mysql.MysqlDb().Exec("update sys_user set password = ? where id = ?", password, userId).Error
+	err := tenant.DB(ctx).Exec("update sys_user set password = ? where id = ?", password, userId).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 }
 
 /*校验用户是否有数据权限*/
-func CheckUserDataScope(userId string, useridP string) {
+func CheckUserDataScope(ctx context.Context, userId string, useridP string) {
 	if !IsAdminById(userId) {
 		var param = tools.SearchTableDataParam{
 			Other: SysUser{
 				UserId: useridP,
 			},
 		}
-		var row = SelectUserList(param, false)
+		var row = SelectUserList(ctx, param, false)
 		if row.Rows == nil {
 			panic(R.ReturnFailMsg("没有权限访问用户数据！"))
 		}
 	}
 }
 
-func SelectUserList(params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
+func SelectUserList(ctx context.Context, params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
 	sysUser := params.Other.(SysUser)
@@ -218,7 +223,7 @@ func SelectUserList(params tools.SearchTableDataParam, isPage bool) tools.TableD
 	var total int64
 	var rows []SysUser
 
-	var db = mysql.MysqlDb().Model(&rows).
+	var db = tenant.DB(ctx).Model(&rows).
 		Select("`sys_user`.*, d.name as dept_name, d.label as leader").
 		Joins("left join sys_org d on d.id = `sys_user`.orgid")
 
@@ -275,7 +280,7 @@ func SelectUserList(params tools.SearchTableDataParam, isPage bool) tools.TableD
 	}
 }
 
-func SelectUserParmList(params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
+func SelectUserParmList(ctx context.Context, params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
 	sysUser := params.Other.(SysUser)
@@ -284,7 +289,7 @@ func SelectUserParmList(params tools.SearchTableDataParam, isPage bool) tools.Ta
 	var total int64
 	var rows []SysUserExcel
 
-	var db = mysql.MysqlDb().Model(&rows).
+	var db = tenant.DB(ctx).Model(&rows).
 		Select("`sys_user`.*, d.name as dept_name, d.label as leader").
 		Joins("left join sys_org d on d.id = `sys_user`.orgid")
 
@@ -341,13 +346,13 @@ func SelectUserParmList(params tools.SearchTableDataParam, isPage bool) tools.Ta
 	}
 }
 
-func GetUserDeptTree() []SysDeptDto {
+func GetUserDeptTree(ctx context.Context) []SysDeptDto {
 
 	var param = tools.SearchTableDataParam{
 		Other: SysDept{},
 	}
 
-	var result, total = GetDeptList(param, false)
+	var result, total = GetDeptList(ctx, param, false)
 	var data []SysDeptDto
 	for i := 0; i < int(total); i++ {
 		var bean = result[i]
@@ -379,16 +384,20 @@ func getDeptChildren(list []SysDeptResult, dept SysDeptDto) SysDeptDto {
 	return dept
 }
 
-func ImportUserData(tid string, users []SysUserParm, updateSupport string) (string, string) {
+func ImportUserData(ctx context.Context, tid string, users []SysUserParm, updateSupport string) (string, string) {
 	var errList []string
 	var error string
 	for i := 0; i < len(users); i++ {
 		var u1 = users[i]
 		u1.CreateTime = time.Now()
 		var userName = u1.UserName
-		var u2 = FindUserByName(tid, userName)
+		u2, err := FindUserByName(ctx, tid, userName)
+		if err != nil {
+			errList = append(errList, strconv.Itoa(i+1)+"："+userName+"（"+err.Error()+"）")
+			continue
+		}
 
-		password := SelectConfigByKey("sys.user.initPassword")
+		password := SelectConfigByKey(ctx, "sys.user.initPassword")
 		var pwd = ""
 		if password != "" {
 			pwd, _ = utils2.PasswordHash(password)
@@ -399,7 +408,7 @@ func ImportUserData(tid string, users []SysUserParm, updateSupport string) (stri
 		u1.Password = pwd
 		var d = strconv.Itoa(i + 1)
 		if u2.UserId == "" {
-			err := SaveUser(u1)
+			err := SaveUser(ctx, u1)
 			if err != "" {
 				error = "error"
 				errList = append(errList, d+"、用户名："+userName+"，添加失败<br/>")
@@ -410,8 +419,8 @@ func ImportUserData(tid string, users []SysUserParm, updateSupport string) (stri
 			if updateSupport == "true" {
 				userIds := make([]string, 0)
 				userIds = append(userIds, u2.UserId)
-				DeleteUser(userIds)
-				err := SaveUser(u1)
+				DeleteUser(ctx, userIds)
+				err := SaveUser(ctx, u1)
 				if err != "" {
 					error = "error"
 					errList = append(errList, d+"、用户名："+userName+"，添加失败<br/>")
@@ -431,7 +440,7 @@ func ImportUserData(tid string, users []SysUserParm, updateSupport string) (stri
 	return error, result
 }
 
-func SaveUser(user SysUserParm) string {
+func SaveUser(ctx context.Context, user SysUserParm) string {
 	var result = ""
 	var u = SysUser{
 		UserId:      newUserId(), // WHY: sys_user.id 是 varchar(36)，前端表单不带主键，必须后端生成
@@ -455,7 +464,7 @@ func SaveUser(user SysUserParm) string {
 	// 用户行、sys_actor、角色关联、岗位关联在一个事务里：任何一步失败整体回滚。
 	// WHY 改掉 defer+recover 回删补偿（TXN001）：补偿本身也可能失败（库挂了照样回删不掉），
 	// 而且「先提交再回删」的窗口里，别的事务能读到那行半成品。原子性该由事务给。
-	err := mysql.MysqlDb().Transaction(func(tx *gorm.DB) error {
+	err := tenant.DB(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&SysUser{}).Create(&u).Error; err != nil {
 			return err
 		}
@@ -471,12 +480,12 @@ func SaveUser(user SysUserParm) string {
 	return result
 }
 
-func UploadUser(userParm SysUserParm) {
+func UploadUser(ctx context.Context, userParm SysUserParm) {
 	var userIds = []string{userParm.UserId}
-	DeleteRolesByUser(userIds)
-	AddRolesByUser(userParm)
-	DeletePostByUser(userIds)
-	AddPostByUser(userParm)
+	DeleteRolesByUser(ctx, userIds)
+	AddRolesByUser(ctx, userParm)
+	DeletePostByUser(ctx, userIds)
+	AddPostByUser(ctx, userParm)
 	var user = SysUser{
 		UserId:      userParm.UserId,
 		DeptId:      userParm.DeptId,
@@ -487,15 +496,15 @@ func UploadUser(userParm SysUserParm) {
 		Status:      boolx.Bool(userParm.Status == "0"),
 		Remark:      userParm.Remark,
 	}
-	err := mysql.MysqlDb().Updates(&user).Error
+	err := tenant.DB(ctx).Updates(&user).Error
 	if err != nil {
 		panic(R.ReturnFailMsg("更新信息失败"))
 	}
 }
 
-func EditProfileUserInfo(userId string, param Userparam) R.Result {
+func EditProfileUserInfo(ctx context.Context, userId string, param Userparam) R.Result {
 	var user SysUser
-	err1 := mysql.MysqlDb().Where("id = ?", userId).First(&user)
+	err1 := tenant.DB(ctx).Where("id = ?", userId).First(&user)
 
 	if err1.Error != nil {
 		return R.ReturnFailMsg("未找到用户")
@@ -519,7 +528,7 @@ func EditProfileUserInfo(userId string, param Userparam) R.Result {
 		data["sex"] = param.Sex
 	}
 	//等价于: UPDATE `foods` SET `price` = '35', `stock` = '0'  WHERE (user_id = '2')
-	err2 := mysql.MysqlDb().Model(&SysUser{}).Where("id = ?", userId).Updates(data)
+	err2 := tenant.DB(ctx).Model(&SysUser{}).Where("id = ?", userId).Updates(data)
 
 	if err2.Error != nil {
 		return R.ReturnFailMsg("修改失败")
@@ -528,30 +537,30 @@ func EditProfileUserInfo(userId string, param Userparam) R.Result {
 	return R.ReturnSuccess("修改成功")
 }
 
-func DeleteUser(userId []string) R.Result {
+func DeleteUser(ctx context.Context, userId []string) R.Result {
 	for _, v := range userId {
 		if v == constants.AdminId {
 			return R.ReturnFailMsg("管理员数据不开操作")
 		}
 	}
 	// 删除部门管理
-	DeletePostByUser(userId)
+	DeletePostByUser(ctx, userId)
 	// 删除角色管理
-	DeleteRolesByUser(userId)
+	DeleteRolesByUser(ctx, userId)
 	// 删除用户
-	DeleteUserById(userId)
+	DeleteUserById(ctx, userId)
 	return R.ReturnSuccess("操作成功")
 }
 
-func DeleteUserById(userId []string) R.Result {
-	err := mysql.MysqlDb().Exec("update sys_user set avtag = 0 where id in (?) ", userId).Error
+func DeleteUserById(ctx context.Context, userId []string) R.Result {
+	err := tenant.DB(ctx).Exec("update sys_user set avtag = 0 where id in (?) ", userId).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func ChangeUserStatus(param SysUserParm) R.Result {
+func ChangeUserStatus(ctx context.Context, param SysUserParm) R.Result {
 	data := make(map[string]interface{})
 
 	if param.Status != "" {
@@ -563,7 +572,7 @@ func ChangeUserStatus(param SysUserParm) R.Result {
 	}
 
 	//等价于: UPDATE `foods` SET `price` = '35', `stock` = '0'  WHERE (user_id = '2')
-	err2 := mysql.MysqlDb().Model(&SysUser{}).Where("id = ?", param.UserId).Updates(data)
+	err2 := tenant.DB(ctx).Model(&SysUser{}).Where("id = ?", param.UserId).Updates(data)
 	if err2.Error != nil {
 		return R.ReturnFailMsg("修改失败")
 	}
@@ -571,7 +580,7 @@ func ChangeUserStatus(param SysUserParm) R.Result {
 	return R.ReturnSuccess("修改成功")
 }
 
-func ResetPwd(param SysUserParm) R.Result {
+func ResetPwd(ctx context.Context, param SysUserParm) R.Result {
 	data := make(map[string]interface{})
 
 	if param.Password != "" {
@@ -580,7 +589,7 @@ func ResetPwd(param SysUserParm) R.Result {
 	}
 
 	//等价于: UPDATE `foods` SET `price` = '35', `stock` = '0'  WHERE (user_id = '2')
-	err2 := mysql.MysqlDb().Model(&SysUser{}).Where("id = ?", param.UserId).Updates(data)
+	err2 := tenant.DB(ctx).Model(&SysUser{}).Where("id = ?", param.UserId).Updates(data)
 	if err2.Error != nil {
 		return R.ReturnFailMsg("修改失败")
 	}

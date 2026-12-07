@@ -11,7 +11,7 @@ import (
 	"github.com/x-thooh/thooh-admin/common/r"
 	"github.com/x-thooh/thooh-admin/common/utils"
 	"github.com/x-thooh/thooh-admin/modules/sys/actor"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -22,7 +22,7 @@ func Get(c *gin.Context) {
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
 	var list []SysOrg
 	// 1. 构建基础查询
-	queryDB := mysql.MysqlDb().Model(&SysOrg{})
+	queryDB := tenant.DB(c.Request.Context()).Model(&SysOrg{})
 	//if name != "" {
 	//	queryDB = queryDB.Where("name LIKE ?", "%"+name+"%")
 	//}
@@ -45,7 +45,7 @@ func Get(c *gin.Context) {
 func GetTree(c *gin.Context) {
 	var sql = "select id,name,pid from sys_org"
 	var list []r.Stree
-	err := mysql.MysqlDb().Raw(sql).Scan(&list).Error
+	err := tenant.DB(c.Request.Context()).Raw(sql).Scan(&list).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -57,7 +57,7 @@ func GetTree(c *gin.Context) {
 func GetInfo(c *gin.Context) {
 	id := c.Param("id")
 	var main SysOrg
-	mysql.MysqlDb().First(&main, "id = ?", id)
+	tenant.DB(c.Request.Context()).First(&main, "id = ?", id)
 	if main.Id == "" {
 		c.JSON(http.StatusOK, R.ReturnFailMsg("未找到记录"))
 		return
@@ -74,7 +74,7 @@ func Post(c *gin.Context) {
 	main.Id = utils.NextIdStr()
 	main.Crtim = timex.Time(time.Now())
 	main.Uptim = main.Crtim
-	err := mysql.MysqlDb().Create(&main).Error
+	err := tenant.DB(c.Request.Context()).Create(&main).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -83,7 +83,7 @@ func Post(c *gin.Context) {
 	sysActor.Id = main.Id
 	sysActor.Name = main.Name
 	sysActor.Type = 1
-	err = mysql.MysqlDb().Create(&sysActor).Error
+	err = tenant.DB(c.Request.Context()).Create(&sysActor).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -99,12 +99,12 @@ func Put(c *gin.Context) {
 		return
 	}
 	main.Uptim = timex.Time(time.Now())
-	err := mysql.MysqlDb().Select("*").Omit("crtim,cruid").Updates(&main).Error
+	err := tenant.DB(c.Request.Context()).Select("*").Omit("crtim,cruid").Updates(&main).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
 	}
-	mysql.MysqlDb().Model(&actor.SysActor{}).Where("id = ?", main.Id).Update("name", main.Name)
+	tenant.DB(c.Request.Context()).Model(&actor.SysActor{}).Where("id = ?", main.Id).Update("name", main.Name)
 	c.JSON(http.StatusOK, r.Ok(main.Id))
 
 }
@@ -113,7 +113,7 @@ func Delete(c *gin.Context) {
 	var ids = c.Param("ids")
 	arr := strings.Split(ids, ",")
 	for i := 0; i < len(arr); i++ {
-		err := mysql.MysqlDb().Where("id = ?", arr[i]).Delete(&SysOrg{}).Error
+		err := tenant.DB(c.Request.Context()).Where("id = ?", arr[i]).Delete(&SysOrg{}).Error
 		if err != nil {
 			R.FailErr(c, err)
 			return

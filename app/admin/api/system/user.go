@@ -17,7 +17,6 @@ import (
 	"github.com/x-thooh/thooh-admin/app/core/utils/jwt"
 	"github.com/x-thooh/thooh-admin/common/config"
 	"github.com/x-thooh/thooh-admin/pkg/cache/redisCache"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
 	"github.com/x-thooh/thooh-admin/pkg/tenant"
 
 	"github.com/gin-gonic/gin"
@@ -29,16 +28,16 @@ import (
 func LoginHandler(context *gin.Context) {
 	var param system.LoginParam
 	if err := context.ShouldBind(&param); err != nil {
-		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，参数为空", false)
+		monitor.LoginInfoAdd(context.Request.Context(), clientMeta(context), param, "登录失败，参数为空", false)
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
 	if !loginBeforeCheck(param, context) {
 		return
 	}
-	isExist := system.IsExistUser(tenant.FromRequest(context), param.UserName)
+	isExist := system.IsExistUser(context.Request.Context(), tenant.FromRequest(context), param.UserName)
 	if !isExist {
-		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，用户不存在", false)
+		monitor.LoginInfoAdd(context.Request.Context(), clientMeta(context), param, "登录失败，用户不存在", false)
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "用户不存在",
 			"code": http.StatusInternalServerError,
@@ -49,12 +48,12 @@ func LoginHandler(context *gin.Context) {
 }
 func loginBeforeCheck(param system.LoginParam, context *gin.Context) bool {
 	// 验证码验证
-	var captchaEnabled = SelectCaptchaEnabled()
+	var captchaEnabled = SelectCaptchaEnabled(context.Request.Context())
 	if !captchaEnabled {
 		return false
 	}
 	isVerify := utils2.VerifyCaptcha(param.Uuid, param.Code)
-	monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，验证码错误", false)
+	monitor.LoginInfoAdd(context.Request.Context(), clientMeta(context), param, "登录失败，验证码错误", false)
 	if !isVerify {
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "请输入正确的验证码",
@@ -68,9 +67,9 @@ func loginBeforeCheck(param system.LoginParam, context *gin.Context) bool {
 func findUser(param system.LoginParam, context *gin.Context) {
 	var loginName = param.UserName
 	var pass = param.Password
-	var user = system.FindUserByName(tenant.FromRequest(context), loginName)
-	if user.UserId == "" {
-		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，用户不存在", false)
+	user, err := system.FindUserByName(context.Request.Context(), tenant.FromRequest(context), loginName)
+	if err != nil || user.UserId == "" {
+		monitor.LoginInfoAdd(context.Request.Context(), clientMeta(context), param, "登录失败，用户不存在", false)
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "用户不存在",
 			"code": http.StatusInternalServerError,
@@ -78,14 +77,14 @@ func findUser(param system.LoginParam, context *gin.Context) {
 		return
 	}
 	if !user.Status { // avtag=0 表示停用
-		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，账号已停用", false)
+		monitor.LoginInfoAdd(context.Request.Context(), clientMeta(context), param, "登录失败，账号已停用", false)
 		context.JSON(http.StatusOK, R.ReturnFailMsg("账号已停用"))
 		return
 	}
 	// 验证密码错误次数
 	count := cache.GetPasswordTryCount(tenant.FromRequest(context), param.UserName)
 	if count >= config.UserPassword.MaxRetryCount {
-		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，用户密码错误最大次数", false)
+		monitor.LoginInfoAdd(context.Request.Context(), clientMeta(context), param, "登录失败，用户密码错误最大次数", false)
 		context.JSON(http.StatusOK, R.ReturnFailMsg("登录失败，用户密码错误最大次数，请过稍后再试"))
 		return
 	}
@@ -93,7 +92,7 @@ func findUser(param system.LoginParam, context *gin.Context) {
 	if !utils2.PasswordVerify(pass, user.Password) {
 		count++
 		cache.SetPasswordTryCount(tenant.FromRequest(context), param.UserName, count)
-		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，密码错误", false)
+		monitor.LoginInfoAdd(context.Request.Context(), clientMeta(context), param, "登录失败，密码错误", false)
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "登录失败，密码错误",
 			"code": http.StatusInternalServerError,
@@ -104,13 +103,13 @@ func findUser(param system.LoginParam, context *gin.Context) {
 	}
 	newUUID, _ := uuid.NewUUID()
 	tokenId := newUUID.String()
-	dept := system.GetDeptInfo(user.DeptId)
+	dept := system.GetDeptInfo(context.Request.Context(), user.DeptId)
 	userAgent := context.Request.Header.Get("User-Agent")
 	os := useragent.GetOsName(userAgent)
 	browser := useragent.GetBrowserName(userAgent)
 	tokenString, err := jwt.CreateToken(user.UserName, user.UserId, user.DeptId, newUUID.String())
 	if err != nil {
-		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，"+err.Error(), false)
+		monitor.LoginInfoAdd(context.Request.Context(), clientMeta(context), param, "登录失败，"+err.Error(), false)
 		context.JSON(http.StatusOK, R.ReturnFailMsg("登录失败"))
 		return
 	}
@@ -130,12 +129,12 @@ func findUser(param system.LoginParam, context *gin.Context) {
 	})
 	err = redisCache.NewRedisCache().Put(constants.LoginCacheKey+newUUID.String(), string(loginUser), time.Duration(config.Jwt.JwtTtl)*time.Second)
 	if err != nil {
-		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，"+err.Error(), false)
+		monitor.LoginInfoAdd(context.Request.Context(), clientMeta(context), param, "登录失败，"+err.Error(), false)
 		context.JSON(http.StatusOK, R.ReturnFailMsg("登录失败"))
 		return
 	}
 	// 登录日志
-	monitor.LoginInfoAdd(clientMeta(context), param, "登录成功", true)
+	monitor.LoginInfoAdd(context.Request.Context(), clientMeta(context), param, "登录成功", true)
 	context.JSON(http.StatusOK, gin.H{
 		"msg":   "登录成功",
 		"code":  http.StatusOK,
@@ -145,10 +144,10 @@ func findUser(param system.LoginParam, context *gin.Context) {
 
 func GetInfoHandler(context *gin.Context) {
 	userId, _ := context.Get("userId")
-	var user = system.FindUserById(userId)
-	roles := system.GetRolePermission(user)
-	permissions := system.GetMenuPermission(user)
-	dept := system.GetDeptInfo(user.DeptId)
+	var user = system.FindUserById(context.Request.Context(), userId)
+	roles := system.GetRolePermission(context.Request.Context(), user)
+	permissions := system.GetMenuPermission(context.Request.Context(), user)
+	dept := system.GetDeptInfo(context.Request.Context(), user.DeptId)
 	context.JSON(http.StatusOK, gin.H{
 		"msg":  "获取成功",
 		"code": http.StatusOK,
@@ -179,7 +178,7 @@ func LogoutHandler(context *gin.Context) {
 
 // CaptchaImageHandler 验证码 输出
 func CaptchaImageHandler(context *gin.Context) {
-	var captchaEnabled = SelectCaptchaEnabled()
+	var captchaEnabled = SelectCaptchaEnabled(context.Request.Context())
 	if captchaEnabled {
 		id, b64s, err := utils2.CreateImageCaptcha()
 		if err != nil {
@@ -205,7 +204,7 @@ func CaptchaImageHandler(context *gin.Context) {
 // UpdatePwdHandler 修改密码
 func UpdatePwdHandler(context *gin.Context) {
 	userId, _ := context.Get("userId")
-	var Password = system.FindUserPassWordById(userId)
+	var Password = system.FindUserPassWordById(context.Request.Context(), userId)
 	// 没有这个，下面的为空很奇怪
 	context.DefaultPostForm("newPassword", "")
 	from := context.Request.Form
@@ -236,7 +235,7 @@ func UpdatePwdHandler(context *gin.Context) {
 			return
 		}
 		// 更新 密码
-		system.UploadUserPassWord(userId, passString)
+		system.UploadUserPassWord(context.Request.Context(), userId, passString)
 		context.JSON(http.StatusOK, R.ReturnSuccess("修改密码成功"))
 	} else {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("旧密码错误"))
@@ -248,7 +247,7 @@ func UpdatePwdHandler(context *gin.Context) {
 func ProfileHandler(context *gin.Context) {
 	userId, _ := context.Get("userId")
 	var user system.SysUser
-	err1 := mysql.MysqlDb().Where("id = ?", userId).First(&user)
+	err1 := tenant.DB(context.Request.Context()).Where("id = ?", userId).First(&user)
 
 	if err1.Error != nil {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("未找到用户"))
@@ -266,8 +265,8 @@ func ProfileHandler(context *gin.Context) {
 			"sex":         user.Sex,
 			"createTime":  user.CreateTime.Format(constants.TimeFormat),
 		},
-		"roleGroup": system.SelectRolesByUserName(user.UserName), // 目前暂时没有用
-		"postGroup": system.SelectUserPostGroup(user.UserName),   // 目前暂时没有用
+		"roleGroup": system.SelectRolesByUserName(context.Request.Context(), user.UserName), // 目前暂时没有用
+		"postGroup": system.SelectUserPostGroup(context.Request.Context(), user.UserName),   // 目前暂时没有用
 	})
 }
 
@@ -279,7 +278,7 @@ func PostProfileHandler(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	var result = system.EditProfileUserInfo(utils2.GetInterfaceToStr(userId), param)
+	var result = system.EditProfileUserInfo(context.Request.Context(), utils2.GetInterfaceToStr(userId), param)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -287,7 +286,7 @@ func PostProfileHandler(context *gin.Context) {
 func AvatarHandler(context *gin.Context) {
 	userId, _ := context.Get("userId")
 	var user system.SysUser
-	err1 := mysql.MysqlDb().Where("id = ?", userId).First(&user)
+	err1 := tenant.DB(context.Request.Context()).Where("id = ?", userId).First(&user)
 
 	if err1.Error != nil {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("未找到用户"))
@@ -317,7 +316,7 @@ func AvatarHandler(context *gin.Context) {
 	}
 
 	// 更新 头像
-	err2 := mysql.MysqlDb().Model(&user).Update("avatar", "/profile/"+file.Filename)
+	err2 := tenant.DB(context.Request.Context()).Model(&user).Update("avatar", "/profile/"+file.Filename)
 	if err2.Error != nil {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("上传图片异常，请联系管理员"))
 		return
@@ -359,7 +358,7 @@ func ListUser(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	context.JSON(http.StatusOK, system.SelectUserList(param, true))
+	context.JSON(http.StatusOK, system.SelectUserList(context.Request.Context(), param, true))
 }
 
 func ExportExport(context *gin.Context) {
@@ -389,7 +388,7 @@ func ExportExport(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	var data1 = system.SelectUserParmList(param, true)
+	var data1 = system.SelectUserParmList(context.Request.Context(), param, true)
 	var list = data1.Rows.([]system.SysUserExcel)
 
 	//定义首行标题
@@ -551,7 +550,7 @@ func ImportUserData(context *gin.Context) {
 		return
 	}
 
-	var error, message = system.ImportUserData(tenant.FromRequest(context), users, updateSupport)
+	var error, message = system.ImportUserData(context.Request.Context(), tenant.FromRequest(context), users, updateSupport)
 
 	if error == "" {
 		context.JSON(http.StatusOK, R.ReturnSuccess(message))
@@ -643,16 +642,16 @@ func GetUserInfo(context *gin.Context) {
 		userIdStr = userId
 	}
 
-	system.CheckUserDataScope(userId, userIdStr)
+	system.CheckUserDataScope(context.Request.Context(), userId, userIdStr)
 
-	user := system.FindUserById(userIdStr)
+	user := system.FindUserById(context.Request.Context(), userIdStr)
 
 	var roles []system.SysRoles
 	var roleIds []int
 	// 登录者的权限
-	roles = system.SelectRolePermissionByUserId(userId)
+	roles = system.SelectRolePermissionByUserId(context.Request.Context(), userId)
 
-	posts := system.SelectSysPostList(tools.SearchTableDataParam{
+	posts := system.SelectSysPostList(context.Request.Context(), tools.SearchTableDataParam{
 		Other: system.SysPost{},
 	}, false).Rows
 
@@ -665,8 +664,8 @@ func GetUserInfo(context *gin.Context) {
 	}
 	// 判断当期是否为管理员
 	if userIdStr != "" {
-		postIds := system.SelectPostListByUserId(userIdStr)
-		roles2 := system.SelectRolePermissionByUserId(userIdStr)
+		postIds := system.SelectPostListByUserId(context.Request.Context(), userIdStr)
+		roles2 := system.SelectRolePermissionByUserId(context.Request.Context(), userIdStr)
 		for _, sysRoles := range roles2 {
 			roleIds = append(roleIds, sysRoles.RoleId)
 		}
@@ -685,7 +684,7 @@ func SaveUser(context *gin.Context) {
 		return
 	}
 	var username = user.UserName
-	if system.IsExistUser(tenant.FromRequest(context), username) {
+	if system.IsExistUser(context.Request.Context(), tenant.FromRequest(context), username) {
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "用户名已存在",
 			"code": http.StatusInternalServerError,
@@ -693,7 +692,7 @@ func SaveUser(context *gin.Context) {
 		return
 	}
 	var phonenumber = user.Phonenumber
-	if system.IsExistUserByPhoneNumber(tenant.FromRequest(context), phonenumber) {
+	if system.IsExistUserByPhoneNumber(context.Request.Context(), tenant.FromRequest(context), phonenumber) {
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "手机号已存在",
 			"code": http.StatusInternalServerError,
@@ -701,7 +700,7 @@ func SaveUser(context *gin.Context) {
 		return
 	}
 	var email = user.Email
-	if system.IsExistUserByEmail(tenant.FromRequest(context), email) {
+	if system.IsExistUserByEmail(context.Request.Context(), tenant.FromRequest(context), email) {
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "邮箱已存在",
 			"code": http.StatusInternalServerError,
@@ -710,13 +709,13 @@ func SaveUser(context *gin.Context) {
 	}
 	var password = user.Password
 	var pwd, _ = utils2.PasswordHash(password)
-	var user1 = system.FindUserById(userId)
+	var user1 = system.FindUserById(context.Request.Context(), userId)
 	user.CreateBy = user1.UserName
 	user.CreateTime = time.Now()
 	user.Password = pwd
 
 	/*用户名、手机号、邮箱不能重复验证*/
-	var message = system.SaveUser(user)
+	var message = system.SaveUser(context.Request.Context(), user)
 	context.JSON(http.StatusOK, gin.H{
 		"msg":  "操作成功",
 		"code": http.StatusOK,
@@ -736,12 +735,12 @@ func UploadUser(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	var user = system.FindUserById(userId)
-	var userSql = system.FindUserById(uId)
+	var user = system.FindUserById(context.Request.Context(), userId)
+	var userSql = system.FindUserById(context.Request.Context(), uId)
 
 	var username = userParm.UserName
 	// WHY: 原判断取反了——「不存在」时才报已存在，导致改任何一项都被拦（审计实测）
-	if system.IsExistUser(tenant.FromRequest(context), username) {
+	if system.IsExistUser(context.Request.Context(), tenant.FromRequest(context), username) {
 		if userSql.UserName != username {
 			context.JSON(http.StatusOK, gin.H{
 				"msg":  "用户名:" + username + "已存在",
@@ -752,7 +751,7 @@ func UploadUser(context *gin.Context) {
 	}
 	var phonenumber = userParm.Phonenumber
 	// WHY: 原判断取反了——「不存在」时才报已存在，导致改任何一项都被拦（审计实测）
-	if system.IsExistUserByPhoneNumber(tenant.FromRequest(context), phonenumber) {
+	if system.IsExistUserByPhoneNumber(context.Request.Context(), tenant.FromRequest(context), phonenumber) {
 		if userSql.Phonenumber != phonenumber {
 			context.JSON(http.StatusOK, gin.H{
 				"msg":  "手机号:" + phonenumber + "已存在",
@@ -763,7 +762,7 @@ func UploadUser(context *gin.Context) {
 	}
 	var email = userParm.Email
 	// WHY: 原判断取反了——「不存在」时才报已存在，导致改任何一项都被拦（审计实测）
-	if system.IsExistUserByEmail(tenant.FromRequest(context), email) {
+	if system.IsExistUserByEmail(context.Request.Context(), tenant.FromRequest(context), email) {
 		if userSql.Email != email {
 			context.JSON(http.StatusOK, gin.H{
 				"msg":  "邮箱:" + email + "已存在",
@@ -774,7 +773,7 @@ func UploadUser(context *gin.Context) {
 	}
 	userParm.UpdateBy = user.UserName
 	userParm.UpdateTime = time.Now()
-	system.UploadUser(userParm)
+	system.UploadUser(context.Request.Context(), userParm)
 	context.JSON(http.StatusOK, gin.H{
 		"msg":  "操作成功",
 		"code": http.StatusOK,
@@ -783,7 +782,7 @@ func UploadUser(context *gin.Context) {
 
 func DeleteUserById(context *gin.Context) {
 	var userIds = context.Param("userIds")
-	context.JSON(http.StatusOK, system.DeleteUser(utils2.SplitStr(userIds)))
+	context.JSON(http.StatusOK, system.DeleteUser(context.Request.Context(), utils2.SplitStr(userIds)))
 }
 
 // 重设密码
@@ -794,7 +793,7 @@ func ResetPwd(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	result := system.ResetPwd(user)
+	result := system.ResetPwd(context.Request.Context(), user)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -808,7 +807,7 @@ func ChangeUserStatus(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("管理员数据不开操作"))
 		return
 	}
-	result := system.ChangeUserStatus(user)
+	result := system.ChangeUserStatus(context.Request.Context(), user)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -819,12 +818,12 @@ func GetAuthUserRole(context *gin.Context) {
 	// 登录者的权限
 	var roles []system.SysRoles
 	if system.IsAdminById(uId) {
-		roles = system.SelectRolePermissionByUserId(uId)
+		roles = system.SelectRolePermissionByUserId(context.Request.Context(), uId)
 	} else {
-		roles = system.SelectRolePermissionByUserId(userIdStr)
+		roles = system.SelectRolePermissionByUserId(context.Request.Context(), userIdStr)
 	}
 
-	user := system.FindUserById(userIdStr) // WHy: sys_user.id 是 varchar，不能用 Atoi 出来的 int
+	user := system.FindUserById(context.Request.Context(), userIdStr) // WHy: sys_user.id 是 varchar，不能用 Atoi 出来的 int
 
 	context.JSON(http.StatusOK, gin.H{
 		"msg":   "操作成功",
@@ -838,14 +837,14 @@ func PutAuthUser(context *gin.Context) {
 	uIdStr, _ := context.GetQuery("userId")
 	roleIds, _ := context.GetQuery("roleIds")
 	uIds := []string{uIdStr}
-	system.DeleteRolesByUser(uIds)
-	result := system.InsertRolesByUser(uIdStr, utils2.Split(roleIds))
+	system.DeleteRolesByUser(context.Request.Context(), uIds)
+	result := system.InsertRolesByUser(context.Request.Context(), uIdStr, utils2.Split(roleIds))
 	context.JSON(http.StatusOK, result)
 }
 
 // 登录获取菜单
 func GetUserDeptTree(context *gin.Context) {
-	var list = system.GetUserDeptTree()
+	var list = system.GetUserDeptTree(context.Request.Context())
 	context.JSON(http.StatusOK, R.ReturnSuccess(list))
 }
 

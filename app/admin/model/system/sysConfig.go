@@ -1,12 +1,13 @@
 package system
 
 import (
+	"context"
 	"time"
 
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
 	utils2 "github.com/x-thooh/thooh-admin/app/core/utils"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 )
 
 type SysConfig struct {
@@ -27,7 +28,7 @@ func (SysConfig) TableName() string {
 	return "sys_config"
 }
 
-func SelectConfigList(params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
+func SelectConfigList(ctx context.Context, params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
 	sysRoles := params.Other.(SysConfig)
@@ -35,7 +36,7 @@ func SelectConfigList(params tools.SearchTableDataParam, isPage bool) tools.Tabl
 	var total int64
 	var rows []SysConfig
 
-	var db = mysql.MysqlDb().Model(&rows)
+	var db = tenant.DB(ctx).Model(&rows)
 
 	var configId = sysRoles.ConfigId
 	if configId != 0 {
@@ -81,9 +82,9 @@ func SelectConfigList(params tools.SearchTableDataParam, isPage bool) tools.Tabl
 	}
 }
 
-func SelectConfig(config SysConfig) SysConfig {
+func SelectConfig(ctx context.Context, config SysConfig) SysConfig {
 	var result SysConfig
-	var dbg = mysql.MysqlDb().Model(&result)
+	var dbg = tenant.DB(ctx).Model(&result)
 	var configId = config.ConfigId
 	if configId != 0 {
 		dbg.Where("id = ?", configId)
@@ -99,29 +100,29 @@ func SelectConfig(config SysConfig) SysConfig {
 	return result
 }
 
-func GetConfigInfo(configId interface{}) SysConfig {
+func GetConfigInfo(ctx context.Context, configId interface{}) SysConfig {
 	/*方式一*/
 	//var sql = "select config_id, config_name, config_key, config_value, config_type, create_by, create_time, update_by, update_time, remark from sys_config where id = ?"
 	var config SysConfig
-	//mysql.MysqlDb().Raw(sql, configId).Find(&config)
+	//tenant.DB(ctx).Raw(sql, configId).Find(&config)
 	/*方式二*/
-	err := mysql.MysqlDb().Where("id = ?", configId).First(&config).Error
+	err := tenant.DB(ctx).Where("id = ?", configId).First(&config).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return config
 }
 
-func SaveConfig(config SysConfig) R.Result {
+func SaveConfig(ctx context.Context, config SysConfig) R.Result {
 	/*参数键名是否存在*/
-	var keyCount = checkConfigKeyUnique(config.ConfigKey)
+	var keyCount = checkConfigKeyUnique(ctx, config.ConfigKey)
 	if keyCount > 0 {
 		return R.ReturnFailMsg("新增参数'" + config.ConfigName + "'失败，参数键名已存在")
 	}
 	if config.ConfigId == 0 {
 		config.ConfigId = int(utils2.NextIntId())
 	}
-	err := mysql.MysqlDb().Model(&SysConfig{}).Create(&config).Error
+	err := tenant.DB(ctx).Model(&SysConfig{}).Create(&config).Error
 	if err == nil {
 		return R.ReturnSuccess("操作成功")
 	} else {
@@ -129,26 +130,26 @@ func SaveConfig(config SysConfig) R.Result {
 	}
 }
 
-func checkConfigKeyUnique(configKey string) int64 {
+func checkConfigKeyUnique(ctx context.Context, configKey string) int64 {
 	var keyCount int64
-	err := mysql.MysqlDb().Model(&SysConfig{}).Where("kenam = ?", configKey).Count(&keyCount).Error
+	err := tenant.DB(ctx).Model(&SysConfig{}).Where("kenam = ?", configKey).Count(&keyCount).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return keyCount
 }
 
-func SelectConfigByKey(configKey string) string {
+func SelectConfigByKey(ctx context.Context, configKey string) string {
 	var config SysConfig
-	err := mysql.MysqlDb().Where("kenam = ?", configKey).First(&config).Error
+	err := tenant.DB(ctx).Where("kenam = ?", configKey).First(&config).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return config.ConfigValue
 }
 
-func EditConfig(config SysConfig) R.Result {
-	err := mysql.MysqlDb().Updates(&config).Error
+func EditConfig(ctx context.Context, config SysConfig) R.Result {
+	err := tenant.DB(ctx).Updates(&config).Error
 	if err == nil {
 		return R.ReturnSuccess("操作成功")
 	} else {
@@ -156,17 +157,17 @@ func EditConfig(config SysConfig) R.Result {
 	}
 }
 
-func DelConfig(configIds string) R.Result {
+func DelConfig(ctx context.Context, configIds string) R.Result {
 	var ids = utils2.Split(configIds)
 	for i := 0; i < len(ids); i++ {
 		id := ids[i]
-		DelConfigById(id)
+		DelConfigById(ctx, id)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func DelConfigById(configId int) {
-	err := mysql.MysqlDb().Where("id = ?", configId).Delete(&SysConfig{}).Error
+func DelConfigById(ctx context.Context, configId int) {
+	err := tenant.DB(ctx).Where("id = ?", configId).Delete(&SysConfig{}).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}

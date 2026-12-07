@@ -1,13 +1,14 @@
 package system
 
 import (
+	"context"
 	"github.com/x-thooh/thooh-admin/common/json/bitx"
 	"time"
 
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
 	"github.com/x-thooh/thooh-admin/app/core/utils"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 )
 
 // SysDept model：数据库字段
@@ -60,7 +61,7 @@ type SysDeptDto struct {
 }
 
 // 分页查询
-func GetDeptList(params tools.SearchTableDataParam, isPaging bool) ([]SysDeptResult, int64) {
+func GetDeptList(ctx context.Context, params tools.SearchTableDataParam, isPaging bool) ([]SysDeptResult, int64) {
 	var total int64
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
@@ -68,7 +69,7 @@ func GetDeptList(params tools.SearchTableDataParam, isPaging bool) ([]SysDeptRes
 	dept := params.Other.(SysDept)
 
 	var list []SysDeptResult
-	var db = mysql.MysqlDb().Model(&[]SysDept{})
+	var db = tenant.DB(ctx).Model(&[]SysDept{})
 
 	var deptId = dept.DeptId
 	if deptId != "" {
@@ -107,29 +108,29 @@ func GetDeptList(params tools.SearchTableDataParam, isPaging bool) ([]SysDeptRes
 	return list, total
 }
 
-func GetDeptInfo(deptId string) SysDept {
+func GetDeptInfo(ctx context.Context, deptId string) SysDept {
 	var dept SysDept
-	err := mysql.MysqlDb().Where("id = ?", deptId).First(&dept).Error
+	err := tenant.DB(ctx).Where("id = ?", deptId).First(&dept).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return dept
 }
 
-func SaveDept(sysDept SysDept) R.Result {
+func SaveDept(ctx context.Context, sysDept SysDept) R.Result {
 	sysDept.DelFlag = "0"
 	if sysDept.DeptId == "" {
 		sysDept.DeptId = utils.NextStrId("o")
 	}
-	err := mysql.MysqlDb().Model(&sysDept).Create(&sysDept).Error
+	err := tenant.DB(ctx).Model(&sysDept).Create(&sysDept).Error
 	if err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func UpDataDept(sysDept SysDept) R.Result {
-	err := mysql.MysqlDb().Updates(&sysDept).Error
+func UpDataDept(ctx context.Context, sysDept SysDept) R.Result {
+	err := tenant.DB(ctx).Updates(&sysDept).Error
 	if err != nil {
 		return R.FailResult(err)
 	}
@@ -137,7 +138,7 @@ func UpDataDept(sysDept SysDept) R.Result {
 }
 
 /*单个删除*/
-func DeleteDept(deptId string) R.Result {
+func DeleteDept(ctx context.Context, deptId string) R.Result {
 	//if (deptService.hasChildByDeptId(deptId))
 	//        {
 	//            return AjaxResult.error("存在下级部门,不允许删除");
@@ -147,7 +148,7 @@ func DeleteDept(deptId string) R.Result {
 	//            return AjaxResult.error("部门存在用户,不允许删除");
 	//        }
 	//是否有数据权限
-	err := mysql.MysqlDb().Where("id = ?", deptId).Delete(&SysDept{}).Error
+	err := tenant.DB(ctx).Where("id = ?", deptId).Delete(&SysDept{}).Error
 	if err != nil {
 		return R.FailResult(err)
 	}
@@ -160,10 +161,10 @@ type TreeSelect struct {
 	Children []TreeSelect `json:"children"`
 }
 
-func SelectDeptTreeList() []TreeSelect {
+func SelectDeptTreeList(ctx context.Context) []TreeSelect {
 	var deptResults []TreeSelect
 	var depts []SysDept
-	err := mysql.MysqlDb().Order("pid, ornum").Find(&depts).Error
+	err := tenant.DB(ctx).Order("pid, ornum").Find(&depts).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}

@@ -49,7 +49,7 @@ func getListLoginLog(context *gin.Context) ([]monitor.SysLogininfor, int64) {
 			EndTime:   endTime,
 		},
 	}
-	return monitor.SelectLogininforList(param)
+	return monitor.SelectLogininforList(context.Request.Context(), param)
 }
 
 func ExportHandler(context *gin.Context) {
@@ -142,12 +142,12 @@ func ExportHandler(context *gin.Context) {
 
 func DeleteByIdHandler(context *gin.Context) {
 	var operId = context.Param("infoIds")
-	var result = monitor.DelectLoginlog(utils.Split(operId))
+	var result = monitor.DelectLoginlog(context.Request.Context(), utils.Split(operId))
 	context.JSON(http.StatusOK, result)
 }
 
 func CleanHandler(context *gin.Context) {
-	monitor.ClearLoginlog()
+	monitor.ClearLoginlog(context.Request.Context())
 	context.JSON(http.StatusOK, gin.H{
 		"msg":  "操作成功",
 		"code": http.StatusOK,

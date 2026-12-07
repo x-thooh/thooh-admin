@@ -26,7 +26,7 @@ func Recover(context *gin.Context) {
 				res = R.ReturnFailMsg("系统异常，请联系管理员")
 			}
 			data, _ := json.Marshal(res)
-			monitor.SysOperLog.AddSysOperLog(context, string(data))
+			monitor.SysOperLog.AddSysOperLog(context.Request.Context(), context, string(data))
 			context.JSON(http.StatusOK, res)
 			//终止后续接口调用，不加的话recover到异常后，还会继续执行接口里后续代码
 			context.Abort()

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 	"io/ioutil"
 	"log"
 	"net/http"
@@ -12,7 +13,6 @@ import (
 	"github.com/x-thooh/thooh-admin/common/json/boolx"
 	"github.com/x-thooh/thooh-admin/common/json/timex"
 	"github.com/x-thooh/thooh-admin/common/utils"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
 
 	"github.com/gin-gonic/gin"
 	useragent "github.com/wenlng/go-user-agent"
@@ -40,7 +40,7 @@ func Insert(c *gin.Context, username string, message string, loginSucess bool) {
 	//Clkey    string     `json:"clkey" gorm:"type:varchar(32)"`    //客户端key
 	//Detyp    string     `json:"detyp" gorm:"type:varchar(8)"`     //设备类型
 
-	err := mysql.MysqlDb().Create(&entry).Error
+	err := tenant.DB(c.Request.Context()).Create(&entry).Error
 	if err != nil {
 		// 登录日志写失败不应影响登录结果，只记一行
 		log.Printf("登录日志写入失败: %v", err)

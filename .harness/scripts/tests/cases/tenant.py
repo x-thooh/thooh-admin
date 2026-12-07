@@ -1,0 +1,59 @@
+"""tenant：业务 DB 访问的唯一入口。
+
+夹具是一棵只有 `app/` 与 `modules/` 的假仓库。TEN002 的违规样本是「直调全局句柄」，
+正对照是「走 tenant.DB(ctx)」。另造一条测试文件样本：测试代码不计入，否则加一个
+带 MysqlDb 的测试就会把棘轮数抬起来。
+"""
+
+from scopes import tenant as sc_tenant
+from support import codes_of, ctx_for, new_root
+
+NAME = "tenant"
+
+BAD = '''package api
+
+import "github.com/x-thooh/thooh-admin/pkg/mysql"
+
+func List() {
+	_ = mysql.MysqlDb().Find(nil)
+	_ = mysql.MysqlDb().First(nil)
+}
+'''
+
+GOOD = '''package api
+
+import "context"
+
+func List(ctx context.Context) {
+	_ = tenant.DB(ctx)
+}
+'''
+
+TEST_FILE = '''package api
+
+import "github.com/x-thooh/thooh-admin/pkg/mysql"
+
+func helper() {
+	_ = mysql.MysqlDb()
+}
+'''
+
+
+def codes_for(files):
+    root = new_root(files)
+    out = []
+    sc_tenant.run(ctx_for(root), out)
+    return codes_of(out)
+
+
+def cases():
+    return [
+        ("TEN002", "app 下直调全局句柄（两处）",
+         "TEN002" in codes_for({"app/admin/api/x.go": BAD})),
+        ("TEN002", "modules 下直调全局句柄",
+         "TEN002" in codes_for({"modules/sys/user/x.go": BAD})),
+        ("TEN00n", "正对照：走 tenant.DB(ctx) 的代码不报",
+         bool(codes_for({"app/admin/api/x.go": GOOD}))),
+        ("TEN00m", "正对照：测试文件里的直调不报（不算棘轮）",
+         bool(codes_for({"app/admin/api/x_test.go": TEST_FILE}))),
+    ]

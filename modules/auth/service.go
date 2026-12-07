@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -14,45 +15,47 @@ import (
 	"github.com/x-thooh/thooh-admin/modules/sys/org"
 	"github.com/x-thooh/thooh-admin/modules/sys/user"
 	"github.com/x-thooh/thooh-admin/pkg/cache/redisCache"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 )
 
 // constants.LoginCacheKey 与鉴权中间件（app/core/utils/jwt）共用同一个 redis 键前缀。
 // 键对不上就等于「登录成功但每个受保护请求都认证失败」，所以这里宁可从旧目录引这一个常量。
 // 旧实现退役时把常量搬到 common，这条注释一起删。
 
-func findUser(tid, username string) (user.SysUser, error) {
+func findUser(ctx context.Context, username string) (user.SysUser, error) {
 	var u user.SysUser
 	// avtag 是 dump 里的可用标记；旧那套的 del_flag / status 两列在这张表里不存在
 	// tenant_id 必须先限定：两个租户各有一个 admin 时，不限定就取决于主键顺序
-	err := mysql.MysqlDb().Where("tenant_id = ? AND username = ? AND avtag = 1", tid, username).First(&u).Error
+	tid, _ := tenant.FromContext(ctx)
+	err := tenant.DB(ctx).Where("tenant_id = ? AND username = ? AND avtag = 1", tid, username).First(&u).Error
 	if err != nil {
 		return u, fmt.Errorf("按用户名 %q 查 sys_user 失败：%w", username, err)
 	}
 	return u, nil
 }
 
-func findUserById(tid, id string) (user.SysUser, error) {
+func findUserById(ctx context.Context, id string) (user.SysUser, error) {
 	var u user.SysUser
-	if err := mysql.MysqlDb().First(&u, "tenant_id = ? AND id = ? AND avtag = 1", tid, id).Error; err != nil {
+	tid, _ := tenant.FromContext(ctx)
+	if err := tenant.DB(ctx).First(&u, "tenant_id = ? AND id = ? AND avtag = 1", tid, id).Error; err != nil {
 		return u, fmt.Errorf("按用户 ID %q 查 sys_user 失败：%w", id, err)
 	}
 	return u, nil
 }
 
-func findOrg(orgId string) *org.SysOrg {
+func findOrg(ctx context.Context, orgId string) *org.SysOrg {
 	if orgId == "" {
 		return nil
 	}
 	var o org.SysOrg
-	if err := mysql.MysqlDb().First(&o, "id = ?", orgId).Error; err != nil {
+	if err := tenant.DB(ctx).First(&o, "id = ?", orgId).Error; err != nil {
 		return nil
 	}
 	return &o
 }
 
-func findOrgName(orgId string) string {
-	if o := findOrg(orgId); o != nil {
+func findOrgName(ctx context.Context, orgId string) string {
+	if o := findOrg(ctx, orgId); o != nil {
 		return o.Name
 	}
 	return ""
@@ -60,9 +63,9 @@ func findOrgName(orgId string) string {
 
 // captchaEnabled 读不到或读不懂都算「要验证码」：这是失败往安全那一档走，
 // 客户库里少一行配置不该把验证码门悄悄打开。
-func captchaEnabled() bool {
+func captchaEnabled(ctx context.Context) bool {
 	var cfg sysconfig.SysConfig
-	if err := mysql.MysqlDb().First(&cfg, "kenam = ?", "sys.account.captchaEnabled").Error; err != nil {
+	if err := tenant.DB(ctx).First(&cfg, "kenam = ?", "sys.account.captchaEnabled").Error; err != nil {
 		return true
 	}
 	enabled, err := strconv.ParseBool(cfg.Keval)
@@ -105,9 +108,9 @@ type columnRow struct {
 	Value string
 }
 
-func columnValues(sql string, args ...any) ([]string, error) {
+func columnValues(ctx context.Context, sql string, args ...any) ([]string, error) {
 	var rows []columnRow
-	if err := mysql.MysqlDb().Raw(sql, args...).Scan(&rows).Error; err != nil {
+	if err := tenant.DB(ctx).Raw(sql, args...).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	values := make([]string, 0, len(rows))
@@ -122,14 +125,14 @@ func columnValues(sql string, args ...any) ([]string, error) {
 // roleNames 与 permissionCodes 走的是同一条链：参与者（sys_role_actor.aid 就是用户 id）
 // → 可用角色 → 角色授到的菜单/接口。没有「超级管理员」这种代码里的特判：
 // 权限由数据给，dump 里 u1 靠 sys_role_actor(1,'u1') 拿到「管理员」角色。
-func roleNames(userId string) ([]string, error) {
-	return columnValues(`select r.name as value from sys_role r
+func roleNames(ctx context.Context, userId string) ([]string, error) {
+	return columnValues(ctx, `select r.name as value from sys_role r
 		join sys_role_actor ra on ra.rid = r.id
 		where ra.aid = ? and r.avtag = 1 order by r.ornum`, userId)
 }
 
-func permissionCodes(userId string) ([]string, error) {
-	return columnValues(`select distinct a.perm as value from sys_role_actor ra
+func permissionCodes(ctx context.Context, userId string) ([]string, error) {
+	return columnValues(ctx, `select distinct a.perm as value from sys_role_actor ra
 		join sys_role r on r.id = ra.rid and r.avtag = 1
 		join sys_role_api rpa on rpa.rid = r.id
 		join sys_api a on a.id = rpa.aid and a.avtag = 1
@@ -138,7 +141,7 @@ func permissionCodes(userId string) ([]string, error) {
 
 // grantedMenus 返回这个人的角色被授到的所有菜单行（含隐藏的详情页），
 // 目录与页面都要：目录决定树的结构，砍了就只剩一堆孤儿子页。
-func grantedMenus(userId string) ([]menu.SysMenu, error) {
+func grantedMenus(ctx context.Context, userId string) ([]menu.SysMenu, error) {
 	var list []menu.SysMenu
 	sql := `select distinct m.id, m.pid, m.name, m.type, m.icon, m.path, m.param, m.comp, m.ornum,
 	        m.shtag, m.catag, m.outag from sys_menu m
@@ -146,7 +149,7 @@ func grantedMenus(userId string) ([]menu.SysMenu, error) {
 		join sys_role r on r.id = rm.rid and r.avtag = 1
 		join sys_role_actor ra on ra.rid = r.id
 		where ra.aid = ? and m.avtag = 1 order by m.pid, m.ornum`
-	if err := mysql.MysqlDb().Raw(sql, userId).Scan(&list).Error; err != nil {
+	if err := tenant.DB(ctx).Raw(sql, userId).Scan(&list).Error; err != nil {
 		return nil, fmt.Errorf("按用户 ID %q 查授权菜单失败：%w", userId, err)
 	}
 	return list, nil

@@ -1,11 +1,12 @@
 package system
 
 import (
+	"context"
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
 	"github.com/x-thooh/thooh-admin/app/core/utils"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
 	"github.com/x-thooh/thooh-admin/common/json/bitx"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 	"time"
 
 	"gorm.io/gorm"
@@ -30,10 +31,10 @@ func (SysPost) TableName() string {
 	return "sys_post"
 }
 
-func SelectUserPostGroup(userName string) string {
+func SelectUserPostGroup(ctx context.Context, userName string) string {
 	var posts []SysPost
 	var result = ""
-	mysql.MysqlDb().Raw("select p.id as post_id, p.name as post_name, p.label as post_code "+
+	tenant.DB(ctx).Raw("select p.id as post_id, p.name as post_name, p.label as post_code "+
 		"from sys_post p "+
 		"left join sys_post_actor up on up.pid = p.id "+
 		"left join sys_user u on u.id = up.aid "+
@@ -52,7 +53,7 @@ func SelectUserPostGroup(userName string) string {
 }
 
 // 分页查询
-func SelectSysPostList(params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
+func SelectSysPostList(ctx context.Context, params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
 
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
@@ -62,7 +63,7 @@ func SelectSysPostList(params tools.SearchTableDataParam, isPage bool) tools.Tab
 	var total int64
 	var rows []SysPost
 
-	var db = mysql.MysqlDb().Model(&rows)
+	var db = tenant.DB(ctx).Model(&rows)
 
 	var postCode = sysPost.PostCode
 	if postCode != "" {
@@ -99,9 +100,9 @@ func SelectSysPostList(params tools.SearchTableDataParam, isPage bool) tools.Tab
 	}
 }
 
-func SelectPostListByUserId(userId string) []string {
+func SelectPostListByUserId(ctx context.Context, userId string) []string {
 	var result []string
-	mysql.MysqlDb().Raw("select p.id "+
+	tenant.DB(ctx).Raw("select p.id "+
 		"from sys_post p "+
 		"left join sys_post_actor up on up.pid = p.id "+
 		"left join sys_user u on u.id = up.aid "+
@@ -112,8 +113,8 @@ func SelectPostListByUserId(userId string) []string {
 /*
 *添加 岗位和用户关联
  */
-func AddPostByUser(user SysUserParm) {
-	if err := addPostsByUser(mysql.MysqlDb(), user); err != nil {
+func AddPostByUser(ctx context.Context, user SysUserParm) {
+	if err := addPostsByUser(tenant.DB(ctx), user); err != nil {
 		panic(R.FailResult(err))
 	}
 }
@@ -123,8 +124,8 @@ func addPostsByUser(tx *gorm.DB, user SysUserParm) error {
 	return addPostsByUserTx(tx, user.PostIds, user.UserId)
 }
 
-func AddPostListByUser(postIds []string, userId string) {
-	if err := addPostsByUserTx(mysql.MysqlDb(), postIds, userId); err != nil {
+func AddPostListByUser(ctx context.Context, postIds []string, userId string) {
+	if err := addPostsByUserTx(tenant.DB(ctx), postIds, userId); err != nil {
 		panic(R.FailResult(err))
 	}
 }
@@ -145,43 +146,43 @@ func addPostsByUserTx(tx *gorm.DB, postIds []string, userId string) error {
 }
 
 // 删除关联用户
-func DeletePostByUser(userIds []string) {
-	err := mysql.MysqlDb().Exec("delete from sys_post_actor where aid in (?) ", userIds).Error
+func DeletePostByUser(ctx context.Context, userIds []string) {
+	err := tenant.DB(ctx).Exec("delete from sys_post_actor where aid in (?) ", userIds).Error
 	if err != nil {
 		panic(R.ReturnFailMsg("删除部门关联用户失败"))
 	}
 }
 
-func FindPostInfoById(postId string) SysPost {
+func FindPostInfoById(ctx context.Context, postId string) SysPost {
 	var post SysPost
-	err := mysql.MysqlDb().Where("id = ?", postId).First(&post).Error
+	err := tenant.DB(ctx).Where("id = ?", postId).First(&post).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return post
 }
 
-func SavePost(post SysPost) R.Result {
+func SavePost(ctx context.Context, post SysPost) R.Result {
 	if post.PostId == "" {
 		post.PostId = utils.NextStrId("p")
 	}
-	err := mysql.MysqlDb().Model(&SysPost{}).Create(&post).Error
+	err := tenant.DB(ctx).Model(&SysPost{}).Create(&post).Error
 	if err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func EditPost(sysPost SysPost) R.Result {
-	err := mysql.MysqlDb().Updates(&sysPost).Error
+func EditPost(ctx context.Context, sysPost SysPost) R.Result {
+	err := tenant.DB(ctx).Updates(&sysPost).Error
 	if err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func DeletePost(postIds string) R.Result {
-	err := mysql.MysqlDb().Where("id in (?)", utils.Split(postIds)).Delete(&SysPost{}).Error
+func DeletePost(ctx context.Context, postIds string) R.Result {
+	err := tenant.DB(ctx).Where("id in (?)", utils.Split(postIds)).Delete(&SysPost{}).Error
 	if err != nil {
 		return R.FailResult(err)
 	}

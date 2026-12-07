@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"context"
 	"github.com/x-thooh/thooh-admin/app/admin/model/constants"
 	"github.com/x-thooh/thooh-admin/app/admin/model/system"
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
@@ -8,11 +9,11 @@ import (
 )
 
 // InitSysConfigCache 初始化参数配置到redis
-func InitSysConfigCache() {
+func InitSysConfigCache(ctx context.Context) {
 	var param = tools.SearchTableDataParam{
 		Other: system.SysConfig{},
 	}
-	result := system.SelectConfigList(param, false)
+	result := system.SelectConfigList(ctx, param, false)
 	list := result.Rows.([]system.SysConfig)
 	for _, config := range list {
 		SetSysConfigCache(config.ConfigKey, config.ConfigValue)
@@ -20,8 +21,8 @@ func InitSysConfigCache() {
 }
 
 // RefreshSysConfigCache 刷新某个参数配置的所有值
-func RefreshSysConfigCache(configKey string) {
-	config := system.SelectConfigByKey(configKey)
+func RefreshSysConfigCache(ctx context.Context, configKey string) {
+	config := system.SelectConfigByKey(ctx, configKey)
 	SetSysConfigCache(configKey, config)
 }
 

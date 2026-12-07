@@ -1,6 +1,7 @@
 package monitor
 
 import (
+	"context"
 	"github.com/x-thooh/thooh-admin/common/json/bitx"
 	"time"
 
@@ -9,7 +10,7 @@ import (
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
 	utils2 "github.com/x-thooh/thooh-admin/app/core/utils"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 )
 
 type SysJobParam struct {
@@ -61,7 +62,7 @@ func (SysJobLog) TableName() string {
 	return "mon_job_log"
 }
 
-func SelectJobList(params tools.SearchTableDataParam, isPage bool) ([]SysJob, int64) {
+func SelectJobList(ctx context.Context, params tools.SearchTableDataParam, isPage bool) ([]SysJob, int64) {
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
 	sysJob := params.Other.(SysJob)
@@ -72,7 +73,7 @@ func SelectJobList(params tools.SearchTableDataParam, isPage bool) ([]SysJob, in
 	var invokeTarget = sysJob.InvokeTarget
 
 	var total int64
-	db := mysql.MysqlDb().Model(SysJob{})
+	db := tenant.DB(ctx).Model(SysJob{})
 
 	if jobName != "" {
 		db.Where("name like ?", "%"+jobName+"%")
@@ -102,48 +103,48 @@ func SelectJobList(params tools.SearchTableDataParam, isPage bool) ([]SysJob, in
 	return list, total
 }
 
-func FindJobById(jobId string) SysJob {
+func FindJobById(ctx context.Context, jobId string) SysJob {
 	var job SysJob
-	err := mysql.MysqlDb().Where("id = ?", jobId).First(&job).Error
+	err := tenant.DB(ctx).Where("id = ?", jobId).First(&job).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return job
 }
 
-func SaveJob(jobParam SysJobParam, userId interface{}) R.Result {
+func SaveJob(ctx context.Context, jobParam SysJobParam, userId interface{}) R.Result {
 	var job SysJob
 	err := copier.Copy(&job, jobParam)
 	job.CreateTime = time.Now()
-	user := system.FindUserById(userId)
+	user := system.FindUserById(ctx, userId)
 	job.CreateBy = user.UserName
 	if job.JobId == 0 {
 		job.JobId = int(utils2.NextIntId())
 	}
-	err = mysql.MysqlDb().Model(&SysJob{}).Create(&job).Error
+	err = tenant.DB(ctx).Model(&SysJob{}).Create(&job).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func UploadJob(jobParam SysJob, userId interface{}) R.Result {
+func UploadJob(ctx context.Context, jobParam SysJob, userId interface{}) R.Result {
 	var job SysJob
 	err := copier.Copy(&job, jobParam)
-	user := system.FindUserById(userId)
+	user := system.FindUserById(ctx, userId)
 	job.UpdateBy = user.UserName
 	job.UpdateTime = time.Now()
 	if jobParam.JobId == 0 {
 		jobParam.JobId = int(utils2.NextIntId())
 	}
-	err = mysql.MysqlDb().Model(&SysJob{}).Create(&jobParam).Error
+	err = tenant.DB(ctx).Model(&SysJob{}).Create(&jobParam).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func SelectJobLogList(params tools.SearchTableDataParam) ([]SysJobLog, int64) {
+func SelectJobLogList(ctx context.Context, params tools.SearchTableDataParam) ([]SysJobLog, int64) {
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
 	sysJobLog := params.Other.(SysJobLog)
@@ -152,7 +153,7 @@ func SelectJobLogList(params tools.SearchTableDataParam) ([]SysJobLog, int64) {
 	var status = sysJobLog.Status
 
 	var total int64
-	db := mysql.MysqlDb().Model(SysJobLog{})
+	db := tenant.DB(ctx).Model(SysJobLog{})
 
 	if jobName != "" {
 		db.Where("name like ?", "%"+jobName+"%")
@@ -176,48 +177,48 @@ func SelectJobLogList(params tools.SearchTableDataParam) ([]SysJobLog, int64) {
 	return list, total
 }
 
-func FindJobLogById(id string) R.Result {
+func FindJobLogById(ctx context.Context, id string) R.Result {
 	var jobLog SysJobLog
-	err := mysql.MysqlDb().Where("id = ?", id).First(&jobLog).Error
+	err := tenant.DB(ctx).Where("id = ?", id).First(&jobLog).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess(jobLog)
 }
 
-func (param *SysJobLog) JobLogAdd() R.Result {
+func (param *SysJobLog) JobLogAdd(ctx context.Context) R.Result {
 	param.CreateTime = time.Now()
 	if param.JobLogId == 0 {
 		param.JobLogId = int(utils2.NextIntId())
 	}
-	if err := mysql.MysqlDb().Model(&SysJobLog{}).Create(&param).Error; err != nil {
+	if err := tenant.DB(ctx).Model(&SysJobLog{}).Create(&param).Error; err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func DetectJob(jobIds string) {
-	if err := mysql.MysqlDb().Where("id in ( ? )", jobIds).Delete(&SysJob{}).Error; err != nil {
+func DetectJob(ctx context.Context, jobIds string) {
+	if err := tenant.DB(ctx).Where("id in ( ? )", jobIds).Delete(&SysJob{}).Error; err != nil {
 		panic(R.FailResult(err))
 	}
 }
 
-func ChangeStatus(jobId string, status string) {
-	err := mysql.MysqlDb().Model(&SysJob{}).Where("id", jobId).Updates("status=" + status).Error
+func ChangeStatus(ctx context.Context, jobId string, status string) {
+	err := tenant.DB(ctx).Model(&SysJob{}).Where("id", jobId).Updates("status=" + status).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 }
 
-func DetectJobLog(ids string) {
-	err := mysql.MysqlDb().Where("id in ( ? )", utils2.Split(ids)).Delete(&SysJobLog{}).Error
+func DetectJobLog(ctx context.Context, ids string) {
+	err := tenant.DB(ctx).Where("id in ( ? )", utils2.Split(ids)).Delete(&SysJobLog{}).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 }
 
-func ClearJobLog() R.Result {
-	if err := mysql.MysqlDb().Exec("truncate table mon_job_log").Error; err != nil {
+func ClearJobLog(ctx context.Context) R.Result {
+	if err := tenant.DB(ctx).Exec("truncate table mon_job_log").Error; err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")

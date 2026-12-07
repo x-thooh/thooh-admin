@@ -48,18 +48,18 @@ func getListOperlog(context *gin.Context) tools.TableDataInfo {
 			EndTime:   endTime,
 		},
 	}
-	result := monitor.SelectOperLogList(param)
+	result := monitor.SelectOperLogList(context.Request.Context(), param)
 	return result
 }
 
 func DelectOperlog(context *gin.Context) {
 	var operId = context.Param("operId")
-	var result = monitor.DelectOperlog(utils.Split(operId))
+	var result = monitor.DelectOperlog(context.Request.Context(), utils.Split(operId))
 	context.JSON(http.StatusOK, result)
 }
 
 func ClearOperlog(context *gin.Context) {
-	monitor.ClearOperlog()
+	monitor.ClearOperlog(context.Request.Context())
 	context.JSON(http.StatusOK, gin.H{
 		"msg":  "操作成功",
 		"code": http.StatusOK,

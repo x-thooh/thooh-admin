@@ -10,7 +10,7 @@ import (
 	"github.com/x-thooh/thooh-admin/common/json/timex"
 	"github.com/x-thooh/thooh-admin/common/r"
 	"github.com/x-thooh/thooh-admin/common/utils"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -20,7 +20,7 @@ func Get(c *gin.Context) {
 	pageNum, _ := strconv.Atoi(c.DefaultQuery("pageNum", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
 	var list []ToolForm
-	queryDB := mysql.MysqlDb().Model(&ToolForm{})
+	queryDB := tenant.DB(c.Request.Context()).Model(&ToolForm{})
 	pagination := &r.PaginationQuery{
 		Page:     pageNum,
 		PageSize: pageSize,
@@ -35,7 +35,7 @@ func Get(c *gin.Context) {
 func GetInfo(c *gin.Context) {
 	id := c.Param("id")
 	var main ToolForm
-	mysql.MysqlDb().First(&main, "id = ?", id)
+	tenant.DB(c.Request.Context()).First(&main, "id = ?", id)
 	if main.Id == 0 {
 		c.JSON(http.StatusOK, R.ReturnFailMsg("未找到记录"))
 		return
@@ -53,7 +53,7 @@ func Post(c *gin.Context) {
 	main.Crtim = timex.Time(time.Now())
 	main.Uptim = main.Crtim
 	main.Name = time.Now().Format("2006-01-02 15:04:05")
-	err := mysql.MysqlDb().Create(&main).Error
+	err := tenant.DB(c.Request.Context()).Create(&main).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -69,7 +69,7 @@ func Put(c *gin.Context) {
 		return
 	}
 	main.Uptim = timex.Time(time.Now())
-	err := mysql.MysqlDb().Select("*").Omit("crtim,cruid").Updates(&main).Error
+	err := tenant.DB(c.Request.Context()).Select("*").Omit("crtim,cruid").Updates(&main).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -81,7 +81,7 @@ func Delete(c *gin.Context) {
 	var ids = c.Param("ids")
 	arr := strings.Split(ids, ",")
 	for i := 0; i < len(arr); i++ {
-		err := mysql.MysqlDb().Where("id = ?", arr[i]).Delete(&ToolForm{}).Error
+		err := tenant.DB(c.Request.Context()).Where("id = ?", arr[i]).Delete(&ToolForm{}).Error
 		if err != nil {
 			R.FailErr(c, err)
 			return

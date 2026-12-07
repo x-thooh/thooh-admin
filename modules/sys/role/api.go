@@ -1,6 +1,7 @@
 package role
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,7 +11,7 @@ import (
 	"github.com/x-thooh/thooh-admin/common/json/timex"
 	"github.com/x-thooh/thooh-admin/common/r"
 	"github.com/x-thooh/thooh-admin/common/utils"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -20,7 +21,7 @@ func Get(c *gin.Context) {
 	pageNum, _ := strconv.Atoi(c.DefaultQuery("pageNum", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
 	var list []SysRole
-	queryDB := mysql.MysqlDb().Model(&SysRole{})
+	queryDB := tenant.DB(c.Request.Context()).Model(&SysRole{})
 	pagination := &r.PaginationQuery{
 		Page:     pageNum,
 		PageSize: pageSize,
@@ -35,7 +36,7 @@ func Get(c *gin.Context) {
 func GetInfo(c *gin.Context) {
 	id := c.Param("id")
 	var main SysRole
-	mysql.MysqlDb().Preload("Users").First(&main, "id = ?", id)
+	tenant.DB(c.Request.Context()).Preload("Users").First(&main, "id = ?", id)
 	if main.Id == 0 {
 		c.JSON(http.StatusOK, R.ReturnFailMsg("未找到记录"))
 		return
@@ -43,17 +44,17 @@ func GetInfo(c *gin.Context) {
 
 	//成员、菜单与接口
 	var actorSql = "select t.id,t.name from sys_actor t inner join sys_role_actor a on a.aid=t.id where a.rid=?"
-	err := mysql.MysqlDb().Raw(actorSql, main.Id).Scan(&main.Actors).Error
+	err := tenant.DB(c.Request.Context()).Raw(actorSql, main.Id).Scan(&main.Actors).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
 	}
-	err = mysql.MysqlDb().Raw("select mid id from sys_role_menu where rid=?", main.Id).Scan(&main.Menus).Error
+	err = tenant.DB(c.Request.Context()).Raw("select mid id from sys_role_menu where rid=?", main.Id).Scan(&main.Menus).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
 	}
-	err = mysql.MysqlDb().Raw("select aid id from sys_role_api where rid=?", main.Id).Scan(&main.Apis).Error
+	err = tenant.DB(c.Request.Context()).Raw("select aid id from sys_role_api where rid=?", main.Id).Scan(&main.Apis).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -70,19 +71,19 @@ func Post(c *gin.Context) {
 	main.Id = utils.NextId()
 	main.Crtim = timex.Time(time.Now())
 	main.Uptim = main.Crtim
-	err := mysql.MysqlDb().Create(&main).Error
+	err := tenant.DB(c.Request.Context()).Create(&main).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
 	}
-	if err := insertMapping(main); err != nil {
+	if err := insertMapping(c.Request.Context(), main); err != nil {
 		R.FailErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, r.Ok(main.Id))
 }
 
-func insertMapping(main SysRole) error {
+func insertMapping(ctx context.Context, main SysRole) error {
 	actors := make([]SysRoleActor, len(main.Actors))
 
 	for i, src := range main.Actors {
@@ -91,7 +92,7 @@ func insertMapping(main SysRole) error {
 			Aid: src.Id,
 		}
 	}
-	result := mysql.MysqlDb().CreateInBatches(actors, 10)
+	result := tenant.DB(ctx).CreateInBatches(actors, 10)
 
 	if result.Error != nil {
 		return result.Error
@@ -105,7 +106,7 @@ func insertMapping(main SysRole) error {
 			Mid: src,
 		}
 	}
-	result = mysql.MysqlDb().CreateInBatches(menus, 10)
+	result = tenant.DB(ctx).CreateInBatches(menus, 10)
 
 	if result.Error != nil {
 		return result.Error
@@ -119,7 +120,7 @@ func insertMapping(main SysRole) error {
 			Aid: src,
 		}
 	}
-	result = mysql.MysqlDb().CreateInBatches(apis, 10)
+	result = tenant.DB(ctx).CreateInBatches(apis, 10)
 
 	if result.Error != nil {
 		return result.Error
@@ -134,14 +135,14 @@ func Put(c *gin.Context) {
 		return
 	}
 	main.Uptim = timex.Time(time.Now())
-	mysql.MysqlDb().Exec("delete from sys_role_actor where rid = ?", main.Id)
-	mysql.MysqlDb().Exec("delete from sys_role_menu where rid = ?", main.Id)
-	mysql.MysqlDb().Exec("delete from sys_role_api where rid = ?", main.Id)
-	if err := insertMapping(main); err != nil {
+	tenant.DB(c.Request.Context()).Exec("delete from sys_role_actor where rid = ?", main.Id)
+	tenant.DB(c.Request.Context()).Exec("delete from sys_role_menu where rid = ?", main.Id)
+	tenant.DB(c.Request.Context()).Exec("delete from sys_role_api where rid = ?", main.Id)
+	if err := insertMapping(c.Request.Context(), main); err != nil {
 		R.FailErr(c, err)
 		return
 	}
-	err := mysql.MysqlDb().Select("*").Omit("crtim,cruid").Updates(&main).Error
+	err := tenant.DB(c.Request.Context()).Select("*").Omit("crtim,cruid").Updates(&main).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -154,7 +155,7 @@ func Delete(c *gin.Context) {
 	var ids = c.Param("ids")
 	arr := strings.Split(ids, ",")
 	for i := 0; i < len(arr); i++ {
-		err := mysql.MysqlDb().Where("id = ?", arr[i]).Delete(&SysRole{}).Error
+		err := tenant.DB(c.Request.Context()).Where("id = ?", arr[i]).Delete(&SysRole{}).Error
 		if err != nil {
 			R.FailErr(c, err)
 			return
@@ -166,7 +167,7 @@ func Delete(c *gin.Context) {
 func GetPerms(c *gin.Context) {
 	var menuSql = "select id,name,pid,icon,type from sys_menu where avtag=1 order by ornum"
 	var menus []MenuVo
-	err := mysql.MysqlDb().Raw(menuSql).Scan(&menus).Error
+	err := tenant.DB(c.Request.Context()).Raw(menuSql).Scan(&menus).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -174,7 +175,7 @@ func GetPerms(c *gin.Context) {
 
 	var apiSql = "select id,name,menid from sys_api where avtag=1 order by ornum"
 	var apis []ApiVo
-	err = mysql.MysqlDb().Raw(apiSql).Scan(&apis).Error
+	err = tenant.DB(c.Request.Context()).Raw(apiSql).Scan(&apis).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return

@@ -37,7 +37,7 @@ func ListRole(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	var result = system.SelectRoleList(param, true)
+	var result = system.SelectRoleList(context.Request.Context(), param, true)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -65,7 +65,7 @@ func ExportRole(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	var result = system.SelectRoleList(param, false)
+	var result = system.SelectRoleList(context.Request.Context(), param, false)
 	var list = result.Rows.([]system.SysRoles)
 	//定义首行标题
 	dataKey := make([]map[string]string, 0)
@@ -152,13 +152,13 @@ func GetRoleInfo(context *gin.Context) {
 	roleId := context.Param("roleId")
 	userId, _ := context.Get("userId")
 	if !system.IsAdminById(utils.GetInterfaceToStr(userId)) {
-		var isCheck = system.CheckRoleDataScope(roleId)
+		var isCheck = system.CheckRoleDataScope(context.Request.Context(), roleId)
 		if isCheck {
 			context.JSON(http.StatusOK, R.ReturnFailMsg("没有权限访问角色数据！"))
 			return
 		}
 	}
-	result := system.FindRoleInfoById(roleId)
+	result := system.FindRoleInfoById(context.Request.Context(), roleId)
 	context.JSON(http.StatusOK, R.ReturnSuccess(result))
 }
 
@@ -169,9 +169,9 @@ func SaveRole(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	user := system.FindUserById(userId)
+	user := system.FindUserById(context.Request.Context(), userId)
 	rolesParam.CreateBy = user.UserName
-	result := system.SaveRole(rolesParam)
+	result := system.SaveRole(context.Request.Context(), rolesParam)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -183,9 +183,9 @@ func UploadRole(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	user := system.FindUserById(userId)
+	user := system.FindUserById(context.Request.Context(), userId)
 	rolesParam.UpdateBy = user.UserName
-	result := system.UploadRole(rolesParam, utils.GetInterfaceToStr(userId))
+	result := system.UploadRole(context.Request.Context(), rolesParam, utils.GetInterfaceToStr(userId))
 	context.JSON(http.StatusOK, result)
 }
 
@@ -196,7 +196,7 @@ func PutDataScope(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	result := system.PutDataScope(rolesParam, utils.GetInterfaceToStr(userId))
+	result := system.PutDataScope(context.Request.Context(), rolesParam, utils.GetInterfaceToStr(userId))
 	context.JSON(http.StatusOK, result)
 }
 
@@ -207,17 +207,17 @@ func ChangeRoleStatus(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	user := system.FindUserById(userId)
+	user := system.FindUserById(context.Request.Context(), userId)
 	rolesParam.UpdateBy = user.UserName
 	rolesParam.UpdateTime = time.Now()
-	result := system.ChangeRoleStatus(rolesParam, utils.GetInterfaceToStr(userId))
+	result := system.ChangeRoleStatus(context.Request.Context(), rolesParam, utils.GetInterfaceToStr(userId))
 	context.JSON(http.StatusOK, result)
 }
 
 func DeleteRole(context *gin.Context) {
 	userId, _ := context.Get("userId")
 	var roleIds = context.Param("roleIds")
-	system.DeleteRolesById(roleIds, utils.GetInterfaceToStr(userId))
+	system.DeleteRolesById(context.Request.Context(), roleIds, utils.GetInterfaceToStr(userId))
 	context.JSON(http.StatusOK, gin.H{
 		"msg":  "操作成功",
 		"code": http.StatusOK,
@@ -227,7 +227,7 @@ func DeleteRole(context *gin.Context) {
 
 /*不需要分页*/
 func GetRoleOptionSelect(context *gin.Context) {
-	result := system.GetRoleOptionSelect()
+	result := system.GetRoleOptionSelect(context.Request.Context())
 	context.JSON(http.StatusOK, result)
 }
 
@@ -256,7 +256,7 @@ func GetAllocatedList(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	result := system.GetAllocatedList(param)
+	result := system.GetAllocatedList(context.Request.Context(), param)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -286,7 +286,7 @@ func GetUnAllocatedList(context *gin.Context) {
 		},
 	}
 
-	result := system.GetUnAllocatedList(param)
+	result := system.GetUnAllocatedList(context.Request.Context(), param)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -297,14 +297,14 @@ func CancelRole(context *gin.Context) {
 		return
 	}
 
-	result := system.CancelRole(rolesParam.UserId, rolesParam.RoleId)
+	result := system.CancelRole(context.Request.Context(), rolesParam.UserId, rolesParam.RoleId)
 	context.JSON(http.StatusOK, result)
 }
 func CancelAllRole(context *gin.Context) {
 	roleId, _ := context.GetQuery("roleId")
 	userIds, _ := context.GetQuery("userIds")
 
-	result := system.CancelAllRole(roleId, userIds)
+	result := system.CancelAllRole(context.Request.Context(), roleId, userIds)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -312,13 +312,13 @@ func SelectRoleAll(context *gin.Context) {
 	roleId, _ := context.GetQuery("roleId")
 	userIds, _ := context.GetQuery("userIds")
 	userId, _ := context.Get("userId")
-	result := system.SelectRoleAll(roleId, userIds, utils.GetInterfaceToStr(userId))
+	result := system.SelectRoleAll(context.Request.Context(), roleId, userIds, utils.GetInterfaceToStr(userId))
 	context.JSON(http.StatusOK, result)
 }
 
 func GetDeptTreeRole(context *gin.Context) {
 	checkedKeys := []int{} // 数据权限功能已摘除
-	depts := system.SelectDeptTreeList()
+	depts := system.SelectDeptTreeList(context.Request.Context())
 	context.JSON(http.StatusOK, gin.H{
 		"msg":         "操作成功",
 		"code":        http.StatusOK,

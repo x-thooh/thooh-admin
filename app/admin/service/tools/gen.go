@@ -3,6 +3,7 @@ package tools
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"io"
 	"log"
 	"os"
@@ -15,14 +16,14 @@ import (
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
 	utils2 "github.com/x-thooh/thooh-admin/app/core/utils"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
 	"github.com/x-thooh/thooh-admin/pkg/strcase"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 
 	"github.com/jinzhu/copier"
 	"github.com/wxnacy/wgo/file"
 )
 
-func GenDbList(params tools.SearchTableDataParam) tools.TableDataInfo {
+func GenDbList(ctx context.Context, params tools.SearchTableDataParam) tools.TableDataInfo {
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
 	genTable := params.Other.(tools.GenTable)
@@ -44,12 +45,12 @@ func GenDbList(params tools.SearchTableDataParam) tools.TableDataInfo {
 	}
 	sql = sql + " order by create_time desc"
 
-	if err := mysql.MysqlDb().Raw(sqlCount).Scan(&total).Error; err != nil {
+	if err := tenant.DB(ctx).Raw(sqlCount).Scan(&total).Error; err != nil {
 		return tools.Fail()
 	}
 
 	sql = sql + " limit " + strconv.Itoa(offset) + "," + strconv.Itoa(pageSize) + ""
-	if err := mysql.MysqlDb().Raw(sql).Scan(&rows).Error; err != nil {
+	if err := tenant.DB(ctx).Raw(sql).Scan(&rows).Error; err != nil {
 		return tools.Fail()
 	}
 
@@ -60,7 +61,7 @@ func GenDbList(params tools.SearchTableDataParam) tools.TableDataInfo {
 	}
 }
 
-func SelectGenList(params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
+func SelectGenList(ctx context.Context, params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
 	genTable := params.Other.(tools.GenTable)
@@ -69,7 +70,7 @@ func SelectGenList(params tools.SearchTableDataParam, isPage bool) tools.TableDa
 	var total int64
 	var rows []tools.GenTable
 
-	var db = mysql.MysqlDb().Model(&rows)
+	var db = tenant.DB(ctx).Model(&rows)
 
 	var tableName = genTable.Table_Name
 	if tableName != "" {
@@ -275,10 +276,10 @@ func SelectGenTableByName(tableName string) tools.GenTableVO {
 	panic(R.ReturnFailMsg("代码生成器未实现：tool_code_* 表缺少模板所需字段"))
 }
 
-func SelectDbTableListByNames(tableName []string) []tools.GenTable {
+func SelectDbTableListByNames(ctx context.Context, tableName []string) []tools.GenTable {
 	var tableVo []tools.GenTable
 
-	query := mysql.MysqlDb().
+	query := tenant.DB(ctx).
 		Table("information_schema.tables").
 		Select("table_name as Table_Name, table_comment as TableComment, create_time as CreateTime, update_time").
 		Where("table_name NOT LIKE ?", "qrtz_%").
@@ -292,25 +293,25 @@ func SelectDbTableListByNames(tableName []string) []tools.GenTable {
 	return tableVo
 }
 
-func selectDbTableColumnsByName(tableName string) []tools.GenTableColumn {
+func selectDbTableColumnsByName(ctx context.Context, tableName string) []tools.GenTableColumn {
 	var tableColumn []tools.GenTableColumn
 	sql := "SELECT column_name as ColumnName, (case when (is_nullable = 'NO' && column_key != 'PRI') then '1' else null end) as is_required," +
 		" (case when extra = 'auto_increment' then '1' else '0' end) as is_increment," +
 		" (case when column_key = 'PRI' then '1' else '0' end) as is_pk, DATA_TYPE as ColumnType, ordinal_position as sort, data_type," +
 		" COLUMN_COMMENT column_comment " +
 		" FROM INFORMATION_SCHEMA.COLUMNS c WHERE table_name = ? AND table_schema = (select database()) order by ordinal_position"
-	err := mysql.MysqlDb().Raw(sql, tableName).Scan(&tableColumn).Error
+	err := tenant.DB(ctx).Raw(sql, tableName).Scan(&tableColumn).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return tableColumn
 }
 
-func ImportGenTable(genTables []tools.GenTable, userId int) {
-	var user = system.FindUserById(userId)
+func ImportGenTable(ctx context.Context, genTables []tools.GenTable, userId int) {
+	var user = system.FindUserById(ctx, userId)
 
 	// 开启事务
-	tx := mysql.MysqlDb().Begin()
+	tx := tenant.DB(ctx).Begin()
 
 	for _, genTable := range genTables {
 		// 先tableName
@@ -349,7 +350,7 @@ func ImportGenTable(genTables []tools.GenTable, userId int) {
 			panic(R.ReturnFailMsg("tableName为空"))
 		}
 
-		tableColumns := selectDbTableColumnsByName(tableName)
+		tableColumns := selectDbTableColumnsByName(ctx, tableName)
 		// 新增
 		for _, tableColumn := range tableColumns {
 			tableColumn.CreateBy = user.UserName
@@ -383,16 +384,16 @@ func ImportGenTable(genTables []tools.GenTable, userId int) {
 	tx.Commit()
 }
 
-func DeleteGenTableByIds(tableIds string) R.Result {
-	if err := mysql.MysqlDb().Model(&tools.GenTable{}).Delete("id in (?)", tableIds).Error; err != nil {
+func DeleteGenTableByIds(ctx context.Context, tableIds string) R.Result {
+	if err := tenant.DB(ctx).Model(&tools.GenTable{}).Delete("id in (?)", tableIds).Error; err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func DeleteGenTableColumnByIds(tableIds string) R.Result {
+func DeleteGenTableColumnByIds(ctx context.Context, tableIds string) R.Result {
 	sql := "delete from tool_code_field where tabid in ( ? )"
-	if err := mysql.MysqlDb().Exec(sql, tableIds).Error; err != nil {
+	if err := tenant.DB(ctx).Exec(sql, tableIds).Error; err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
@@ -461,23 +462,23 @@ func getAutocodeFileData(tv tools.GenTableVO, fv string, dst string) string {
 	return asString
 }
 
-func GenInfoService(tableId string) map[string]any {
+func GenInfoService(ctx context.Context, tableId string) map[string]any {
 	m := make(map[string]any)
-	genTableVO := selectGenTableInfoById(tableId)
+	genTableVO := selectGenTableInfoById(ctx, tableId)
 	var rows []tools.GenTableColumn
-	mysql.MysqlDb().Order("ornum").Where(" tabid = ?", tableId).Model(&tools.GenTableColumn{}).Find(&rows)
+	tenant.DB(ctx).Order("ornum").Where(" tabid = ?", tableId).Model(&tools.GenTableColumn{}).Find(&rows)
 	m["info"] = genTableVO
 	m["rows"] = rows
-	m["tables"] = selectGenTableAllInfoById()
+	m["tables"] = selectGenTableAllInfoById(ctx)
 	return m
 }
 
-func selectGenTableInfoById(tableId string) tools.EditGenTableVO {
+func selectGenTableInfoById(ctx context.Context, tableId string) tools.EditGenTableVO {
 
 	var editGenTableVO tools.EditGenTableVO
 	var genTable tools.GenTable
 
-	err := mysql.MysqlDb().Model(&tools.GenTable{}).Where("id = ?", tableId).First(&genTable).Error
+	err := tenant.DB(ctx).Model(&tools.GenTable{}).Where("id = ?", tableId).First(&genTable).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
@@ -493,11 +494,11 @@ func selectGenTableInfoById(tableId string) tools.EditGenTableVO {
 	return editGenTableVO
 }
 
-func selectGenTableAllInfoById() []tools.EditGenTableVO {
+func selectGenTableAllInfoById(ctx context.Context) []tools.EditGenTableVO {
 
 	var genTable []tools.GenTable
 
-	err := mysql.MysqlDb().Model(&tools.GenTable{}).Find(&genTable).Error
+	err := tenant.DB(ctx).Model(&tools.GenTable{}).Find(&genTable).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
@@ -525,8 +526,8 @@ func selectGenTableColumnById(tableId int64) []tools.GenTableColumn {
 }
 
 /*有bug*/
-func UpdateGenTableService(tableParam tools.EditGenTableVO) R.Result {
-	tx := mysql.MysqlDb().Begin()
+func UpdateGenTableService(ctx context.Context, tableParam tools.EditGenTableVO) R.Result {
+	tx := tenant.DB(ctx).Begin()
 	genTable := tools.GenTable{}
 	err := copier.Copy(&genTable, tableParam)
 	if err != nil {

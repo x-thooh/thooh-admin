@@ -1,12 +1,13 @@
 package system
 
 import (
+	"context"
 	"github.com/jinzhu/copier"
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
 	utils2 "github.com/x-thooh/thooh-admin/app/core/utils"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
 	"github.com/x-thooh/thooh-admin/common/json/bitx"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 	"gorm.io/gorm"
 	"strconv"
 	"time"
@@ -54,7 +55,7 @@ func (SysRoles) TableName() string {
 	return "sys_role"
 }
 
-func SelectRolePermissionByUserId(userId string) []SysRoles {
+func SelectRolePermissionByUserId(ctx context.Context, userId string) []SysRoles {
 	var roles []SysRoles
 	var sql = "select distinct r.* " +
 		"from sys_role r " +
@@ -67,15 +68,15 @@ func SelectRolePermissionByUserId(userId string) []SysRoles {
 			sql += " and ur.aid = '" + userId + "'"
 		}
 	}
-	err := mysql.MysqlDb().Raw(sql).Scan(&roles).Error
+	err := tenant.DB(ctx).Raw(sql).Scan(&roles).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return roles
 }
 
-func buildRolePermissionByUserId(userId string) []string {
-	var roles = SelectRolePermissionByUserId(userId)
+func buildRolePermissionByUserId(ctx context.Context, userId string) []string {
+	var roles = SelectRolePermissionByUserId(ctx, userId)
 	var roleNames []string
 	for i := 0; i < len(roles); i++ {
 		var role = roles[i]
@@ -85,24 +86,24 @@ func buildRolePermissionByUserId(userId string) []string {
 	return roleNames
 }
 
-func GetRolePermission(user SysUser) []string {
-	return GetRolePermissionById(user.UserId)
+func GetRolePermission(ctx context.Context, user SysUser) []string {
+	return GetRolePermissionById(ctx, user.UserId)
 }
 
-func GetRolePermissionById(userId string) []string {
+func GetRolePermissionById(ctx context.Context, userId string) []string {
 	if IsAdminById(userId) {
 		return []string{"admin"}
 	} else {
-		return buildRolePermissionByUserId(userId)
+		return buildRolePermissionByUserId(ctx, userId)
 	}
 }
 
-func GetMenuPermission(user SysUser) []string {
+func GetMenuPermission(ctx context.Context, user SysUser) []string {
 	if IsAdmin(&user) {
 		return []string{"*:*:*"}
 	} else {
 		var permissions []string
-		err := mysql.MysqlDb().Raw(`select distinct a.perm from sys_role_actor ra
+		err := tenant.DB(ctx).Raw(`select distinct a.perm from sys_role_actor ra
 			join sys_role r on r.id = ra.rid and r.avtag = 1
 			join sys_role_api rpa on rpa.rid = r.id
 			join sys_api a on a.id = rpa.aid and a.avtag = 1
@@ -115,10 +116,10 @@ func GetMenuPermission(user SysUser) []string {
 	}
 }
 
-func SelectRolesByUserName(userName string) string {
+func SelectRolesByUserName(ctx context.Context, userName string) string {
 	var roles []SysRoles
 	var result = ""
-	err := mysql.MysqlDb().Raw("select distinct r.* "+
+	err := tenant.DB(ctx).Raw("select distinct r.* "+
 		"from sys_role r "+
 		"left join sys_role_actor ur on ur.rid = r.id "+
 		"left join sys_user u on u.id = ur.aid "+
@@ -143,7 +144,7 @@ func SelectRolesByUserName(userName string) string {
 }
 
 // 分页查询
-func SelectRoleList(params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
+func SelectRoleList(ctx context.Context, params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
 	sysRoles := params.Other.(SysRoles)
@@ -151,7 +152,7 @@ func SelectRoleList(params tools.SearchTableDataParam, isPage bool) tools.TableD
 	offset := (pageNum - 1) * pageSize
 	var total int64
 	var rows []SysRoles
-	var db = mysql.MysqlDb().Model(&rows).
+	var db = tenant.DB(ctx).Model(&rows).
 		Select("distinct `sys_role`.*").
 		Joins("left join sys_role_actor ur on ur.rid = `sys_role`.id").
 		Joins("left join sys_user u on u.id = ur.aid").
@@ -192,7 +193,7 @@ func SelectRoleList(params tools.SearchTableDataParam, isPage bool) tools.TableD
 	// 用「按角色 id 分组后的子查询」计数：join 放大行数的问题在子查询里被 GROUP BY 消掉，
 	// 且子查询里不带 ORDER BY，避开 MySQL 8 的 3065（DISTINCT 与 ORDER BY 列不在 SELECT）。
 	sub := db.Session(&gorm.Session{}).Select("`sys_role`.id").Group("`sys_role`.id")
-	if err := mysql.MysqlDb().Table("(?) AS t", sub).Count(&total).Error; err != nil {
+	if err := tenant.DB(ctx).Table("(?) AS t", sub).Count(&total).Error; err != nil {
 		return tools.Fail()
 	}
 	db.Order("`sys_role`.ornum")
@@ -214,8 +215,8 @@ func SelectRoleList(params tools.SearchTableDataParam, isPage bool) tools.TableD
 }
 
 // 添加权限管理用户
-func AddRolesByUser(user SysUserParm) {
-	if err := addRolesByUser(mysql.MysqlDb(), user); err != nil {
+func AddRolesByUser(ctx context.Context, user SysUserParm) {
+	if err := addRolesByUser(tenant.DB(ctx), user); err != nil {
 		panic(R.FailResult(err))
 	}
 }
@@ -244,8 +245,8 @@ func addRolesByUser(tx *gorm.DB, user SysUserParm) error {
 // 而在补这一行之前，全仓只读 sys_actor、没有一处写入：新建用户后绑定角色必然 1452，
 // 且用户行已经提交，留下半成品（审计实测 POST /system/user 带 roleIds → 500 但 user/list 多出一行）。
 // 下面这条 INSERT 就是那个缺失的写入方；岗位侧（AddPostByUser）还没有同款保证。
-func ensureActor(userId, name string) error {
-	return ensureActorTx(mysql.MysqlDb(), userId, name)
+func ensureActor(ctx context.Context, userId, name string) error {
+	return ensureActorTx(tenant.DB(ctx), userId, name)
 }
 
 func ensureActorTx(tx *gorm.DB, userId, name string) error {
@@ -254,8 +255,8 @@ func ensureActorTx(tx *gorm.DB, userId, name string) error {
 		userId, name).Error
 }
 
-func InsertRolesByUser(userId string, roleIds []int) R.Result {
-	if err := insertRolesByUser(mysql.MysqlDb(), userId, roleIds); err != nil {
+func InsertRolesByUser(ctx context.Context, userId string, roleIds []int) R.Result {
+	if err := insertRolesByUser(tenant.DB(ctx), userId, roleIds); err != nil {
 		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
@@ -277,15 +278,15 @@ func insertRolesByUser(tx *gorm.DB, userId string, roleIds []int) error {
 }
 
 // 添加权限管理用户
-func DeleteRolesByUser(userId []string) {
-	err := mysql.MysqlDb().Exec("delete from sys_role_actor where aid in (?)", userId).Error
+func DeleteRolesByUser(ctx context.Context, userId []string) {
+	err := tenant.DB(ctx).Exec("delete from sys_role_actor where aid in (?)", userId).Error
 	if err != nil {
 		panic(R.ReturnFailMsg("删除权限关联用户失败"))
 	}
 }
 
 // 批量删除角色信息
-func DeleteRolesById(roleId string, userId string) {
+func DeleteRolesById(ctx context.Context, roleId string, userId string) {
 	roleIds := utils2.Split(roleId)
 	for i := 0; i < len(roleIds); i++ {
 		roleId := roleIds[i]
@@ -293,24 +294,24 @@ func DeleteRolesById(roleId string, userId string) {
 		//校验角色是否允许操作
 		checkRoleAllowed(roleIdStr)
 		//校验角色是否有数据权限
-		checkRoleDataScope(roleIdStr, userId)
-		role := FindRoleInfoById(roleIdStr)
-		if countUserRoleByRoleId(roleIdStr) > 0 {
+		checkRoleDataScope(ctx, roleIdStr, userId)
+		role := FindRoleInfoById(ctx, roleIdStr)
+		if countUserRoleByRoleId(ctx, roleIdStr) > 0 {
 			panic(R.ReturnFailMsg(role.RoleName + "已分配,不能删除"))
 		}
 	}
 	//删除角色与菜单关联
-	DeleteRoleMenu(roleId)
+	DeleteRoleMenu(ctx, roleId)
 
-	err := mysql.MysqlDb().Exec("update sys_role set avtag = 0 where id in (" + roleId + ")").Error
+	err := tenant.DB(ctx).Exec("update sys_role set avtag = 0 where id in (" + roleId + ")").Error
 	if err != nil {
 		panic(R.ReturnFailMsg("删除权限关联用户失败"))
 	}
 }
 
-func FindRoleInfoById(roleId string) SysRoles {
+func FindRoleInfoById(ctx context.Context, roleId string) SysRoles {
 	var role SysRoles
-	err := mysql.MysqlDb().Where("id = ?", roleId).First(&role).Error
+	err := tenant.DB(ctx).Where("id = ?", roleId).First(&role).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
@@ -318,11 +319,11 @@ func FindRoleInfoById(roleId string) SysRoles {
 }
 
 // 校验角色是否有数据权限
-func CheckRoleDataScope(roleId string) bool {
+func CheckRoleDataScope(ctx context.Context, roleId string) bool {
 	var sql = baseSql + "where 1=1 AND r.id = " + roleId + " "
 	sql += "order by r.ornum"
 	var count int64
-	err := mysql.MysqlDb().Raw(sql).Count(&count).Error
+	err := tenant.DB(ctx).Raw(sql).Count(&count).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
@@ -330,10 +331,10 @@ func CheckRoleDataScope(roleId string) bool {
 }
 
 // 校验角色名称是否存在
-func checkRoleNameUnique(roleName string) SysRoles {
+func checkRoleNameUnique(ctx context.Context, roleName string) SysRoles {
 	var role SysRoles
 	var sql = baseSql + "where r.name = '" + roleName + "' limit 1"
-	err := mysql.MysqlDb().Raw(sql).Scan(&role).Error
+	err := tenant.DB(ctx).Raw(sql).Scan(&role).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
@@ -355,10 +356,10 @@ func checkRoleAllowed(roleId string) {
 	}
 }
 
-func countUserRoleByRoleId(roleId string) int {
+func countUserRoleByRoleId(ctx context.Context, roleId string) int {
 	sql := "select count(1) from sys_role_actor where rid=" + roleId
 	var count int
-	err := mysql.MysqlDb().Raw(sql).Scan(&count).Error
+	err := tenant.DB(ctx).Raw(sql).Scan(&count).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
@@ -366,11 +367,11 @@ func countUserRoleByRoleId(roleId string) int {
 }
 
 // 校验角色是否有数据权限
-func checkRoleDataScope(roleId string, userId string) {
+func checkRoleDataScope(ctx context.Context, roleId string, userId string) {
 	if !IsAdminById(userId) {
 		var sql = baseSql + "where 1=1 AND r.id = " + roleId + " " + "order by r.ornum"
 		var list []SysRoles
-		err := mysql.MysqlDb().Raw(sql).Scan(&list).Error
+		err := tenant.DB(ctx).Raw(sql).Scan(&list).Error
 		if err != nil {
 			panic(R.FailResult(err))
 		}
@@ -387,10 +388,10 @@ const baseSql = "select distinct r.id, r.name, r.ornum, r.scope, " +
 	"left join sys_user u on u.id = ur.aid " +
 	"left join sys_org d on u.orgid = d.id "
 
-func SaveRole(roles SysRolesParam) R.Result {
+func SaveRole(ctx context.Context, roles SysRolesParam) R.Result {
 	/*角色名称已存在*/
 	roleName := roles.RoleName
-	var role = checkRoleNameUnique(roleName)
+	var role = checkRoleNameUnique(ctx, roleName)
 	if role.RoleId != 0 {
 		return R.ReturnFailMsg("新增角色'" + role.RoleName + "'失败，角色名称已存在")
 	}
@@ -408,15 +409,15 @@ func SaveRole(roles SysRolesParam) R.Result {
 	if roles.Status == "" {
 		roles.Status = "0" // RuoYi 口径 0=正常
 	}
-	err := mysql.MysqlDb().Model(&SysRoles{}).Create(&roles).Error
+	err := tenant.DB(ctx).Model(&SysRoles{}).Create(&roles).Error
 	if err != nil {
 		return R.FailResult(err)
 	}
-	insertRoleMenu(roles)
+	insertRoleMenu(ctx, roles)
 	return R.ReturnSuccess("操作成功")
 }
 
-func insertRoleMenu(roles SysRolesParam) {
+func insertRoleMenu(ctx context.Context, roles SysRolesParam) {
 	menuIds := roles.MenuIds
 	if menuIds == nil || len(menuIds) == 0 {
 		return
@@ -427,21 +428,21 @@ func insertRoleMenu(roles SysRolesParam) {
 		roleId := roles.RoleId
 		roleMenu = append(roleMenu, SysRoleMenu{roleId, menuId})
 	}
-	err := mysql.MysqlDb().Model(&SysRoleMenu{}).Create(&roleMenu).Error
+	err := tenant.DB(ctx).Model(&SysRoleMenu{}).Create(&roleMenu).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 }
 
 /*更新*/
-func UploadRole(rolesParam SysRolesParam, userId string) R.Result {
+func UploadRole(ctx context.Context, rolesParam SysRolesParam, userId string) R.Result {
 	//校验角色是否允许操作
 	checkRoleAllowed(strconv.Itoa(rolesParam.RoleId))
 	/*校验角色是否有数据权限*/
-	checkRoleDataScope(strconv.Itoa(rolesParam.RoleId), userId)
+	checkRoleDataScope(ctx, strconv.Itoa(rolesParam.RoleId), userId)
 	/*角色名称已存在*/
 	roleName := rolesParam.RoleName
-	var role = checkRoleNameUnique(roleName)
+	var role = checkRoleNameUnique(ctx, roleName)
 	if role.RoleId != 0 && rolesParam.RoleId != role.RoleId {
 		return R.ReturnFailMsg("新增角色'" + role.RoleName + "'失败，角色名称已存在")
 	}
@@ -463,11 +464,11 @@ func UploadRole(rolesParam SysRolesParam, userId string) R.Result {
 		// 新增角色静默不落库（浏览器新增角色实测报 1364 id 无默认值）。
 		roles.RoleId = int(newRoleId())
 		roles.Status = "0" // RuoYi 口径 0=正常，bitx.Str 会翻成 bit 1
-		if err := mysql.MysqlDb().Create(&roles).Error; err != nil {
+		if err := tenant.DB(ctx).Create(&roles).Error; err != nil {
 			return R.FailResult(err)
 		}
 	} else {
-		err = mysql.MysqlDb().Model(&SysRoles{}).
+		err = tenant.DB(ctx).Model(&SysRoles{}).
 			Where("id = ?", roles.RoleId).
 			Updates(&roles).Error
 		if err != nil {
@@ -475,50 +476,50 @@ func UploadRole(rolesParam SysRolesParam, userId string) R.Result {
 		}
 	}
 	// 删除角色与菜单关联
-	DeleteRoleMenuByRoleId(strconv.Itoa(roles.RoleId))
+	DeleteRoleMenuByRoleId(ctx, strconv.Itoa(roles.RoleId))
 	//新增角色菜单信息
-	insertRoleMenu(rolesParam)
+	insertRoleMenu(ctx, rolesParam)
 	// 更新缓存用户权限
 	return R.ReturnSuccess("操作成功")
 }
 
-func PutDataScope(rolesParam SysRolesParam, userId string) R.Result {
+func PutDataScope(ctx context.Context, rolesParam SysRolesParam, userId string) R.Result {
 	/*校验角色是否允许操作*/
 	checkRoleAllowed(strconv.Itoa(rolesParam.RoleId))
 	/*校验角色是否有数据权限*/
-	checkRoleDataScope(strconv.Itoa(rolesParam.RoleId), userId)
+	checkRoleDataScope(ctx, strconv.Itoa(rolesParam.RoleId), userId)
 	/*修改角色信息*/
-	err := mysql.MysqlDb().Model(&SysRoles{}).Where("id", rolesParam.RoleId).Updates(&rolesParam).Error
+	err := tenant.DB(ctx).Model(&SysRoles{}).Where("id", rolesParam.RoleId).Updates(&rolesParam).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func ChangeRoleStatus(rolesParam SysRoles, userId string) R.Result {
+func ChangeRoleStatus(ctx context.Context, rolesParam SysRoles, userId string) R.Result {
 	/*校验角色是否允许操作*/
 	checkRoleAllowed(strconv.Itoa(rolesParam.RoleId))
 	/*校验角色是否有数据权限*/
-	checkRoleDataScope(strconv.Itoa(rolesParam.RoleId), userId)
-	err := mysql.MysqlDb().Updates(&rolesParam).Error
+	checkRoleDataScope(ctx, strconv.Itoa(rolesParam.RoleId), userId)
+	err := tenant.DB(ctx).Updates(&rolesParam).Error
 	if err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func GetRoleOptionSelect() R.Result {
+func GetRoleOptionSelect(ctx context.Context) R.Result {
 	var sql = baseSql + "where 1=1 "
 	sql += "order by r.ornum"
 	var rols []SysRoles
-	err := mysql.MysqlDb().Raw(sql).Scan(&rols).Error
+	err := tenant.DB(ctx).Raw(sql).Scan(&rols).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess(rols)
 }
 
-func GetAllocatedList(params tools.SearchTableDataParam) tools.TableDataInfo {
+func GetAllocatedList(ctx context.Context, params tools.SearchTableDataParam) tools.TableDataInfo {
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
 	sysUser := params.Other.(SysUserParm)
@@ -548,7 +549,7 @@ func GetAllocatedList(params tools.SearchTableDataParam) tools.TableDataInfo {
 		sql += "AND u.crtim >= " + startTime1.String()
 		sql += "AND u.crtim <= " + endTime1.String()
 	}
-	var db = mysql.MysqlDb().Model(&rows)
+	var db = tenant.DB(ctx).Model(&rows)
 	if err := db.Count(&total).Error; err != nil {
 		return tools.Fail()
 	}
@@ -564,7 +565,7 @@ func GetAllocatedList(params tools.SearchTableDataParam) tools.TableDataInfo {
 	}
 }
 
-func GetUnAllocatedList(params tools.SearchTableDataParam) tools.TableDataInfo {
+func GetUnAllocatedList(ctx context.Context, params tools.SearchTableDataParam) tools.TableDataInfo {
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
 	sysUser := params.Other.(SysUserParm)
@@ -595,7 +596,7 @@ func GetUnAllocatedList(params tools.SearchTableDataParam) tools.TableDataInfo {
 		sql += "AND u.crtim >= " + startTime1.String()
 		sql += "AND u.crtim <= " + endTime1.String()
 	}
-	var db = mysql.MysqlDb().Model(&rows)
+	var db = tenant.DB(ctx).Model(&rows)
 	if err := db.Count(&total).Error; err != nil {
 		return tools.Fail()
 	}
@@ -611,25 +612,25 @@ func GetUnAllocatedList(params tools.SearchTableDataParam) tools.TableDataInfo {
 	}
 }
 
-func CancelRole(userId string, roleId int) R.Result {
-	err := mysql.MysqlDb().Exec("delete from sys_role_actor where aid = ? and rid = ?", userId, roleId).Error
+func CancelRole(ctx context.Context, userId string, roleId int) R.Result {
+	err := tenant.DB(ctx).Exec("delete from sys_role_actor where aid = ? and rid = ?", userId, roleId).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func CancelAllRole(roleId string, userIds string) R.Result {
+func CancelAllRole(ctx context.Context, roleId string, userIds string) R.Result {
 	sql := "delete from sys_role_actor where rid=" + roleId + " and aid in ( " + userIds + " )"
-	err := mysql.MysqlDb().Exec(sql).Error
+	err := tenant.DB(ctx).Exec(sql).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func SelectRoleAll(roleId string, userIdStr string, userId string) R.Result {
-	checkRoleDataScope(roleId, userId)
+func SelectRoleAll(ctx context.Context, roleId string, userIdStr string, userId string) R.Result {
+	checkRoleDataScope(ctx, roleId, userId)
 	/*批量插入*/
 	var userRoles []SysUserRole
 	var userIds = utils2.SplitStr(userIdStr)
@@ -638,11 +639,11 @@ func SelectRoleAll(roleId string, userIdStr string, userId string) R.Result {
 		userRoles = append(userRoles, SysUserRole{RoleId: utils2.GetInterfaceToInt(roleId), UserId: id})
 	}
 	for _, ur := range userRoles {
-		if err := ensureActor(ur.UserId, ""); err != nil {
+		if err := ensureActor(ctx, ur.UserId, ""); err != nil {
 			panic(R.FailResult(err))
 		}
 	}
-	err := mysql.MysqlDb().Model(&SysUserRole{}).Create(&userRoles).Error
+	err := tenant.DB(ctx).Model(&SysUserRole{}).Create(&userRoles).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}

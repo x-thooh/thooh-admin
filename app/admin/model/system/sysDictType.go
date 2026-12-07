@@ -1,13 +1,14 @@
 package system
 
 import (
+	"context"
 	"github.com/x-thooh/thooh-admin/common/json/bitx"
 	"time"
 
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
 	utils2 "github.com/x-thooh/thooh-admin/app/core/utils"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 )
 
 // SysDictType model：数据库字段
@@ -29,7 +30,7 @@ func (SysDictType) TableName() string {
 }
 
 // 分页查询
-func SelectSysDictTypeList(params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
+func SelectSysDictTypeList(ctx context.Context, params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
 	sysDictType := params.Other.(SysDictType)
@@ -37,7 +38,7 @@ func SelectSysDictTypeList(params tools.SearchTableDataParam, isPage bool) tools
 	var total int64
 	var rows []SysDictType
 
-	var db = mysql.MysqlDb().Model(&rows)
+	var db = tenant.DB(ctx).Model(&rows)
 
 	var dictName = sysDictType.DictName
 	if dictName != "" {
@@ -86,39 +87,39 @@ func SelectSysDictTypeList(params tools.SearchTableDataParam, isPage bool) tools
 	}
 }
 
-func FindTypeDictById(dictId string) SysDictType {
+func FindTypeDictById(ctx context.Context, dictId string) SysDictType {
 	var dictType SysDictType
-	err := mysql.MysqlDb().Where("id = ?", dictId).First(&dictType).Error
+	err := tenant.DB(ctx).Where("id = ?", dictId).First(&dictType).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return dictType
 }
 
-func SaveType(dictType SysDictType) R.Result {
+func SaveType(ctx context.Context, dictType SysDictType) R.Result {
 	if dictType.DictId == 0 {
 		dictType.DictId = int(utils2.NextIntId())
 	}
-	err := mysql.MysqlDb().Model(&SysDictType{}).Create(&dictType).Error
+	err := tenant.DB(ctx).Model(&SysDictType{}).Create(&dictType).Error
 	if err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func UpdateType(dictType SysDictType) R.Result {
-	err := mysql.MysqlDb().Updates(&dictType).Error
+func UpdateType(ctx context.Context, dictType SysDictType) R.Result {
+	err := tenant.DB(ctx).Updates(&dictType).Error
 	if err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func DeleteDataType(dictIds string) R.Result {
+func DeleteDataType(ctx context.Context, dictIds string) R.Result {
 	ids := utils2.Split(dictIds)
 	for i := 0; i < len(ids); i++ {
 		id := ids[i]
-		err := mysql.MysqlDb().Where("id = ?", id).Delete(&SysDictType{}).Error
+		err := tenant.DB(ctx).Where("id = ?", id).Delete(&SysDictType{}).Error
 		if err != nil {
 			return R.FailResult(err)
 		}
@@ -126,9 +127,9 @@ func DeleteDataType(dictIds string) R.Result {
 	return R.ReturnSuccess("操作成功")
 }
 
-func GetOptionSelect() R.Result {
+func GetOptionSelect(ctx context.Context) R.Result {
 	var sysdictType []SysDictType
-	err := mysql.MysqlDb().Find(&sysdictType).Error
+	err := tenant.DB(ctx).Find(&sysdictType).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}

@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"context"
 	"encoding/json"
 	"github.com/x-thooh/thooh-admin/app/admin/model/constants"
 	"github.com/x-thooh/thooh-admin/app/admin/model/system"
@@ -9,15 +10,15 @@ import (
 )
 
 // InitDicCache 初始化数据字典到redis
-func InitDictCache() {
+func InitDictCache(ctx context.Context) {
 	var param = tools.SearchTableDataParam{
 		Other: system.SysDictType{},
 	}
-	var typeResult = system.SelectSysDictTypeList(param, false)
+	var typeResult = system.SelectSysDictTypeList(ctx, param, false)
 	var dataParam = tools.SearchTableDataParam{
 		Other: system.SysDictData{},
 	}
-	dataResult := system.SelectDictDataList(dataParam, false)
+	dataResult := system.SelectDictDataList(ctx, dataParam, false)
 	dictMap := make(map[string][]system.SysDictData)
 	for _, dictData := range dataResult.Rows.([]system.SysDictData) {
 		dictMap[dictData.DictType] = append(dictMap[dictData.DictType], dictData)
@@ -29,8 +30,8 @@ func InitDictCache() {
 }
 
 // RefreshDictDataCache 刷新某个字典类型的所有值
-func RefreshDictDataCache(dictType string) {
-	dataResult := system.SelectDictDataByType(dictType)
+func RefreshDictDataCache(ctx context.Context, dictType string) {
+	dataResult := system.SelectDictDataByType(ctx, dictType)
 	SetDictDataCache(dictType, dataResult)
 
 }

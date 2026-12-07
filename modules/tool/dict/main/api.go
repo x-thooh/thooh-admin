@@ -5,7 +5,7 @@ import (
 	"github.com/x-thooh/thooh-admin/common/json/timex"
 	"github.com/x-thooh/thooh-admin/common/r"
 	"github.com/x-thooh/thooh-admin/common/utils"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 	"net/http"
 	"strconv"
 	"strings"
@@ -19,7 +19,7 @@ func Get(c *gin.Context) {
 	pageNum, _ := strconv.Atoi(c.DefaultQuery("pageNum", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
 	var list []ToolDict
-	queryDB := mysql.MysqlDb().Model(&ToolDict{})
+	queryDB := tenant.DB(c.Request.Context()).Model(&ToolDict{})
 	pagination := &r.PaginationQuery{
 		Page:     pageNum,
 		PageSize: pageSize,
@@ -34,7 +34,7 @@ func Get(c *gin.Context) {
 func GetList(c *gin.Context) {
 	var sql = "select id,name from tool_dict"
 	var list []r.LidName
-	err := mysql.MysqlDb().Raw(sql).Scan(&list).Error
+	err := tenant.DB(c.Request.Context()).Raw(sql).Scan(&list).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -46,7 +46,7 @@ func GetData(c *gin.Context) {
 	code := c.Query("code")
 	var sql = "select t.dalab label,t.daval `value`,t.shsty from tool_dict_data t inner join tool_dict m on m.id=t.dicid where m.code = ? and t.avtag=1 order by m.ornum"
 	var list []DictDataVo
-	err := mysql.MysqlDb().Raw(sql, code).Scan(&list).Error
+	err := tenant.DB(c.Request.Context()).Raw(sql, code).Scan(&list).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -57,7 +57,7 @@ func GetData(c *gin.Context) {
 func GetInfo(c *gin.Context) {
 	id := c.Param("id")
 	var main ToolDict
-	mysql.MysqlDb().First(&main, "id = ?", id)
+	tenant.DB(c.Request.Context()).First(&main, "id = ?", id)
 	if main.Id == 0 {
 		c.JSON(http.StatusOK, R.ReturnFailMsg("未找到记录"))
 		return
@@ -74,7 +74,7 @@ func Post(c *gin.Context) {
 	main.Id = utils.NextId()
 	main.Crtim = timex.Time(time.Now())
 	main.Uptim = main.Crtim
-	err := mysql.MysqlDb().Create(&main).Error
+	err := tenant.DB(c.Request.Context()).Create(&main).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -90,7 +90,7 @@ func Put(c *gin.Context) {
 		return
 	}
 	main.Uptim = timex.Time(time.Now())
-	err := mysql.MysqlDb().Select("*").Omit("crtim,cruid").Updates(&main).Error
+	err := tenant.DB(c.Request.Context()).Select("*").Omit("crtim,cruid").Updates(&main).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -102,7 +102,7 @@ func Delete(c *gin.Context) {
 	var ids = c.Param("ids")
 	arr := strings.Split(ids, ",")
 	for i := 0; i < len(arr); i++ {
-		err := mysql.MysqlDb().Where("id = ?", arr[i]).Delete(&ToolDict{}).Error
+		err := tenant.DB(c.Request.Context()).Where("id = ?", arr[i]).Delete(&ToolDict{}).Error
 		if err != nil {
 			R.FailErr(c, err)
 			return

@@ -165,7 +165,7 @@ func MysqlLogger() gin.HandlerFunc {
 					OperUrl:      path,
 					OperIp:       clientIp,
 				}
-				operLog.OperationLogAdd(monitor.RequestMeta{
+				operLog.OperationLogAdd(context.Request.Context(), monitor.RequestMeta{
 					UserId: userIdOf(context),
 					Ip:     clientIp,
 					Method: method,

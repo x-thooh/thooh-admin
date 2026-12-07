@@ -22,6 +22,7 @@ from scopes import (
     secret,
     stale,
     state,
+    tenant,
     workflow,
     worktree,
 )
@@ -39,6 +40,7 @@ SCOPES = (
     secret,
     stale,
     state,
+    tenant,
     worktree,
     build,
     baseline,

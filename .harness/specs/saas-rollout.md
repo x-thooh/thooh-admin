@@ -402,3 +402,23 @@ grep -rn "WithContext" --include=*.go app modules common pkg | wc -l     # 0    
 3. **可审计**：开户动作写 `mon_oper_log`（带 `tenant_id`），否则「谁开了这个租户」永远答不上来。
 
 这一段登记进 `T-56`（开户是 P1c 的一部分，不是单独一段），但 §13.2 的裁决要在 `T-56` 开工前给。
+
+### 4.4 落地后的实测（2026-12-08，T-64 完成）
+
+| 计划写的 | 实测 | 差在哪 |
+| --- | --- | --- |
+| `api.go` 17 个文件 | 17 个，纯机械替换 | 与原估计一致 |
+| `service.go` 2 个 | 4 个（`auth/service.go`、`app/admin/service/{tools,monitor}`） | 漏计了 `app/admin/service` 这个旧层 |
+| `app/admin/model` 约 20 个文件 | **`app/admin/model` 15 个文件、127 个函数** | 原估计按「文件」算，实际按「函数」算才对：一个文件里十几个函数都要加 ctx |
+| 「`TEN002` 以 WARN 上线测零」 | WARN → 逐批降到 0 → **升 ERROR**（`ad77d12`） | 符合计划 |
+
+两处不是机械替换：
+
+1. **定时任务**（`pkg/scheduler/cron.go`）跑在请求之外，身份是**系统租户**（D-40）。它读 `mon_job` 这个
+   平台资产，本来就不该按租户限定——越权面收敛成一个可枚举的入口，配 `TEN008` 兜。
+2. **权限门**（`perm.go`、`permGate`）读的 `sys_api_rule`/`sys_api`/`sys_menu` 同属平台资产，
+   走 `tenant.Platform()` 而不是 `tenant.DB(ctx)`。具名入口能 `grep` 出来逐条审，裸句柄不行。
+
+工具上的一个事实值得记下来：127 个函数的 ctx 贯穿是**编译器驱动**做出来的——反复
+`go build` → 读 `not enough arguments in call to X` → 给 X 加 `ctx` 或给调用点补 `ctx, `
+→ 再 build，收敛了 73 轮。人肉做同一件事的失败率远高于让编译器当检查表。

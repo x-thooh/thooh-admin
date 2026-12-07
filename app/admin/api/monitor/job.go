@@ -40,7 +40,7 @@ func getListJob(context *gin.Context, isPage bool) ([]monitor.SysJob, int64) {
 			InvokeTarget: invokeTarget,
 		},
 	}
-	return monitor.SelectJobList(param, isPage)
+	return monitor.SelectJobList(context.Request.Context(), param, isPage)
 }
 
 func ExportJob(context *gin.Context) {
@@ -147,7 +147,7 @@ func ExportJob(context *gin.Context) {
 
 func GetJobById(context *gin.Context) {
 	jobId := context.Param("jobId")
-	result := monitor.FindJobById(jobId)
+	result := monitor.FindJobById(context.Request.Context(), jobId)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -158,7 +158,7 @@ func SaveJob(context *gin.Context) {
 		return
 	}
 	userId, _ := context.Get("userId")
-	result := monitor.SaveJob(jobParam, userId)
+	result := monitor.SaveJob(context.Request.Context(), jobParam, userId)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -169,14 +169,14 @@ func UploadJob(context *gin.Context) {
 		return
 	}
 	userId, _ := context.Get("userId")
-	result := monitor.UploadJob(jobParam, userId)
+	result := monitor.UploadJob(context.Request.Context(), jobParam, userId)
 	context.JSON(http.StatusOK, result)
 }
 
 func ChangeStatus(context *gin.Context) {
 	jobId := context.Param("jobIds")
 	status := context.Param("status")
-	monitor.ChangeStatus(jobId, status)
+	monitor.ChangeStatus(context.Request.Context(), jobId, status)
 	context.JSON(http.StatusOK, R.ReturnSuccess("操作成功"))
 }
 
@@ -194,7 +194,7 @@ func RunJob(context *gin.Context) {
 
 func DelectJob(context *gin.Context) {
 	var jobIds = context.Param("jobIds")
-	monitor.DetectJob(jobIds)
+	monitor.DetectJob(context.Request.Context(), jobIds)
 	context.JSON(http.StatusOK, R.ReturnSuccess("操作成功"))
 }
 
@@ -232,7 +232,7 @@ func getListJobLogList(context *gin.Context) ([]monitor.SysJobLog, int64) {
 			EndTime:   endTime,
 		},
 	}
-	return monitor.SelectJobLogList(param)
+	return monitor.SelectJobLogList(context.Request.Context(), param)
 }
 
 func ExportJobLog(context *gin.Context) {
@@ -310,13 +310,13 @@ func ExportJobLog(context *gin.Context) {
 
 func GetJobLog(context *gin.Context) {
 	var configId = context.Param("configId")
-	result := monitor.FindJobLogById(configId)
+	result := monitor.FindJobLogById(context.Request.Context(), configId)
 	context.JSON(http.StatusOK, result)
 }
 
 func DetectJobLog(context *gin.Context) {
 	var jobLogIds = context.Param("jobLogIds")
-	monitor.DetectJobLog(jobLogIds)
+	monitor.DetectJobLog(context.Request.Context(), jobLogIds)
 	context.JSON(http.StatusOK, gin.H{
 		"msg":  "操作成功",
 		"code": http.StatusOK,
@@ -325,6 +325,6 @@ func DetectJobLog(context *gin.Context) {
 }
 
 func ClearJobLog(context *gin.Context) {
-	result := monitor.ClearJobLog()
+	result := monitor.ClearJobLog(context.Request.Context())
 	context.JSON(http.StatusOK, result)
 }
