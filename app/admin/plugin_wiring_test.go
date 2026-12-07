@@ -21,8 +21,10 @@ func TestPluginWiring(t *testing.T) {
 			t.Fatalf("模块名 %q 重复", m.Name)
 		}
 		seen[m.Name] = true
-		if m.Kind != plugin.KindBuild {
-			t.Fatalf("模块 %q 的 Kind 是 %q，仓内模块应为 build", m.Name, m.Kind)
+		// 仓内模块只可能是 build（编译期加载）或 meta（元数据驱动，T-59）：
+		// process 层在仓外，不该出现在这张表里
+		if m.Kind != plugin.KindBuild && m.Kind != plugin.KindMeta {
+			t.Fatalf("模块 %q 的 Kind 是 %q，仓内模块只能是 build 或 meta", m.Name, m.Kind)
 		}
 		if m.Init == nil {
 			t.Fatalf("模块 %q 没有 Init：注册了但挂不出路由", m.Name)

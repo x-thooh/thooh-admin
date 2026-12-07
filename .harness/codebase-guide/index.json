@@ -187,6 +187,10 @@
       "kind": "dir"
     },
     {
+      "path": "modules/meta",
+      "kind": "dir"
+    },
+    {
       "path": "modules/mon",
       "kind": "dir"
     },

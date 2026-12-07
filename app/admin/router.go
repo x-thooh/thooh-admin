@@ -30,6 +30,7 @@ import (
 	_ "github.com/x-thooh/thooh-admin/modules/tool/num"
 	"github.com/x-thooh/thooh-admin/pkg/plugin"
 	// codegen:imports begin —— make module-new 往这一段里加 import，别手改这一段
+	_ "github.com/x-thooh/thooh-admin/modules/meta"
 	// codegen:imports end
 
 	"github.com/gin-gonic/gin"
