@@ -6,7 +6,7 @@ import (
 	"github.com/x-thooh/thooh-admin/common/r"
 	"github.com/x-thooh/thooh-admin/common/utils"
 	"github.com/x-thooh/thooh-admin/modules/sys/actor"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 	"net/http"
 	"strconv"
 	"strings"
@@ -20,7 +20,7 @@ func Get(c *gin.Context) {
 	pageNum, _ := strconv.Atoi(c.DefaultQuery("pageNum", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
 	var list []SysPost
-	queryDB := mysql.MysqlDb().Model(&SysPost{})
+	queryDB := tenant.DB(c.Request.Context()).Model(&SysPost{})
 	pagination := &r.PaginationQuery{
 		Page:     pageNum,
 		PageSize: pageSize,
@@ -35,7 +35,7 @@ func Get(c *gin.Context) {
 func GetInfo(c *gin.Context) {
 	id := c.Param("id")
 	var main SysPost
-	mysql.MysqlDb().Preload("Users").First(&main, "id = ?", id)
+	tenant.DB(c.Request.Context()).Preload("Users").First(&main, "id = ?", id)
 	if main.Id == "" {
 		c.JSON(http.StatusOK, R.ReturnFailMsg("未找到记录"))
 		return
@@ -52,7 +52,7 @@ func Post(c *gin.Context) {
 	main.Id = utils.NextIdStr()
 	main.Crtim = timex.Time(time.Now())
 	main.Uptim = main.Crtim
-	err := mysql.MysqlDb().Create(&main).Error
+	err := tenant.DB(c.Request.Context()).Create(&main).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -61,7 +61,7 @@ func Post(c *gin.Context) {
 	sysActor.Id = main.Id
 	sysActor.Name = main.Name
 	sysActor.Type = 4
-	err = mysql.MysqlDb().Create(&sysActor).Error
+	err = tenant.DB(c.Request.Context()).Create(&sysActor).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -76,13 +76,13 @@ func Put(c *gin.Context) {
 		return
 	}
 	main.Uptim = timex.Time(time.Now())
-	mysql.MysqlDb().Exec("delete from sys_post_actor where pid = ?", main.Id)
-	err := mysql.MysqlDb().Select("*").Omit("crtim,cruid").Updates(&main).Error
+	tenant.DB(c.Request.Context()).Exec("delete from sys_post_actor where pid = ?", main.Id)
+	err := tenant.DB(c.Request.Context()).Select("*").Omit("crtim,cruid").Updates(&main).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
 	}
-	mysql.MysqlDb().Model(&actor.SysActor{}).Where("id = ?", main.Id).Update("name", main.Name)
+	tenant.DB(c.Request.Context()).Model(&actor.SysActor{}).Where("id = ?", main.Id).Update("name", main.Name)
 	c.JSON(http.StatusOK, r.Ok(main.Id))
 
 }
@@ -91,7 +91,7 @@ func Delete(c *gin.Context) {
 	var ids = c.Param("ids")
 	arr := strings.Split(ids, ",")
 	for i := 0; i < len(arr); i++ {
-		err := mysql.MysqlDb().Where("id = ?", arr[i]).Delete(&SysPost{}).Error
+		err := tenant.DB(c.Request.Context()).Where("id = ?", arr[i]).Delete(&SysPost{}).Error
 		if err != nil {
 			R.FailErr(c, err)
 			return
