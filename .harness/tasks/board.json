@@ -794,14 +794,14 @@
     {
       "id": "T-73",
       "title": "SetPlugin 判配额读 ctx 租户而非目标租户：平台调用时限额静默失效",
-      "status": "open",
+      "status": "doing",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "",
       "detail": "T-71 给 SetPlugin 加了插件数配额，但它用参数 tenantCode 写 ctl_tenant_plugin 行，判配额却调 Check(ctx, ...)，而 Check→usageOf 读的是 apptenant.Current(ctx)。平台运营给某租户开关插件时 ctx 里没有租户（平台身份），Current(ctx) 为空串，LoadLimits 查 code='' 查不到，限额全 0=不限，超限的租户照样能开。真库复现：给租户设 plugins 限额 1、已开满 1，SetPlugin(context.Background(), code, ...) 返回 nil（该拒未拒）。停机条件：SetPlugin 用目标租户判配额，超限即拒；ctx 有无租户都不影响判据。",
       "evidence": "",
-      "worktree": ""
+      "worktree": "T-73"
     }
   ]
 }
