@@ -49,12 +49,12 @@ func GetInfo(c *gin.Context) {
 		R.FailErr(c, err)
 		return
 	}
-	err = tenant.DB(c.Request.Context()).Raw("select mid id from sys_role_menu where rid=?", main.Id).Scan(&main.Menus).Error
+	err = tenant.DB(c.Request.Context()).Raw("select mid id from sys_role_menu where tenant_id = ? and rid=?", tenant.Current(c.Request.Context()), main.Id).Scan(&main.Menus).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
 	}
-	err = tenant.DB(c.Request.Context()).Raw("select aid id from sys_role_api where rid=?", main.Id).Scan(&main.Apis).Error
+	err = tenant.DB(c.Request.Context()).Raw("select aid id from sys_role_api where tenant_id = ? and rid=?", tenant.Current(c.Request.Context()), main.Id).Scan(&main.Apis).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return

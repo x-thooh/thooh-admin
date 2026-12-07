@@ -69,7 +69,7 @@ func GetUser(c *gin.Context) {
 	}
 	db := tenant.DB(c.Request.Context())
 	var user User
-	err := db.Raw("select u.id useid,u.name nicna,u.orgid,u.email,u.monum,u.gender,u.avatar from sys_user u where u.id=?", uid).Scan(&user).Error
+	err := db.Raw("select u.id useid,u.name nicna,u.orgid,u.email,u.monum,u.gender,u.avatar from sys_user u where u.tenant_id = ? and u.id=?", tenant.Current(c.Request.Context()), uid).Scan(&user).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -80,7 +80,7 @@ func GetUser(c *gin.Context) {
 	}
 	user.Usena = user.Nicna
 	var rids []int64
-	if err = db.Raw("select rid from sys_role_actor where aid=?", uid).Scan(&rids).Error; err != nil {
+	if err = db.Raw("select rid from sys_role_actor where tenant_id = ? and aid=?", tenant.Current(c.Request.Context()), uid).Scan(&rids).Error; err != nil {
 		R.FailErr(c, err)
 		return
 	}
