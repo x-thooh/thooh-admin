@@ -1,0 +1,59 @@
+package tenant
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/x-thooh/thooh-admin/common/json/boolx"
+	"github.com/x-thooh/thooh-admin/common/json/timex"
+	"github.com/x-thooh/thooh-admin/pkg/plugin"
+	apptenant "github.com/x-thooh/thooh-admin/pkg/tenant"
+)
+
+// CtlTenantPlugin 是租户级插件开关。每一行的 plugin_name 必须指向一个已注册的 manifest
+// ——指向不存在的插件不是「暂时没实现」，是账对不上（PLG003）。
+type CtlTenantPlugin struct {
+	TenantCode string     `json:"tenantCode" gorm:"column:tenant_code;type:varchar(32);primaryKey"`
+	PluginName string     `json:"pluginName" gorm:"column:plugin_name;type:varchar(64);primaryKey"`
+	Enabled    boolx.Bool `json:"enabled" gorm:"column:enabled"`
+	Crtim      timex.Time `json:"crtim" gorm:"column:crtim"`
+}
+
+func (CtlTenantPlugin) TableName() string {
+	return "ctl_tenant_plugin"
+}
+
+// SetPlugin 开关一个插件。插件名不在注册表里就拒绝——账号与账对不上比「静默没生效」好查。
+func SetPlugin(ctx context.Context, tenantCode, name string, enabled bool) error {
+	known := false
+	for _, m := range plugin.All() {
+		if m.Name == name {
+			known = true
+			break
+		}
+	}
+	if !known {
+		return fmt.Errorf("插件 %q 不在注册表里（已注册：%d 个）", name, len(plugin.All()))
+	}
+	db := apptenant.Platform().WithContext(ctx)
+	row := CtlTenantPlugin{TenantCode: tenantCode, PluginName: name}
+	if err := db.Where("tenant_code = ? AND plugin_name = ?", tenantCode, name).
+		Assign(map[string]any{"enabled": enabled}).FirstOrCreate(&row).Error; err != nil {
+		return fmt.Errorf("开关插件 %q 失败：%w", name, err)
+	}
+	return nil
+}
+
+// PluginEnabled 判某个租户开了没开某个插件。没有这一行时按「开」处理：
+// 存量模块在开关表建立之前就已经在跑，默认关掉会让升级当场变白屏。
+func PluginEnabled(ctx context.Context, tenantCode, name string) bool {
+	var rows []CtlTenantPlugin
+	if err := apptenant.Platform().WithContext(ctx).
+		Where("tenant_code = ? AND plugin_name = ?", tenantCode, name).Find(&rows).Error; err != nil {
+		return true
+	}
+	if len(rows) == 0 {
+		return true
+	}
+	return bool(rows[0].Enabled)
+}

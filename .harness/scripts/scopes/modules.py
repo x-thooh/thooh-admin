@@ -5,8 +5,10 @@
 
   MOD001  磁盘上有模块（router.go 导出 Init）但注册表没挂它——路由静默缺失，编译照过
   MOD002  注册表 import 了模块根下不存在的路径——死引用，`go build` 会失败但报错很绕
-  MOD003  注册表 import 了模块但没有对应的 `alias.Init(` 调用——只 import 不挂路由，
-          这一条 MOD001 抓不到（import 在，模块也在，缺的只是那句调用）
+  MOD003  注册表 import 了模块，但既没有 `alias.Init(` 调用、也没有 `plugin.go` 里的
+          `plugin.Register(` ——只 import 不挂路由，这一条 MOD001 抓不到
+          （import 在，模块也在，缺的只是「挂」这个动作）。T-58 把「挂」从手写调用
+          搬到了模块自己的 init 里，所以判据要同时认两种形态
   MOD004  模块形状不完整：有 api.go 却没有 router.go，或 router.go 里没有导出的
           `func Init(`——本仓库约定一个功能模块 = api.go + model.go + router.go
   MOD005  扫描样本为 0（模块根改名、注册表文件丢失）——扫不到东西和全绿长得一样（断言坑 #11）
@@ -236,9 +238,17 @@ def run(ctx, findings):
         alias, line = entry
         use = alias if alias else imp_path.rsplit("/", 1)[-1]
         if use not in aliases:
+            # 注册表模式（T-58）：模块在自己的 plugin.go 里 init() 登记，注册表只需引用它。
+            # 这时「只 import 不调 Init」是正确形态，判据换成「那个目录里有没有 plugin.go
+            # 且它调了 plugin.Register」——否则两条路(手写/注册表)里总有一条会被误报。
+            rel = imp_path[len(prefix) + 1:] if imp_path.startswith(prefix) else imp_path
+            pgo = Path(root) / rel / "plugin.go"
+            registered_by_plugin = pgo.is_file() and "plugin.Register(" in pgo.read_text(encoding="utf-8")
+            if registered_by_plugin:
+                continue
             add(findings, "ERROR", NAME, str(registry_rel), line, "MOD003",
-                f"import 了 {imp_path}（别名 {use}）但没有 {use}.Init(...) 调用"
-                "——只 import 不挂路由，编译器不会报（别名被 import 本身「用掉」了）")
+                f"import 了 {imp_path}（别名 {use}）但没有 {use}.Init(...) 调用，"
+                "也没有 plugin.go 登记——只 import 不挂路由，编译器不会报")
 
     # 注册表引用了模块根下的目录，但那个目录不在扫描结果里（例如只剩 .md）
     for imp_path, (alias, line) in sorted(registered.items()):

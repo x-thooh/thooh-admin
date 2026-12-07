@@ -1,32 +1,34 @@
 package admin
 
 import (
-	singlec "github.com/x-thooh/thooh-admin/admin/demo/single/cate"
-	single "github.com/x-thooh/thooh-admin/admin/demo/single/main"
+	_ "github.com/x-thooh/thooh-admin/admin/demo/single/cate"
+	_ "github.com/x-thooh/thooh-admin/admin/demo/single/main"
 	api "github.com/x-thooh/thooh-admin/app/admin/api/system"
 	"github.com/x-thooh/thooh-admin/app/admin/router/monitor"
 	"github.com/x-thooh/thooh-admin/app/admin/router/system"
 	"github.com/x-thooh/thooh-admin/app/admin/router/tools"
+	_ "github.com/x-thooh/thooh-admin/app/admin/service/tesk" // 定时任务 handler 在这里 init() 注册
 	"github.com/x-thooh/thooh-admin/common/utils"
-	"github.com/x-thooh/thooh-admin/modules/auth"
-	lolog "github.com/x-thooh/thooh-admin/modules/mon/login"
-	oplog "github.com/x-thooh/thooh-admin/modules/mon/oper"
-	"github.com/x-thooh/thooh-admin/modules/pub"
-	myapi "github.com/x-thooh/thooh-admin/modules/sys/api"
-	"github.com/x-thooh/thooh-admin/modules/sys/config"
-	"github.com/x-thooh/thooh-admin/modules/sys/group"
-	"github.com/x-thooh/thooh-admin/modules/sys/groupc"
-	"github.com/x-thooh/thooh-admin/modules/sys/menu"
-	"github.com/x-thooh/thooh-admin/modules/sys/notice"
-	"github.com/x-thooh/thooh-admin/modules/sys/org"
-	"github.com/x-thooh/thooh-admin/modules/sys/post"
-	"github.com/x-thooh/thooh-admin/modules/sys/role"
-	"github.com/x-thooh/thooh-admin/modules/sys/user"
-	ctltenant "github.com/x-thooh/thooh-admin/modules/tenant"
-	dictd "github.com/x-thooh/thooh-admin/modules/tool/dict/data"
-	dict "github.com/x-thooh/thooh-admin/modules/tool/dict/main"
-	"github.com/x-thooh/thooh-admin/modules/tool/form"
-	"github.com/x-thooh/thooh-admin/modules/tool/num"
+	auth "github.com/x-thooh/thooh-admin/modules/auth"
+	_ "github.com/x-thooh/thooh-admin/modules/mon/login"
+	_ "github.com/x-thooh/thooh-admin/modules/mon/oper"
+	_ "github.com/x-thooh/thooh-admin/modules/pub"
+	_ "github.com/x-thooh/thooh-admin/modules/sys/api"
+	_ "github.com/x-thooh/thooh-admin/modules/sys/config"
+	_ "github.com/x-thooh/thooh-admin/modules/sys/group"
+	_ "github.com/x-thooh/thooh-admin/modules/sys/groupc"
+	_ "github.com/x-thooh/thooh-admin/modules/sys/menu"
+	_ "github.com/x-thooh/thooh-admin/modules/sys/notice"
+	_ "github.com/x-thooh/thooh-admin/modules/sys/org"
+	_ "github.com/x-thooh/thooh-admin/modules/sys/post"
+	_ "github.com/x-thooh/thooh-admin/modules/sys/role"
+	_ "github.com/x-thooh/thooh-admin/modules/sys/user"
+	_ "github.com/x-thooh/thooh-admin/modules/tenant"
+	_ "github.com/x-thooh/thooh-admin/modules/tool/dict/data"
+	_ "github.com/x-thooh/thooh-admin/modules/tool/dict/main"
+	_ "github.com/x-thooh/thooh-admin/modules/tool/form"
+	_ "github.com/x-thooh/thooh-admin/modules/tool/num"
+	"github.com/x-thooh/thooh-admin/pkg/plugin"
 	// codegen:imports begin —— make module-new 往这一段里加 import，别手改这一段
 	// codegen:imports end
 
@@ -75,36 +77,20 @@ func Routers(e *gin.Engine) {
 
 	/*business业务路由*/
 	utils.InitIdGenerator()
-	// codegen:modules begin —— make module-new 往这一段里加 xxx.Init(e)，别手改这一段
+	// 模块注册表：各模块的 plugin.go 在 init() 里登记自己，这里按 Deps 拓扑排序后统一挂载。
+	// 新增模块不再需要改这个文件里的调用列表——只有 import 一行（Go 的 init 需要包被引用）。
+	// codegen:modules begin —— make module-new 往这一段里加 import 与 plugin.go，别手改这一段
 	// codegen:modules end
-	auth.Init(e)
-	pub.Init(e)
-	ctltenant.Init(e)
+	if err := plugin.InitAll(e); err != nil {
+		panic(err)
+	}
 
 	/*sys*/
-	org.Init(e)
-	user.Init(e)
-	post.Init(e)
-	group.Init(e)
-	groupc.Init(e)
-	menu.Init(e)
-	myapi.Init(e)
-	role.Init(e)
-	config.Init(e)
-	notice.Init(e)
 
 	/*tool*/
-	form.Init(e)
-	dict.Init(e)
-	dictd.Init(e)
-	num.Init(e)
 
 	/*mon*/
-	lolog.Init(e)
-	oplog.Init(e)
 
 	/*admin*/
-	single.Init(e)
-	singlec.Init(e)
 
 }

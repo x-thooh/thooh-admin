@@ -83,12 +83,12 @@ find modules admin -name router.go | wc -l                                   # 2
 grep -rhoE '\b[A-Za-z_]\w*\.(GET|POST|PUT|DELETE|PATCH|Any)\(' modules admin --include=router.go | wc -l  # 109  A1 注册点
 grep -rl 'gin-gonic/gin' app/admin/model --include=*.go | wc -l              # 0    A2 import gin
 grep -rn 'err\.Error()' --include=*.go app modules | grep -E 'api\.go|/api/' | grep -v 'log\.\|lolog\.\|LoginInfoAdd\|fmt\.' | wc -l  # 0    A5 裸透传
-grep -oE 'CREATE TABLE `[^`]+`' thooh-go.sql | sort -u | wc -l               # 44   C2 dump 表
-grep -oE '&[a-z]+\.[A-Za-z]+\{\}' cmd/migrate/main.go | wc -l              # 34   C2 migrate 表（默认档 3 + 全量清单）
+grep -oE 'CREATE TABLE `[^`]+`' thooh-go.sql | sort -u | wc -l               # 45   C2 dump 表
+grep -oE '&[a-z]+\.[A-Za-z]+\{\}' cmd/migrate/main.go | wc -l              # 35   C2 migrate 表（默认档 3 + 全量清单）
 grep -c 'INSERT INTO `sys_menu`' thooh-go.sql                                # 19   B2 菜单行
 grep -rhoE '"\./[A-Za-z0-9_/-]+/index"' web/admin/static/js | sort -u | wc -l   # 19   B2 产物键
 grep -c 'r.Static(' app/core/routers/routers.go                              # 4    B4 挂载点
-grep -c 'CREATE TABLE' thooh-go.sql                                           # 44   A12 dump 表
+grep -c 'CREATE TABLE' thooh-go.sql                                           # 45   A12 dump 表
 grep -rl "tenant.Resolver\|WithoutScope" --include=*.go app modules pkg | wc -l   # 0    A12 隔离逻辑（resolver 与越权入口）
 ```
 

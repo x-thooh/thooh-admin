@@ -80,7 +80,7 @@ var allTables = []any{
 	// 权限规则（T-47）：表结构由手写 SQL 给，这里只是让 AutoMigrate 也认识它
 	&sysapi.SysApiRule{},
 	// 控制面租户表（T-56）：同上，结构与种子走 20261210_ctl_tenant.up.sql
-	&ctltenant.CtlTenant{}, &ctltenant.CtlPlatformUser{},
+	&ctltenant.CtlTenant{}, &ctltenant.CtlPlatformUser{}, &ctltenant.CtlTenantPlugin{},
 }
 
 // runSQLMigration 跑 cmd/migrate/sql/ 下手写 SQL：<name>.up.sql 建表/改表 + 种子，<name>.down.sql 回滚。

@@ -37,6 +37,17 @@ CREATE TABLE `ctl_tenant`  (
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '租户（控制面）' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
+-- 控制面：租户级插件开关（T-58）。每一行的 plugin_name 必须指向一个已注册的 manifest。
+-- ----------------------------
+CREATE TABLE `ctl_tenant_plugin`  (
+  `tenant_code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '租户码',
+  `plugin_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '插件注册名（pkg/plugin.Manifest.Name）',
+  `enabled` bit(1) NOT NULL DEFAULT b'1' COMMENT '是否启用',
+  `crtim` datetime(6) NULL DEFAULT NULL COMMENT '创建时间',
+  PRIMARY KEY (`tenant_code`, `plugin_name`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '租户级插件开关（控制面）' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
 -- 控制面：平台运营（T-68）。与任何租户里的用户都不是同一类东西——
 -- 它不隶属于任何租户，所以没有 tenant_id 列。
 -- ----------------------------
