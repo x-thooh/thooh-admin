@@ -692,13 +692,14 @@
     {
       "id": "T-65",
       "title": "SaaS P1b：登录与缓存键的租户化（安全修复，可先合）",
-      "status": "open",
+      "status": "doing",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "",
       "detail": "两条缺陷，必须分开提交（回滚粒度不同）。① 登录串号：三处 `Where(\"username = ?\")`（`app/admin/model/system/sysUser.go:127`、`:155`、`modules/auth/service.go:27`）在共享表里会跨租户命中，而 `username` 既无唯一索引也无索引——DB 不拦，Go 也不一定拦。② 跨租户 DoS：`app/admin/model/cache/pwdErrCntCache.go:13` 的键是 `PwdErrCntCacheKey + username`，A 租户连错 5 次会锁死B 租户同名用户；调用方 `user.go:85/94`、`auth/api.go:46/53`。停机条件：同用户名两租户各自登录成功且互不可见；缓存键带租户前缀，且有单测钉住。这一段不依赖 T-56，可以先做。",
-      "evidence": ""
+      "evidence": "",
+      "worktree": "T-65"
     },
     {
       "id": "T-66",
