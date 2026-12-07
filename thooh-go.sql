@@ -80,9 +80,13 @@ CREATE TABLE `ctl_platform_user`  (
 -- Records of ctl_tenant
 -- system 是定时任务的身份（D-40）：不可登录、不可建用户；
 -- default 承接存量数据，不带租户头的老客户端落在这里。
+INSERT INTO `ctl_tenant` (`code`,`name`,`isolation`,`owner_id`,`status`,`crtim`) VALUES ('system', '系统租户', 'row', NULL, 'active', '2026-12-08 00:00:00.000000');
+INSERT INTO `ctl_tenant` (`code`,`name`,`isolation`,`owner_id`,`status`,`crtim`) VALUES ('default', '默认租户', 'row', 'u1', 'active', '2026-12-08 00:00:00.000000');
+-- 用**显式列名**而不是位置式：这张表加过两列（owner_id / limits_json），
+-- 位置式种子在加列那一刻就静默错位了——真库导入直接 1048 Column 'status' cannot be null。
 -- ----------------------------
-INSERT INTO `ctl_tenant` VALUES ('system', '系统租户', 'row', NULL, 'active', NULL, NULL, NULL, '2026-12-08 00:00:00.000000', NULL, NULL);
-INSERT INTO `ctl_tenant` VALUES ('default', '默认租户', 'row', 'u1', 'active', NULL, NULL, NULL, '2026-12-08 00:00:00.000000', NULL, NULL);
+
+
 
 -- ----------------------------
 -- Table structure for demo_link
