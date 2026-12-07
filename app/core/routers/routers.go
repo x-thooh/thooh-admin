@@ -12,6 +12,7 @@ import (
 	"github.com/x-thooh/thooh-admin/common/config"
 	_ "github.com/x-thooh/thooh-admin/docs"
 	"github.com/x-thooh/thooh-admin/pkg/logs"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 
 	"github.com/gin-contrib/multitemplate"
 	"github.com/gin-gonic/gin"
@@ -37,6 +38,8 @@ func Init() *gin.Engine {
 	_ = r.SetTrustedProxies(nil)
 
 	r.Use(utils.Core())
+	// 租户归属必须早于鉴权门：/login 是免鉴权路径，登录查询也要有租户可查。
+	r.Use(tenant.Resolve())
 	// 全局鉴权门：默认要 token，登录前需要可达的面在 gate.go 里显式列出。
 	// 放在这里（而不是每个模块自己挂）是刻意的——新增模块不会自动变成免鉴权。
 	r.Use(jwt.Gate())
