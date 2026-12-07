@@ -21,8 +21,9 @@
 - `ctl_tenant` 里固定一行 `id=0, code=system`，**不可删、不可登录、不可建用户**。
 - 定时任务以 `tenant.System()` 身份跑。`Resolver.For` 对系统租户返回**主库不加租户条件**的句柄
   ——这等价于 `WithoutScope()`，所以每一处越权都必须可枚举。
-- `TEN008`（新）：`app/core/utils/job/` 与 `pkg/scheduler/` 下的 DB 访问必须显式走
-  `tenant.System()`，且每个 job 名在 `tenant-bypass.json` 有一条记录（job 名 + 为什么必须跳租户）。
+- `TEN008`（新）：`pkg/scheduler/` 下的 DB 访问必须显式走 `tenant.System()`，且每个 job 名在
+  `tenant-bypass.json` 有一条记录（job 名 + 为什么必须跳租户）。扫描面是 `pkg/scheduler/`
+  而不是 `app/core/utils/job/`——后者六个函数全是空壳，见 §12。
 - 本裁决的具体落法：`mon_job` **不加** `tenant_id`（任务定义是平台资产，不是租户资产）；
   但 `mon_job_log` 要加 `tenant_id`，因为一条日志一定属于某次租户内执行。
 
@@ -275,3 +276,37 @@ grep -rn "func CreateToken" -A 8 --include=*.go app | wc -l              # 9    
 grep -cE "^\s+(UNIQUE )?KEY " thooh-go.sql                               # 2    §5.3
 grep -rn "WithContext" --include=*.go app modules common pkg | wc -l     # 0    §4.1
 ```
+
+## 12. 定时任务子系统现状（裁决 A 的真实落点，2026-12-07 复核）
+
+裁决 A 只说「走系统租户」，没说改哪个文件。逐行读完之后，落点与原来写的不是一处：
+
+| 事实 | 证据 | 影响 |
+| --- | --- | --- |
+| 真实执行器是 `pkg/scheduler/cron.go` 的 `RunSqlCron`，不是 xxl-job | `main.go:41` 调 `scheduler.InitCron()`；`cron.go:47` 读 `mon_job` | 裁决 A 的落点是 `RunSqlCron` + 那张 handler map |
+| handler 注册表是一个 3 条硬编码 map | `cron.go:34-38`：`m["ryTask.ryNoParams"]`、`ryParams`、`ryMultipleParams` | `mon_job.code` 里的真实任务名几乎必然不在 map 里 |
+| 调用失败被丢弃 | `cron.go:23` 的 `utils.Call(m, invokeTarget)` 返回值没人接；`invokeTarget.go:11` 在 key 不存在时返回 error | 任务「跑过」但什么都没做，日志里也看不到 |
+| 并发设置是假的 | `mon_job` 的 `Concurrent` 是 `gorm:"-"`（`sysJob.go:32`，dump 无此列）→ 恒 0 → `cron.go:62` 的 `if concurrent == 0` 恒真 | 并发策略无效，等价于「全部按 policy 跑」 |
+| 没有 panic 隔离 | `cron.go:21-25` 的 cron 回调没有 recover；`task.go:463` 有 recover，但那套 `ServiceTask` 没有调用方 | 一个 handler panic = 整个进程退出 = 全租户不可用 |
+| 任务变更不热生效 | `RunSqlCron` 只在启动时读一次 `mon_job` | 开户时插入的任务要重启才生效 |
+| xxl-job 那条线是死的 | `app/core/utils/job/job.go` 六个函数全是空壳且无调用方；`xxljob.go:31-33` 注册的是库自带的 example handler | 不要往这条线投工作 |
+
+### 对计划的三个修正
+
+1. **裁决 A 的落点改写**：`pkg/scheduler/cron.go` 的 `RunSqlCron` 与 `m` map，不是 `app/core/utils/job/`。
+   `TEN008` 的扫描面因此是 `pkg/scheduler/`（不是 `app/core/utils/job/`）。
+2. **job handler 注册表就是插件注册表**：`utils.Call(m, invokeTarget)` 的 map 与 `plugin.Manifest`
+   是同一件事——都是「按名字找一段可执行代码」。所以 `T-58` 的注册表必须同时承载 job handler，
+   否则会写出两套注册机制（插件一套、任务一套），将来必然对不齐。
+3. **多租户放大了一个现存缺陷**：没有 panic 隔离 + 调用失败被丢弃，在单租户下是「任务静默失败」，
+   在多租户下是「一个租户的 handler panic 崩掉所有租户」。这一条**不依赖 SaaS**，可以先单独修。
+
+### 先修的收益（与 SaaS 无关，可独立合）
+
+| 缺陷 | 修法 | 验收 |
+| --- | --- | --- |
+| cron 回调无 recover | 包一层 `defer recover`，记 job 名 + 租户 + 堆栈 | 故意 panic 的 handler 不让进程退出 |
+| `utils.Call` 的 error 被丢 | 接住返回值，失败写 `mon_job_log` | 不存在的 invokeTarget 在日志里可见 |
+| 并发设置是假的 | `mon_job` 加 `concurrent` 列，或删掉这个字段与相关分支 | 二选一，不许留着假字段 |
+
+这三条登记为 `T-69`（不依赖任何 SaaS 任务）。

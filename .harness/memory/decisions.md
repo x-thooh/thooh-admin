@@ -629,3 +629,22 @@
 - 何时重开：系统租户的登记表若在 P1c 结束后超过 20 条且仍在增长，说明「任务定义是平台资产」这个
   前提不成立，应改回按租户迭代。
 - written_by: goal saas-plan / version: 3 / supersedes: — / status: active
+
+## D-41 job handler 注册表并入插件注册表；裁决 A 的落点改到 cron.go
+
+- 决策：① `plugin.Manifest` 的注册表同时承载定时任务的 handler（`pkg/scheduler/cron.go:34-38`
+  那个 `ryTask.*` 硬编码 map 退役）；② 裁决 A（系统租户）的执行落点是 `pkg/scheduler/cron.go`
+  的 `RunSqlCron`，不是 `app/core/utils/job/`；③ `TEN008` 的扫描面因此是 `pkg/scheduler/`。
+- 理由：`utils.Call(m, invokeTarget)` 与 `plugin.Manifest` 是同一件事——按名字找一段可执行代码。
+  分开做就是两套注册机制，将来必然对不齐（一个插件注册了路由却没注册 job，或反过来）。
+  另外 `app/core/utils/job/job.go` 的六个函数（`AddXxlJob`/`UpdateXxlJob`/`deleteXxlJob`/
+  `startXxlJob`/`stopXxlJob`/`getGroupId`）全是空壳且无调用方，xxl-job 只注册了库自带的
+  example handler——往那条线投工作是投给死代码。
+- 被否：① job 与插件各留一套注册表（两套名字空间、两套启用开关，租户级开关要写两遍）；
+  ② 继续用 xxl-job 作为执行器（六函数空壳 + example handler，等于从零重建且多一个外部依赖）。
+- 代价：`T-58` 的范围变大（多了 job handler 注册与 `mon_job.code` 的校验）；任务定义的「平台资产」
+  这个前提要重新审：`mon_job` 不加 `tenant_id` 是按「平台资产」定的，若将来租户要自定义任务，
+  这个前提就不成立（D-40 的重开条件与此同源）。
+- 何时重开：出现「租户自定义定时任务」的真实需求时，`mon_job` 加 `tenant_id`，
+  系统租户降为「只跑平台任务」，`TEN008` 的登记表按此重划。
+- written_by: goal saas-plan / version: 3 / supersedes: — / status: active
