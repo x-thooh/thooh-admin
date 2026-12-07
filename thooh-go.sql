@@ -18,6 +18,32 @@ SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
 -- ----------------------------
+-- 控制面：租户注册表（T-56）
+-- 这张表本身就是「租户」这个维度，所以没有 tenant_id 列。
+-- 隔离策略是租户级字段（D-35），不是全局配置。
+-- ----------------------------
+CREATE TABLE `ctl_tenant`  (
+  `code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '租户码，就是各表的 tenant_id',
+  `name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '租户名称',
+  `isolation` varchar(8) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'row' COMMENT '隔离策略：row/schema/db',
+  `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'active' COMMENT '状态闭集：active/suspended/closed',
+  `dsn` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '仅 schema/db 策略用',
+  `expire_at` datetime(6) NULL DEFAULT NULL COMMENT '到期时间',
+  `deleted_at` datetime(6) NULL DEFAULT NULL COMMENT '注销时间（软删 + 冷静期，closed 时必须非空）',
+  `crtim` datetime(6) NULL DEFAULT NULL COMMENT '创建时间',
+  `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`code`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '租户（控制面）' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of ctl_tenant
+-- system 是定时任务的身份（D-40）：不可登录、不可建用户；
+-- default 承接存量数据，不带租户头的老客户端落在这里。
+-- ----------------------------
+INSERT INTO `ctl_tenant` VALUES ('system', '系统租户', 'row', 'active', NULL, NULL, NULL, '2026-12-08 00:00:00.000000', NULL);
+INSERT INTO `ctl_tenant` VALUES ('default', '默认租户', 'row', 'active', NULL, NULL, NULL, '2026-12-08 00:00:00.000000', NULL);
+
+-- ----------------------------
 -- Table structure for demo_link
 -- ----------------------------
 DROP TABLE IF EXISTS `demo_link`;

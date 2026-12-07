@@ -199,6 +199,10 @@
       "kind": "dir"
     },
     {
+      "path": "modules/tenant",
+      "kind": "dir"
+    },
+    {
       "path": "modules/tool",
       "kind": "dir"
     },

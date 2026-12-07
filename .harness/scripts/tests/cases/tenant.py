@@ -10,6 +10,39 @@ from support import codes_of, ctx_for, new_root
 
 NAME = "tenant"
 
+BYPASS_EMPTY = '{"entries": []}'
+BYPASS_OK = '{"entries": [{"path": "app/core/routers/perm.go", "reason": "平台资产"}]}'
+
+PLATFORM_CALL_GO = """package routers
+
+func loadRules() {
+	db := tenant.Platform()
+	_ = db
+}
+"""
+
+STATUS_BAD = """package tenant
+
+type CtlTenant struct {
+	Status string
+}
+
+func newTenant() CtlTenant {
+	return CtlTenant{Status: "running"}
+}
+"""
+
+STATUS_OK = """package tenant
+
+type CtlTenant struct {
+	Status string
+}
+
+func newTenant() CtlTenant {
+	return CtlTenant{Status: "active"}
+}
+"""
+
 REG_MISSING = '{"platform": [], "tenant": [{"table": "sys_user", "reason": "登录身份"}]}'
 REG_PLATFORM = '{"platform": [{"table": "sys_user", "reason": "算作平台资产的样本"}], "tenant": []}'
 
@@ -91,6 +124,20 @@ def cases():
              ".harness/specs/tenant-tables.json": REG_PLATFORM,
              "modules/sys/user/model.go": MODEL_NO_TENANT,
          }))),
+        ("TEN003", "用了 Platform() 却没登记：越权入口不可枚举",
+         "TEN003" in codes_for({
+             ".harness/specs/tenant-bypass.json": BYPASS_EMPTY,
+             "app/core/routers/perm.go": PLATFORM_CALL_GO,
+         })),
+        ("TEN00c", "正对照：Platform() 已登记时不报",
+         bool(codes_for({
+             ".harness/specs/tenant-bypass.json": BYPASS_OK,
+             "app/core/routers/perm.go": PLATFORM_CALL_GO,
+         }))),
+        ("TEN005", "租户状态写了闭集外的词",
+         "TEN005" in codes_for({"modules/tenant/model.go": STATUS_BAD})),
+        ("TEN00d", "正对照：闭集内的状态不报",
+         bool(codes_for({"modules/tenant/model.go": STATUS_OK}))),
         ("TEN002", "app 下直调全局句柄（两处）",
          "TEN002" in codes_for({"app/admin/api/x.go": BAD})),
         ("TEN002", "modules 下直调全局句柄",

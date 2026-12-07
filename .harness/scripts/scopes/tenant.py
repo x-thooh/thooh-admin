@@ -2,6 +2,10 @@
 
   TEN001  `specs/tenant-tables.json` 里登记的租户数据表，它的 model 必须有 `tenant_id` 列映射：
           漏一个就是「这张表全租户共用一份数据」，而那通常没人会发现
+  TEN003  用了 `tenant.Platform()`（不按租户限定的句柄）却没在 `tenant-bypass.json` 里登记：
+          越权入口必须是可枚举的，登记表就是那份清单
+  TEN005  租户状态只能取闭集（active/suspended/closed）：写别的词进去，
+          「暂停」与「注销」在代码里就分不开了
   TEN002  `app/` 与 `modules/` 下直接调用 `mysql.MysqlDb()`：这是**全局句柄**，
           拿不到租户。它现在是 254 处、38 个文件（2026-12-07 计数），每一处都是
           潜在的跨租户读写。要换成走 `tenant.DB(ctx)`。
@@ -27,7 +31,7 @@ from .common import add, go_files, go_src, rel_to
 
 NAME = "tenant"
 PLAN = "业务 DB 访问只有一条入口：不许直调全局句柄，租户必须能被传进数据层"
-REFLECT = ("TEN001", "TEN002")
+REFLECT = ("TEN001", "TEN002", "TEN003", "TEN005")
 
 # 直调全局句柄的两种写法：MysqlDb() 与 MysqlDb(true)
 DIRECT_DB = re.compile(r"mysql\.MysqlDb\(")
@@ -123,6 +127,8 @@ def check_tenant_tables(root, findings, ctx):
 def run(ctx, findings):
     root = Path(ctx["root"])
     check_tenant_tables(root, findings, ctx)
+    check_bypass(root, findings, ctx)
+    check_status(root, findings)
     src = go_src(root, ctx.get("quality") or {})
     total, files = 0, 0
     for name in SCAN_DIRS:
@@ -146,3 +152,56 @@ def run(ctx, findings):
         ctx.setdefault("not_applicable", []).append(
             f"{NAME}:{files} 个文件、{total} 处直调全局句柄——「这一处的 SQL 带没带 tenant_id」"
             "静态判不了，由 model 的 TenantId 字段与登记表那条断言兜住")
+
+
+BYPASS_REL = ".harness/specs/tenant-bypass.json"
+STATUSES = ("active", "suspended", "closed")
+PLATFORM_CALL = re.compile(r"\bPlatform\(\)")
+STATUS_LITERAL = re.compile(r'\bStatus:\s*"([^"]*)"')
+
+
+def check_bypass(root, findings, ctx):
+    """TEN003：越权入口逐条登记。"""
+    try:
+        data = json.loads((Path(root) / BYPASS_REL).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        ctx.setdefault("not_applicable", []).append(
+            f"{NAME}:读不到 {BYPASS_REL}——越权入口没有清单，TEN003 判不了")
+        return
+    registered = {e["path"] for e in data.get("entries") or [] if isinstance(e, dict) and e.get("path")}
+    src = go_src(root, {})
+    for name in ("app", "modules", "pkg"):
+        base = src / name
+        if not base.is_dir():
+            continue
+        for path in go_files(base, include_tests=False):
+            rel = rel_to(root, path)
+            if rel == "pkg/tenant/resolver.go" or rel == "pkg/tenant/db.go":
+                continue  # 定义处不是调用点
+            try:
+                body = path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            if PLATFORM_CALL.search(body) and rel not in registered:
+                add(findings, "ERROR", NAME, rel, 1, "TEN003",
+                    "用了 tenant.Platform()（不按租户限定的句柄）但没在 "
+                    f"{BYPASS_REL} 登记：越权入口必须可枚举，写不出理由就改用 tenant.DB(ctx)")
+
+
+def check_status(root, findings):
+    """TEN005：租户状态只能取闭集。"""
+    base = Path(root) / "modules" / "tenant"
+    if not base.is_dir():
+        return
+    for path in sorted(base.glob("*.go")):
+        if path.name.endswith("_test.go"):
+            continue
+        try:
+            body = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for m in STATUS_LITERAL.finditer(body):
+            if m.group(1) not in STATUSES:
+                add(findings, "ERROR", NAME, rel_to(root, path), 1, "TEN005",
+                    f'状态字面量 "{m.group(1)}" 不在闭集 {list(STATUSES)}：'
+                    "同义词会让「暂停」与「注销」在代码里分不开")

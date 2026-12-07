@@ -1,0 +1,17 @@
+{
+  "note": "TEN003 的登记表：每一处 tenant.Platform()（不按租户限定的句柄）都要在这里说明为什么必须跳租户。加一条要写理由；理由写不出来的，说明那处该改成 tenant.DB(ctx)。",
+  "entries": [
+    {
+      "path": "app/core/routers/perm.go",
+      "reason": "读 sys_api_rule / sys_api：路由 → 权限码的映射，随代码版本走，属平台资产（D-42）。它没有 tenant_id 列，按租户限定反而查不到。",
+      "owner": "thooh",
+      "review": "2027-06-30"
+    },
+    {
+      "path": "modules/tenant/api.go",
+      "reason": "控制面的 ctl_tenant 列表与开户：这张表就是「租户」这个维度本身，给它加租户列是循环定义。平台运营看全部租户是对的。",
+      "owner": "thooh",
+      "review": "2027-06-30"
+    }
+  ]
+}
