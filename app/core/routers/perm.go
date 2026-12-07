@@ -9,7 +9,7 @@ import (
 
 	"github.com/x-thooh/thooh-admin/app/admin/model/system"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 
 	"github.com/gin-gonic/gin"
 )
@@ -50,7 +50,8 @@ var (
 // 规则指向一个不存在的 apiid 时，这一行会被 inner join 丢掉——那正是「配错了」的样子，
 // 所以加载时把它算成失败，见下面 count 校验。
 func loadRules() ([]permRule, error) {
-	db := mysql.MysqlDb()
+	// 权限规则是平台资产（D-42）：随代码版本走，没有 tenant_id，按租户限定反而查不到
+	db := tenant.Platform()
 	var rows []permRule
 	err := db.Table("sys_api_rule AS r").
 		Select("r.method AS method, r.path AS path, a.perm AS perm").

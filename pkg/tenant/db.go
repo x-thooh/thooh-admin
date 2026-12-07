@@ -54,3 +54,12 @@ func DB(ctx context.Context) *gorm.DB {
 	}
 	return db
 }
+
+// Platform 返回不绑租户的句柄，只给平台资产表用（sys_api、sys_api_rule、sys_menu、mon_job）
+// 与启动期的加载逻辑。
+//
+// 这些表随**代码版本**走、不随租户走（decisions D-42），所以它们没有 tenant_id 列，
+// 按租户限定反而查不到。业务表用它是错的——那等于跨租户读写，属于越权。
+// 之所以还留一个具名入口而不是让调用方直接摸 mysql.MysqlDb()：具名的可以被 grep 出来逐条审，
+// 裸句柄不行。
+func Platform() *gorm.DB { return mysql.MysqlDb() }
