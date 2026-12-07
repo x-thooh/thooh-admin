@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "resource": "monitor/server/index",
+  "list": {
+    "columns": null
+  },
+  "form": {
+    "fields": null
+  },
+  "perms": [],
+  "dicts": {}
+}
