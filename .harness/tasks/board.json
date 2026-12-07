@@ -665,13 +665,14 @@
     {
       "id": "T-62",
       "title": "SaaS P7：配额与计量（支付网关不承诺）",
-      "status": "open",
+      "status": "doing",
       "priority": "low",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "T-57",
       "detail": "停机条件：用户数/存储/QPS/插件数四个限额各有读取方，超限行为二选一写死并可复现；用量事件表只追加（不可 UPDATE/DELETE）。计费与支付网关不在本仓，按 A8 口径不承诺（矩阵 S4 登记 not_applicable），只留用量事实。",
-      "evidence": ""
+      "evidence": "",
+      "worktree": "T-62"
     },
     {
       "id": "T-63",
