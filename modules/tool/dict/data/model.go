@@ -6,7 +6,8 @@ import (
 )
 
 type ToolDictData struct {
-	Id int64 `json:"id" gorm:"type:bigint;primaryKey"` //主键ID
+	TenantId string `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	Id       int64  `json:"id" gorm:"type:bigint;primaryKey"`                 //主键ID
 	//Name  string     `json:"name" gorm:"type:varchar(255)"`    //名称
 	Dalab string     `json:"dalab" gorm:"type:varchar(32)"`  //数据标签
 	Daval string     `json:"daval" gorm:"type:varchar(32)"`  //数据键值

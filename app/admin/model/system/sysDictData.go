@@ -14,7 +14,8 @@ import (
 
 // SysDictData model：数据库字段
 type SysDictData struct {
-	DictCode   int       `json:"dictCode" gorm:"column:id;primaryKey"` //表示主键
+	TenantId   string    `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	DictCode   int       `json:"dictCode" gorm:"column:id;primaryKey"`             //表示主键
 	DictSort   int       `json:"dictSort" gorm:"column:ornum"`
 	DictLabel  string    `json:"dictLabel" gorm:"column:dalab"`
 	DictValue  string    `json:"dictValue" gorm:"column:daval"`

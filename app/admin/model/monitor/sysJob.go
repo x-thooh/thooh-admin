@@ -45,7 +45,8 @@ func (SysJob) TableName() string {
 }
 
 type SysJobLog struct {
-	JobLogId      int       `json:"jobLogId" gorm:"column:id;primaryKey"` //表示主键
+	TenantId      string    `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	JobLogId      int       `json:"jobLogId" gorm:"column:id;primaryKey"`             //表示主键
 	JobName       string    `json:"jobName" gorm:"column:name"`
 	JobGroup      string    `json:"jobGroup" gorm:"-"`     // dump 无此列
 	InvokeTarget  string    `json:"invokeTarget" gorm:"-"` // dump 无此列

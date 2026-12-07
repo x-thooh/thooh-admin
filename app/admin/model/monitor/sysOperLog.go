@@ -14,7 +14,8 @@ import (
 
 // SysOperLog model：数据库字段
 type SysOperLog struct {
-	OperId        int       `json:"operId" gorm:"column:id;primaryKey"` //表示主键
+	TenantId      string    `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	OperId        int       `json:"operId" gorm:"column:id;primaryKey"`               //表示主键
 	Title         string    `json:"title" gorm:"column:opmod"`
 	BusinessType  string    `json:"businessType" gorm:"column:butyp"`
 	Method        string    `json:"method" gorm:"column:remet"`

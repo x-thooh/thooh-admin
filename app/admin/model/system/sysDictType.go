@@ -13,7 +13,8 @@ import (
 
 // SysDictType model：数据库字段
 type SysDictType struct {
-	DictId     int       `json:"dictId" gorm:"column:id;primaryKey"` //表示主键
+	TenantId   string    `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	DictId     int       `json:"dictId" gorm:"column:id;primaryKey"`               //表示主键
 	DictName   string    `json:"dictName" gorm:"column:name"`
 	DictType   string    `json:"dictType" gorm:"column:code"`
 	Status     bitx.Str  `json:"status" gorm:"column:avtag"`

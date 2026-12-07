@@ -15,7 +15,8 @@ import (
 
 // SysRoles model：数据库字段
 type SysRoles struct {
-	RoleId            int       `json:"roleId" gorm:"column:id;primaryKey"` //表示主键
+	TenantId          string    `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	RoleId            int       `json:"roleId" gorm:"column:id;primaryKey"`               //表示主键
 	RoleName          string    `json:"roleName" gorm:"column:name"`
 	RoleKey           string    `json:"roleKey" gorm:"-"`
 	RoleSort          int       `json:"roleSort" gorm:"column:ornum"`
@@ -426,7 +427,7 @@ func insertRoleMenu(ctx context.Context, roles SysRolesParam) {
 	for i := 0; i < len(menuIds); i++ {
 		menuId := menuIds[i]
 		roleId := roles.RoleId
-		roleMenu = append(roleMenu, SysRoleMenu{roleId, menuId})
+		roleMenu = append(roleMenu, SysRoleMenu{RoleId: roleId, MenuId: menuId})
 	}
 	err := tenant.DB(ctx).Model(&SysRoleMenu{}).Create(&roleMenu).Error
 	if err != nil {

@@ -1,5 +1,7 @@
 """tenant: 租户隔离的入口只有一处——所有业务 DB 访问都得带租户。
 
+  TEN001  `specs/tenant-tables.json` 里登记的租户数据表，它的 model 必须有 `tenant_id` 列映射：
+          漏一个就是「这张表全租户共用一份数据」，而那通常没人会发现
   TEN002  `app/` 与 `modules/` 下直接调用 `mysql.MysqlDb()`：这是**全局句柄**，
           拿不到租户。它现在是 254 处、38 个文件（2026-12-07 计数），每一处都是
           潜在的跨租户读写。要换成走 `tenant.DB(ctx)`。
@@ -17,6 +19,7 @@
 棘轮只往一个方向转，清干净之后就不能再出现新的直调。
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -24,15 +27,102 @@ from .common import add, go_files, go_src, rel_to
 
 NAME = "tenant"
 PLAN = "业务 DB 访问只有一条入口：不许直调全局句柄，租户必须能被传进数据层"
-REFLECT = ("TEN002",)
+REFLECT = ("TEN001", "TEN002")
 
 # 直调全局句柄的两种写法：MysqlDb() 与 MysqlDb(true)
 DIRECT_DB = re.compile(r"mysql\.MysqlDb\(")
 SCAN_DIRS = ("app", "modules")
 
 
+# 租户数据表清单：机器可读的一份，理由写在那里（每个条目一条）
+TABLES_REL = ".harness/specs/tenant-tables.json"
+TABLE_NAME = re.compile(r'func \(\w+\) TableName\(\) string \{\s*return "(\w+)"')
+STRUCT_HEAD = r"type %s struct \{"
+
+
+def load_registry(root):
+    """返回 (tenant 表名集合, platform 表名集合)；读不到就返回 (None, None)。"""
+    try:
+        data = json.loads((Path(root) / TABLES_REL).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None, None
+    tenant = {e["table"] for e in data.get("tenant") or [] if isinstance(e, dict) and e.get("table")}
+    platform = {e["table"] for e in data.get("platform") or [] if isinstance(e, dict) and e.get("table")}
+    return tenant, platform
+
+
+def models_of(root):
+    """table -> (相对路径, 接收者类型名)。只认 `func (X) TableName() string { return "t" }` 这种形状。"""
+    out = {}
+    src = go_src(root, {})
+    for name in ("app", "modules", "admin"):
+        base = src / name
+        if not base.is_dir():
+            continue
+        for path in go_files(base, include_tests=False):
+            try:
+                body = path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            for m in TABLE_NAME.finditer(body):
+                out.setdefault(m.group(1), (path, None))
+    # 接收者类型名要与表名配对：同文件里可能有多张表
+    for table, (path, _recv) in list(out.items()):
+        try:
+            body = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for m in re.finditer(r'func \(([A-Za-z_]\w*)\) TableName\(\) string \{\s*return "' + re.escape(table) + '"', body):
+            out[table] = (path, m.group(1))
+            break
+    return out
+
+
+def struct_has_tenant(path, recv):
+    """结构体体内有没有 tenant_id 的列映射。"""
+    try:
+        lines = path.read_text(encoding="utf-8").split("\n")
+    except OSError:
+        return False
+    head = f"type {recv} struct {{"
+    for i, line in enumerate(lines):
+        if line.strip() == head:
+            for body_line in lines[i + 1:]:
+                if body_line == "}":
+                    break
+                if "column:tenant_id" in body_line:
+                    return True
+            return False
+    return False
+
+
+def check_tenant_tables(root, findings, ctx):
+    tenant, _platform = load_registry(root)
+    if tenant is None:
+        ctx.setdefault("not_applicable", []).append(
+            f"{NAME}:读不到 {TABLES_REL}——租户数据表清单缺失，TEN001 判不了")
+        return
+    models = models_of(root)
+    missing_model = []
+    for table in sorted(tenant):
+        found = models.get(table)
+        if not found:
+            missing_model.append(table)
+            continue
+        path, recv = found
+        if not recv or not struct_has_tenant(path, recv):
+            add(findings, "ERROR", NAME, rel_to(root, path), 1, "TEN001",
+                f"{table} 是租户数据表，但 model 里没有 tenant_id 的列映射："
+                "这张表会被所有租户共用一份数据")
+    if missing_model:
+        ctx.setdefault("not_applicable", []).append(
+            f"{NAME}:{len(missing_model)} 张登记表没有 model（{', '.join(sorted(missing_model)[:4])}…）"
+            "——TEN001 只判有 model 的表")
+
+
 def run(ctx, findings):
     root = Path(ctx["root"])
+    check_tenant_tables(root, findings, ctx)
     src = go_src(root, ctx.get("quality") or {})
     total, files = 0, 0
     for name in SCAN_DIRS:

@@ -8,8 +8,9 @@ import (
 
 // SysUserRole model：数据库字段
 type SysUserRole struct {
-	UserId string `json:"userId" gorm:"column:aid"` //表示主键
-	RoleId int    `json:"roleId" gorm:"column:rid"`
+	TenantId string `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	UserId   string `json:"userId" gorm:"column:aid"`                         //表示主键
+	RoleId   int    `json:"roleId" gorm:"column:rid"`
 }
 
 // TableName 指定数据库表名称

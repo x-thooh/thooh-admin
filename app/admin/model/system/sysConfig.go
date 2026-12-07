@@ -11,7 +11,8 @@ import (
 )
 
 type SysConfig struct {
-	ConfigId    int       `json:"configId" gorm:"column:id;primaryKey"` //表示主键
+	TenantId    string    `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	ConfigId    int       `json:"configId" gorm:"column:id;primaryKey"`             //表示主键
 	ConfigName  string    `json:"configName" gorm:"column:name"`
 	ConfigKey   string    `json:"configKey" gorm:"column:kenam"`
 	ConfigValue string    `json:"configValue" gorm:"column:keval"`

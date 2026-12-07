@@ -15,7 +15,8 @@ import (
 
 // SysLogininfor model：数据库字段
 type SysLogininfor struct {
-	InfoId        int       `json:"infoId" gorm:"column:id;primaryKey"` //表示主键
+	TenantId      string    `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	InfoId        int       `json:"infoId" gorm:"column:id;primaryKey"`               //表示主键
 	UserName      string    `json:"userName" gorm:"column:username"`
 	Ipaddr        string    `json:"ipaddr" gorm:"column:loip"`
 	LoginLocation string    `json:"loginLocation" gorm:"column:loloc"`

@@ -14,7 +14,8 @@ import (
 
 // SysPost model：数据库字段
 type SysPost struct {
-	PostId     string    `json:"postId" gorm:"column:id;primaryKey"` //表示主键
+	TenantId   string    `json:"tenantId" gorm:"column:tenant_id;default:default"` //租户码（见 pkg/tenant）
+	PostId     string    `json:"postId" gorm:"column:id;primaryKey"`               //表示主键
 	PostCode   string    `json:"postCode" gorm:"column:label"`
 	PostName   string    `json:"postName" gorm:"column:name"`
 	PostSort   int       `json:"postSort" gorm:"column:ornum"`

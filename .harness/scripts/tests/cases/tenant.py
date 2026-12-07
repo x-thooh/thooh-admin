@@ -10,6 +10,34 @@ from support import codes_of, ctx_for, new_root
 
 NAME = "tenant"
 
+REG_MISSING = '{"platform": [], "tenant": [{"table": "sys_user", "reason": "登录身份"}]}'
+REG_PLATFORM = '{"platform": [{"table": "sys_user", "reason": "算作平台资产的样本"}], "tenant": []}'
+
+MODEL_NO_TENANT = """package user
+
+type SysUser struct {
+	Id       string `json:"id" gorm:"primaryKey"`
+	Username string `json:"username"`
+}
+
+func (SysUser) TableName() string {
+	return "sys_user"
+}
+"""
+
+MODEL_WITH_TENANT = """package user
+
+type SysUser struct {
+	Id       string `json:"id" gorm:"primaryKey"`
+	Username string `json:"username"`
+	TenantId string `json:"tenantId" gorm:"column:tenant_id;default:default"`
+}
+
+func (SysUser) TableName() string {
+	return "sys_user"
+}
+"""
+
 BAD = '''package api
 
 import "github.com/x-thooh/thooh-admin/pkg/mysql"
@@ -48,6 +76,21 @@ def codes_for(files):
 
 def cases():
     return [
+        ("TEN001", "登记的租户表，model 里没有 tenant_id",
+         "TEN001" in codes_for({
+             ".harness/specs/tenant-tables.json": REG_MISSING,
+             "modules/sys/user/model.go": MODEL_NO_TENANT,
+         })),
+        ("TEN00a", "正对照：model 带 tenant_id 映射时不报",
+         bool(codes_for({
+             ".harness/specs/tenant-tables.json": REG_MISSING,
+             "modules/sys/user/model.go": MODEL_WITH_TENANT,
+         }))),
+        ("TEN00b", "正对照：平台资产表不要求 tenant_id",
+         bool(codes_for({
+             ".harness/specs/tenant-tables.json": REG_PLATFORM,
+             "modules/sys/user/model.go": MODEL_NO_TENANT,
+         }))),
         ("TEN002", "app 下直调全局句柄（两处）",
          "TEN002" in codes_for({"app/admin/api/x.go": BAD})),
         ("TEN002", "modules 下直调全局句柄",
