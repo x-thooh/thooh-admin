@@ -78,28 +78,48 @@ func LoadLimits(ctx context.Context) Limits {
 	return l
 }
 
-// usage 是四个限额各自的读取方。每一个都必须能当场算出来。
-func usage(ctx context.Context) map[string]int64 {
+// usageOf 是单个限额的读取方。每个限额都能当场算出来，不读「预先算好的缓存」。
+//
+// 为什么按 kind 分开而不是一次全算：Check 现在挂在请求路径上（quotaGate），
+// 每个请求只关心一个限额。全算的话每请求要多跑 3 条 SQL，其中一条是
+// `sum(fsize)` 全表聚合——限流本身变成了新的慢查询。
+func usageOf(ctx context.Context, kind string) int64 {
 	tid := apptenant.Current(ctx)
+	switch kind {
+	case QuotaUsers:
+		var users int64
+		_ = apptenant.DB(ctx).Raw("select count(*) from sys_user where tenant_id = ?", tid).Scan(&users).Error
+		return users
+	case QuotaStorage:
+		// tool_oss_file 上没有 tenant_id（它不在租户数据表清单里），所以这个数是
+		// **整个实例**的字节数，不是这个租户的。写在这里，不假装。
+		var bytes int64
+		_ = apptenant.DB(ctx).Raw("select coalesce(sum(fsize),0) from tool_oss_file").Scan(&bytes).Error
+		return bytes / (1024 * 1024)
+	case QuotaPlugins:
+		var plugins int64
+		_ = apptenant.Platform().WithContext(ctx).
+			Raw("select count(*) from ctl_tenant_plugin where tenant_code = ? and enabled = b'1'", tid).
+			Scan(&plugins).Error
+		return plugins
+	case QuotaQPS:
+		return qpsOf(tid)
+	}
+	return 0
+}
+
+// usage 是四个限额一起算的版本，给「展示用量」这类一次要看全的场景用。
+// 请求路径上不要用它——那是 usageOf 的活。
+//
+// 四项逐条赋值而不是循环：TEN007 判「每个限额都有读取方」，它按 `out[<kind>]`
+// 逐个对账。写成 for 循环的话断言扫不到那四个字面量，于是「有读取方」这件事
+// 在门禁上变成看不见——门禁看不见的保证等于没有保证。
+func usage(ctx context.Context) map[string]int64 {
 	out := map[string]int64{}
-
-	var users int64
-	_ = apptenant.DB(ctx).Raw("select count(*) from sys_user where tenant_id = ?", tid).Scan(&users).Error
-	out[QuotaUsers] = users
-
-	// 存储：tool_oss_file 上没有 tenant_id（它不在租户数据表清单里），
-	// 所以这个数是**整个实例**的字节数，不是这个租户的。写在这里，不假装。
-	var bytes int64
-	_ = apptenant.DB(ctx).Raw("select coalesce(sum(fsize),0) from tool_oss_file").Scan(&bytes).Error
-	out[QuotaStorage] = bytes / (1024 * 1024)
-
-	var plugins int64
-	_ = apptenant.Platform().WithContext(ctx).
-		Raw("select count(*) from ctl_tenant_plugin where tenant_code = ? and enabled = b'1'", tid).
-		Scan(&plugins).Error
-	out[QuotaPlugins] = plugins
-
-	out[QuotaQPS] = qpsOf(tid)
+	out[QuotaUsers] = usageOf(ctx, QuotaUsers)
+	out[QuotaStorage] = usageOf(ctx, QuotaStorage)
+	out[QuotaQPS] = usageOf(ctx, QuotaQPS)
+	out[QuotaPlugins] = usageOf(ctx, QuotaPlugins)
 	return out
 }
 
@@ -188,7 +208,7 @@ func Check(ctx context.Context, kind string, delta int64) error {
 	if limit <= 0 {
 		return nil // 0 表示不限
 	}
-	now := usage(ctx)[kind]
+	now := usageOf(ctx, kind)
 	if now+delta > limit {
 		return fmt.Errorf("超出 %s 限额：当前 %d，本次 %+d，上限 %d（超限即拒绝，不做降级）",
 			kind, now, delta, limit)
