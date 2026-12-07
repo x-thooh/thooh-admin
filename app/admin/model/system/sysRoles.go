@@ -65,7 +65,7 @@ func SelectRolePermissionByUserId(ctx context.Context, userId string) []SysRoles
 		"left join sys_org d on u.orgid = d.id " +
 		"where 1=1"
 	if userId != "" {
-		if !IsAdminById(userId) {
+		if !IsTenantOwner(ctx, userId) {
 			sql += " and ur.aid = '" + userId + "'"
 		}
 	}
@@ -94,7 +94,7 @@ func GetRolePermission(ctx context.Context, user SysUser) []string {
 }
 
 func GetRolePermissionById(ctx context.Context, userId string) []string {
-	if IsAdminById(userId) {
+	if IsTenantOwner(ctx, userId) {
 		return []string{"admin"}
 	} else {
 		return buildRolePermissionByUserId(ctx, userId)
@@ -102,7 +102,7 @@ func GetRolePermissionById(ctx context.Context, userId string) []string {
 }
 
 func GetMenuPermission(ctx context.Context, user SysUser) []string {
-	if IsAdmin(&user) {
+	if IsTenantOwner(ctx, user.UserId) {
 		return []string{"*:*:*"}
 	} else {
 		var permissions []string
@@ -372,7 +372,7 @@ func countUserRoleByRoleId(ctx context.Context, roleId string) int {
 
 // 校验角色是否有数据权限
 func checkRoleDataScope(ctx context.Context, roleId string, userId string) {
-	if !IsAdminById(userId) {
+	if !IsTenantOwner(ctx, userId) {
 		var sql = baseSql + "where 1=1 AND r.id = " + roleId + " " + "order by r.ornum"
 		var list []SysRoles
 		err := tenant.DB(ctx).Raw(sql).Scan(&list).Error

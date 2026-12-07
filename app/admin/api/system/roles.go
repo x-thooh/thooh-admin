@@ -151,7 +151,7 @@ func ExportRole(context *gin.Context) {
 func GetRoleInfo(context *gin.Context) {
 	roleId := context.Param("roleId")
 	userId, _ := context.Get("userId")
-	if !system.IsAdminById(utils.GetInterfaceToStr(userId)) {
+	if !system.IsTenantOwner(context.Request.Context(), utils.GetInterfaceToStr(userId)) {
 		var isCheck = system.CheckRoleDataScope(context.Request.Context(), roleId)
 		if isCheck {
 			context.JSON(http.StatusOK, R.ReturnFailMsg("没有权限访问角色数据！"))

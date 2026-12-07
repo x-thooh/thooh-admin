@@ -50,7 +50,7 @@ func ListMenu(context *gin.Context) {
 		Params: tools.Params{},
 	}
 	userId, _ := context.Get("userId")
-	if system.IsAdminById(utils.GetInterfaceToStr(userId)) {
+	if system.IsTenantOwner(context.Request.Context(), utils.GetInterfaceToStr(userId)) {
 		var result = system.SelectSysMenuList(context.Request.Context(), param)
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "操作成功",

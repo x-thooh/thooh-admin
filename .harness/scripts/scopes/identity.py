@@ -8,6 +8,8 @@
           三条路径里漏一条，那条路径上的请求就会落到别的租户
   TEN008  定时任务（`pkg/scheduler`）必须声明系统租户身份：请求之外的 DB 访问要么有身份，
           要么就是没人认领的越权
+  TEN010  代码里不许把「谁是超管」判成某个硬编码的 id（历史写法是 `== "u1"`）：
+          多租户下每个租户里都可能有一个 u1，那样等于每个租户的第一个用户都是平台管理员
   TEN009  JWT 必须带 `tenant_id` 且 Gate 要拿它与请求解析的租户比对：不比对的话，
           同一个 token 换个子域就能用
 
@@ -25,7 +27,7 @@ from .common import add, go_files, go_src, rel_to
 
 NAME = "identity"
 PLAN = "身份与归属：越权入口可枚举、状态闭集、三种归属来源都有用例、任务有身份、token 带租户"
-REFLECT = ("TEN003", "TEN005", "TEN006", "TEN008", "TEN009")
+REFLECT = ("TEN003", "TEN005", "TEN006", "TEN008", "TEN009", "TEN010")
 
 BYPASS_REL = ".harness/specs/tenant-bypass.json"
 TENANT_TEST = "pkg/tenant/tenant_test.go"
@@ -138,3 +140,32 @@ def run(ctx, findings):
     check_resolution(root, findings, ctx)
     check_jwt(root, findings, ctx)
     check_scheduler(root, findings)
+    check_hardcoded_admin(root, findings)
+
+
+HARDCODED_ADMIN = re.compile(r'(?:==|!=)\s*"u1"|"u1"\s*(?:==|!=)')
+HARDCODED_SKIP = ("_test.go",)
+
+
+def check_hardcoded_admin(root, findings):
+    """TEN010：超管身份不能写成某个 id 的字面量比较。注释里提可以，代码里比不行。"""
+    src = go_src(root, {})
+    for name in ("app", "modules", "pkg"):
+        base = src / name
+        if not base.is_dir():
+            continue
+        for path in go_files(base, include_tests=False):
+            if path.name.endswith(HARDCODED_SKIP):
+                continue
+            try:
+                lines = path.read_text(encoding="utf-8").split("\n")
+            except OSError:
+                continue
+            for i, line in enumerate(lines, 1):
+                stripped = line.lstrip()
+                if stripped.startswith("//"):
+                    continue  # 注释里解释历史写法是允许的
+                if HARDCODED_ADMIN.search(line):
+                    add(findings, "ERROR", NAME, rel_to(root, path), i, "TEN010",
+                        '把超管判成硬编码的 "u1"：多租户下每个租户的第一个用户都会变成平台管理员，'
+                        "判据应来自 ctl_tenant.owner_id")

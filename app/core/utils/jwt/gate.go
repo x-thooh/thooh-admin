@@ -15,11 +15,18 @@ import (
 
 // publicExact 是登录前必须可达的确切路径：登录三件套与前端预检。
 // /index 是 web/admin 登录前打的（实测 4 处引用），挡住它就等于白屏。
-var publicExact = []string{"/", "/old", "/protocol.html", "/index", "/login", "/logout", "/captchaImage"}
+var publicExact = []string{"/", "/old", "/protocol.html", "/index", "/login", "/logout", "/captchaImage",
+	"/ctl/tenant/platform/login"}
 
 // publicPrefix 是静态资源与免鉴权前缀。边界靠末尾的 "/" 或整段匹配把
 // /staticx 这类误放行挡住。
 var publicPrefix = []string{"/admin/", "/static/", "/profile/", "/favicon.ico", "/swagger/"}
+
+// isPlatformPath 认控制面的路径前缀。平台运营只能打这些，租户 token 打不进来；
+// 反过来平台 token 也打不进租户接口（见 Gate 里的分流）。
+func isPlatformPath(path string) bool {
+	return strings.HasPrefix(path, "/ctl/tenant/platform/")
+}
 
 func isPublic(path string) bool {
 	for _, p := range publicExact {
@@ -82,15 +89,35 @@ func Gate() gin.HandlerFunc {
 			ctx.Abort()
 			return
 		}
-		// 租户比对（TEN009 / D-40 的裁决 B）：token 里的租户必须与请求解析出的一致。
-		// 不一致按「无效凭证」处理而不是 403——跨租户的 token 本来就不该存在，
-		// 提示「你属于别的租户」等于告诉攻击者这个 token 有效。
-		claimTenant, _ := claims["tenant_id"].(string)
-		reqTenant, okTenant := apptenant.FromContext(ctx.Request.Context())
-		if !okTenant || claimTenant == "" || claimTenant != reqTenant {
-			ctx.JSON(http.StatusOK, gin.H{"msg": "认证失败", "code": http.StatusUnauthorized})
-			ctx.Abort()
-			return
+		// 身份分类（T-68）：平台运营与租户用户是两类凭据，按路径前缀分流。
+		// 缺 kind 的老 token 按租户处理——它们在 T-56 之后本来就已失效，这里只是兜底。
+		kind, _ := claims["kind"].(string)
+		if kind == "" {
+			kind = KindTenant
+		}
+		if isPlatformPath(ctx.Request.URL.Path) {
+			if kind != KindPlatform {
+				ctx.JSON(http.StatusOK, gin.H{"msg": "认证失败", "code": http.StatusUnauthorized})
+				ctx.Abort()
+				return
+			}
+		} else {
+			if kind != KindTenant {
+				// 平台 token 打租户接口：它不需要、也不应该看到任何租户的业务数据
+				ctx.JSON(http.StatusOK, gin.H{"msg": "认证失败", "code": http.StatusUnauthorized})
+				ctx.Abort()
+				return
+			}
+			// 租户比对（TEN009 / D-40 的裁决 B）：token 里的租户必须与请求解析出的一致。
+			// 不一致按「无效凭证」处理而不是 403——跨租户的 token 本来就不该存在，
+			// 提示「你属于别的租户」等于告诉攻击者这个 token 有效。
+			claimTenant, _ := claims["tenant_id"].(string)
+			reqTenant, okTenant := apptenant.FromContext(ctx.Request.Context())
+			if !okTenant || claimTenant == "" || claimTenant != reqTenant {
+				ctx.JSON(http.StatusOK, gin.H{"msg": "认证失败", "code": http.StatusUnauthorized})
+				ctx.Abort()
+				return
+			}
 		}
 		uuid, _ := claims["uuid"].(string)
 		loginUser, err := redisCache.NewRedisCache().Get(constants.LoginCacheKey + uuid)

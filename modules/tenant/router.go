@@ -11,5 +11,7 @@ func Init(e *gin.Engine) {
 	{
 		g.GET("", List)
 		g.POST("", Create)
+		// 平台运营登录：免鉴权路径，在 gate.go 的 publicExact 里
+		g.POST("platform/login", PlatformLogin)
 	}
 }

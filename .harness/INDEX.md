@@ -25,7 +25,7 @@
 | `hooks` | 动手前每个域说清自己管什么（PLAN）、复盘时能报哪些 code（REFLECT）；这张表与 scopes/ 源码逐条对账 | HOOK001, HOOK002, HOOK003, HOOK004, HOOK005, HOOK006, HOOK007, HOOK008 |
 | `budget` | 工具层每个文件按角色有行数额度（域 / 调度 / 共享 helper / 反向语料），超限即该拆；额度写在 config.json | BUDGET001, BUDGET002 |
 | `cicd` | 至少一个不依赖本机的执行点：工作流真实存在、跑的是本地同一条 make 门禁、且没被形式化地跳过 | CICD001, CICD002, CICD003, CICD004 |
-| `identity` | 身份与归属：越权入口可枚举、状态闭集、三种归属来源都有用例、任务有身份、token 带租户 | TEN003, TEN005, TEN006, TEN008, TEN009 |
+| `identity` | 身份与归属：越权入口可枚举、状态闭集、三种归属来源都有用例、任务有身份、token 带租户 | TEN003, TEN005, TEN006, TEN008, TEN009, TEN010 |
 | `modules` | 业务模块清单与 `app/admin/router.go` 的注册表双向对账：多一个没注册的模块、少一个还在注册的文件都算缺陷；模块骨架（api.go/model.go/router.go）齐不齐也在这里判 | MOD001, MOD002, MOD003, MOD004, MOD005, MOD006, PAGE001, GTE001 |
 | `platform` | 后端契约线：持久化层不许 import gin（LAY001）、模块之间不许 import 对方的 api/service（LAY002）、api 层不许把 err.Error() 直接透传（ERR001）、model/service 不许靠 defer+recover 兜底（TXN001）、仓库根不许漏进 .go/（PLT001）；产物引用：r.Static 挂载点必须存在（STL006）、web/ 下未被挂载的目录要么删要么登记保留（STL007）、sys_menu 指向的前端模块键必须在产物里存在（MENU001） | LAY001, LAY002, ERR001, TXN001, PLT001, PLT002, STL006, STL007, MENU001 |
 | `secret` | 配置里的密钥与弱凭据：只报「哪个键路径有问题」，永不报出值本身；命中基线的老账标「基线内」 | SEC001, SEC002, SEC003, SEC004, SEC005 |

@@ -89,6 +89,23 @@ func Gate() {
 }
 """
 
+HARDCODED_ADMIN_GO = """package system
+
+func IsAdmin(user *SysUser) bool {
+	return user.UserId == "u1"
+}
+"""
+
+OWNER_FROM_TABLE_GO = """package system
+
+func IsTenantOwner(ctx context.Context, userId string) bool {
+	// 注释里可以写 "u1"，代码里不许比
+	var owner string
+	_ = owner
+	return false
+}
+"""
+
 SCHED_NO_SYSTEM = """package scheduler
 
 func RunSqlCron() {
@@ -142,6 +159,10 @@ def cases():
              "app/core/utils/jwt/jwt.go": JWT_OK,
              "app/core/utils/jwt/gate.go": GATE_OK,
          }))),
+        ("TEN010", "超管身份写成硬编码的 u1 比较",
+         "TEN010" in codes_for({"app/admin/model/system/sysUser.go": HARDCODED_ADMIN_GO})),
+        ("TEN00i", "正对照：判据来自表而不是字面量",
+         bool(codes_for({"app/admin/model/system/sysUser.go": OWNER_FROM_TABLE_GO}))),
         ("TEN008", "定时任务没声明系统租户身份",
          "TEN008" in codes_for({"pkg/scheduler/cron.go": SCHED_NO_SYSTEM})),
         ("TEN00f", "正对照：定时任务声明了系统租户",
