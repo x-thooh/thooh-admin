@@ -19,6 +19,7 @@ type SysUser struct {
 	UserId       string     `json:"userId" gorm:"column:id;primaryKey"` //表示主键
 	DeptId       string     `json:"deptId" gorm:"column:orgid"`
 	UserName     string     `json:"userName" gorm:"column:username"`
+	TenantId     string     `json:"tenantId" gorm:"column:tenant_id;default:default"` // 租户码（见 pkg/tenant）
 	NickName     string     `json:"nickName" gorm:"column:name"`
 	UserType     string     `json:"userType" gorm:"column:type"`
 	Email        string     `json:"email" gorm:"column:email"`
@@ -122,27 +123,27 @@ func IsAdminById(userId string) bool {
 }
 
 // IsExistUser 判断用户是否存在 返回bool类型
-func IsExistUser(loginName string) bool {
+func IsExistUser(tid, loginName string) bool {
 	var user SysUser
-	err := mysql.MysqlDb().Where("username = ?", loginName).First(&user).Error
+	err := mysql.MysqlDb().Where("tenant_id = ? AND username = ?", tid, loginName).First(&user).Error
 	if err != nil {
 		return false
 	}
 	return true
 }
 
-func IsExistUserByPhoneNumber(phonenumber string) bool {
+func IsExistUserByPhoneNumber(tid, phonenumber string) bool {
 	var user SysUser
-	err := mysql.MysqlDb().Where("monum = ?", phonenumber).First(&user).Error
+	err := mysql.MysqlDb().Where("tenant_id = ? AND monum = ?", tid, phonenumber).First(&user).Error
 	if err != nil {
 		return false
 	}
 	return true
 }
 
-func IsExistUserByEmail(email string) bool {
+func IsExistUserByEmail(tid, email string) bool {
 	var user SysUser
-	err := mysql.MysqlDb().Where("email = ?", email).First(&user).Error
+	err := mysql.MysqlDb().Where("tenant_id = ? AND email = ?", tid, email).First(&user).Error
 	if err != nil {
 		return false
 	}
@@ -150,9 +151,9 @@ func IsExistUserByEmail(email string) bool {
 }
 
 // 登录用到
-func FindUserByName(loginName string) SysUser {
+func FindUserByName(tid, loginName string) SysUser {
 	var user SysUser
-	err := mysql.MysqlDb().Where("username = ?", loginName).Find(&user).Error
+	err := mysql.MysqlDb().Where("tenant_id = ? AND username = ?", tid, loginName).Find(&user).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
@@ -378,14 +379,14 @@ func getDeptChildren(list []SysDeptResult, dept SysDeptDto) SysDeptDto {
 	return dept
 }
 
-func ImportUserData(users []SysUserParm, updateSupport string) (string, string) {
+func ImportUserData(tid string, users []SysUserParm, updateSupport string) (string, string) {
 	var errList []string
 	var error string
 	for i := 0; i < len(users); i++ {
 		var u1 = users[i]
 		u1.CreateTime = time.Now()
 		var userName = u1.UserName
-		var u2 = FindUserByName(userName)
+		var u2 = FindUserByName(tid, userName)
 
 		password := SelectConfigByKey("sys.user.initPassword")
 		var pwd = ""

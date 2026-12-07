@@ -1100,21 +1100,22 @@ CREATE TABLE `sys_user`  (
   `uptim` datetime(6) NULL DEFAULT NULL COMMENT '更新时间',
   `upuid` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人ID',
   `username` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '用户名（账号）',
-  PRIMARY KEY (`id`) USING BTREE
+    `tenant_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'default' COMMENT '租户码（见 pkg/tenant）',
+PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统用户' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of sys_user
 -- ----------------------------
-INSERT INTO `sys_user` VALUES ('u1', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, 'thooh@qq.com', '1', NULL, NULL, NULL, NULL, NULL, '13812345678', '管理员', '管理员不给修改', NULL, 'o1000', 1, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_u1_', NULL, NULL, NULL, 'admin');
-INSERT INTO `sys_user` VALUES ('u2', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, '2', NULL, NULL, NULL, NULL, NULL, '13912345678', '小狐狸', NULL, NULL, 'o1000', 2, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_u2_', NULL, NULL, NULL, 'thooh');
-INSERT INTO `sys_user` VALUES ('u3', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '张三', NULL, NULL, 'o1000', 3, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_u3_', NULL, NULL, NULL, 'zs');
-INSERT INTO `sys_user` VALUES ('u4', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '李四', NULL, NULL, 'o1100', 4, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_o1100_u4_', NULL, NULL, NULL, 'ls');
-INSERT INTO `sys_user` VALUES ('u5', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '王五', NULL, NULL, 'o1110', 5, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_o1100_o1110_u5_', NULL, NULL, NULL, 'ww');
-INSERT INTO `sys_user` VALUES ('u6', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '赵六', NULL, NULL, 'o1111', 6, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_o1100_o1110_o1111_u6_', NULL, NULL, NULL, 'zl');
-INSERT INTO `sys_user` VALUES ('u7', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '孙七', NULL, NULL, 'o1111', 7, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_o1100_o1110_o1111_u7_', NULL, NULL, NULL, 'sq');
-INSERT INTO `sys_user` VALUES ('u8', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '周八', NULL, NULL, 'o1111', 8, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_o1100_o1110_o1111_u8_', NULL, NULL, NULL, 'zb');
-INSERT INTO `sys_user` VALUES ('u9', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '吴九', NULL, NULL, 'o1111', 9, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_o1100_o1110_o1111_u9_', NULL, NULL, NULL, 'wj');
+INSERT INTO `sys_user` VALUES ('u1', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, 'thooh@qq.com', '1', NULL, NULL, NULL, NULL, NULL, '13812345678', '管理员', '管理员不给修改', NULL, 'o1000', 1, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_u1_', NULL, NULL, NULL, 'admin', 'default');
+INSERT INTO `sys_user` VALUES ('u2', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, '2', NULL, NULL, NULL, NULL, NULL, '13912345678', '小狐狸', NULL, NULL, 'o1000', 2, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_u2_', NULL, NULL, NULL, 'thooh', 'default');
+INSERT INTO `sys_user` VALUES ('u3', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '张三', NULL, NULL, 'o1000', 3, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_u3_', NULL, NULL, NULL, 'zs', 'default');
+INSERT INTO `sys_user` VALUES ('u4', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '李四', NULL, NULL, 'o1100', 4, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_o1100_u4_', NULL, NULL, NULL, 'ls', 'default');
+INSERT INTO `sys_user` VALUES ('u5', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '王五', NULL, NULL, 'o1110', 5, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_o1100_o1110_u5_', NULL, NULL, NULL, 'ww', 'default');
+INSERT INTO `sys_user` VALUES ('u6', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '赵六', NULL, NULL, 'o1111', 6, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_o1100_o1110_o1111_u6_', NULL, NULL, NULL, 'zl', 'default');
+INSERT INTO `sys_user` VALUES ('u7', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '孙七', NULL, NULL, 'o1111', 7, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_o1100_o1110_o1111_u7_', NULL, NULL, NULL, 'sq', 'default');
+INSERT INTO `sys_user` VALUES ('u8', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '周八', NULL, NULL, 'o1111', 8, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_o1100_o1110_o1111_u8_', NULL, NULL, NULL, 'zb', 'default');
+INSERT INTO `sys_user` VALUES ('u9', NULL, NULL, NULL, b'1', b'0', '2026-01-20 15:03:01.014000', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '吴九', NULL, NULL, 'o1111', 9, '$2a$10$09f8rxsX4tbj1CZla2MSOuiwHwp5QAPUzbp5whnoZEFK4/xplNwZq', '_o1000_o1100_o1110_o1111_u9_', NULL, NULL, NULL, 'wj', 'default');
 
 -- ----------------------------
 -- Table structure for tool_code_field

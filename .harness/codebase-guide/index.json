@@ -243,6 +243,10 @@
       "kind": "dir"
     },
     {
+      "path": "pkg/tenant",
+      "kind": "dir"
+    },
+    {
       "path": "skills",
       "kind": "dir"
     },

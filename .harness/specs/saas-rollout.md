@@ -108,8 +108,32 @@ go test ./... -run 'TestLoginTenant' -race      # 新增单测：两租户同名
 
 ### 3.4 回滚路径
 
-纯代码回滚，无 DDL、无数据变更：`git revert` 对应提交即可。前提是本段**不引入 `tenant_id` 列**
-——列由 `T-56` 加，本段靠「列不存在时 `tid` 恒为默认值」兼容。这也是为什么本段能先合。
+代码部分 `git revert` 即可；DDL 部分走 `make migrate-sql NAME=tenant_user DIR=down`。
+
+**改判据留痕（2026-12-08，T-65 落地时发现原文写错了）**：原文写「本段不引入 `tenant_id` 列，
+靠『列不存在时 tid 恒为默认值』兼容」——这句自相矛盾。SQL 里写了 `WHERE tenant_id = ?`，
+列不存在时查询直接报错，没有「恒为默认值」这回事。所以 `T-65` 必须自带列：
+`20261208_tenant_user.up.sql` 给 `sys_user` 加 `tenant_id`，down 是 `DROP COLUMN`。
+其余 41 张表仍由 `T-56` 批量处理。
+
+### 3.5 落地后的三处修正（实测，不是推演）
+
+| # | 原计划 | 实际 | 为什么 |
+| --- | --- | --- | --- |
+| 1 | `tenant_id BIGINT NOT NULL DEFAULT 0` | `VARCHAR(32) NOT NULL DEFAULT 'default'` | 数字 0 与「系统租户」撞车（D-40 里 0 是 system，不可登录）；而存量用户必须落在能登录的那一档。字符串码同时让 SQL 与日志可读，不用 join 才能知道是哪个租户 |
+| 2 | 改动面 8 行（6 个函数 + 3 个缓存函数） | **11 个调用点**要一起改签名 | 计划列的是「函数/位置」，没数调用方。`IsExistUser` 3 处、`IsExistUserByPhoneNumber` 2 处、`IsExistUserByEmail` 2 处、`FindUserByName` 2 处、`findUser`/`findUserById` 各 1 处 |
+| 3 | 「单测 -race」即可 | 测试判**源码文本**，不连库 | 仓库没有 sqlite / sqlmock，CI 也没有 MySQL；缺陷形态是「某处 SQL 忘了 tenant_id」，文本判得了，改回去立刻红。先例：`app/core/routers/perm_test.go` 直接读迁移脚本判权限映射 |
+
+### 3.6 `make check-all` 不跑 `go test`
+
+```text
+check:      verify.py --root <root>          # 不含 go test
+check-all:  verify.py --root <root> --all    # build 慢域只跑 go build / go vet / gofmt
+test:       go test ./...
+```
+
+所以「有测试」不等于「被门禁守着」。本任务的证据必须同时给出 `make check-all` 与 `make test`
+两条退出码；只看 `make check` 会漏掉测试失败。**这条对后面 11 条任务同样成立。**
 
 ## 4. P1a / `T-64`：ctx 贯穿
 

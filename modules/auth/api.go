@@ -12,6 +12,7 @@ import (
 	"github.com/x-thooh/thooh-admin/app/core/utils/jwt"
 	"github.com/x-thooh/thooh-admin/common/config"
 	lolog "github.com/x-thooh/thooh-admin/modules/mon/login"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -37,25 +38,25 @@ func Login(c *gin.Context) {
 		c.JSON(http.StatusOK, R.ReturnFailMsg("请输入正确的验证码"))
 		return
 	}
-	u, err := findUser(bo.UserName)
+	u, err := findUser(tenant.FromRequest(c), bo.UserName)
 	if err != nil {
 		lolog.Insert(c, bo.UserName, "登录失败，用户不存在", false)
 		c.JSON(http.StatusOK, R.ReturnFailMsg("用户不存在"))
 		return
 	}
-	count := cache.GetPasswordTryCount(bo.UserName)
+	count := cache.GetPasswordTryCount(tenant.FromRequest(c), bo.UserName)
 	if count >= config.UserPassword.MaxRetryCount {
 		lolog.Insert(c, bo.UserName, "登录失败，密码错误达到最大次数", false)
 		c.JSON(http.StatusOK, R.ReturnFailMsg("登录失败次数过多，请稍后再试"))
 		return
 	}
 	if !utils2.PasswordVerify(bo.Password, u.Password) {
-		cache.SetPasswordTryCount(bo.UserName, count+1)
+		cache.SetPasswordTryCount(tenant.FromRequest(c), bo.UserName, count+1)
 		lolog.Insert(c, bo.UserName, "登录失败，密码错误", false)
 		c.JSON(http.StatusOK, R.ReturnFailMsg("用户名或密码错误"))
 		return
 	}
-	cache.DeletePasswordTryCount(bo.UserName)
+	cache.DeletePasswordTryCount(tenant.FromRequest(c), bo.UserName)
 
 	newUUID, err := uuid.NewUUID()
 	if err != nil {
@@ -109,7 +110,7 @@ func Login(c *gin.Context) {
 // @Router /getInfo [get]
 func GetInfo(c *gin.Context) {
 	userId := c.GetString("userId")
-	u, err := findUserById(userId)
+	u, err := findUserById(tenant.FromRequest(c), userId)
 	if err != nil {
 		R.FailErr(c, err)
 		return
