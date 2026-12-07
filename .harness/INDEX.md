@@ -5,7 +5,7 @@
 
 ## 下一步（看板）
 
-- 看板更新于 2026-12-05，共 66 条：open 12、blocked 2、done 52
+- 看板更新于 2026-12-05，共 67 条：open 13、blocked 1、done 53
 - 高优先级未完成（逐条点名，不写概括句）：
   - `T-56` SaaS P1c：控制面骨架 + row 策略 + 租户识别中间件——卡在：T-64,T-65,T-66
   - `T-57` SaaS P2：schema/db 两策略 + 按租户迁移——卡在：T-56
@@ -13,9 +13,8 @@
   - `T-64` SaaS P1a：ctx 贯穿——让租户能被传进数据层
   - `T-65` SaaS P1b：登录与缓存键的租户化（安全修复，可先合）
   - `T-66` SaaS P1d：row 策略的索引基线——按查询形状补复合索引
-  - `T-67` 裁决定时任务的租户身份（C5）：系统租户还是按租户迭代——卡在：使用者裁决：① 系统租户 tenant_id=0 跨租户走 WithoutScope；② mon_job 加 tenant_id、执行器按租户迭代
+  - `T-68` 平台运营身份独立：ctl_platform_user 与 IsAdmin 拆分——卡在：T-56
 - `T-9` main.go 里 r.Static() 挂载的 ./static/images 目录不存在：blocked，等 使用者回答：静态资源是否入库
-- `T-67` 裁决定时任务的租户身份（C5）：系统租户还是按租户迭代：blocked，等 使用者裁决：① 系统租户 tenant_id=0 跨租户走 WithoutScope；② mon_job 加 tenant_id、执行器按租户迭代
 
 ## 检查面：已注册的域
 

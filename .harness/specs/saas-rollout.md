@@ -4,21 +4,49 @@
 > 本文件说「先改哪个文件、怎么验、怎么退」。两份文件冲突时以设计文档的判据为准，
 > 本文件的步骤随之调整——不许反过来改判据迁就步骤。
 >
-> 阅读顺序：§1 待裁决 → §2 顺序 → §3–§6（P1 四段，可直接开工）→ §7（P2–P7 概要）。
+> 阅读顺序：§1 三条裁决 → §2 顺序 → §3–§6（P1 四段，可直接开工）→ §7（P2–P7 概要）。
 > 看板任务号与 `tasks/board.json` 一一对应，本文件不另立任务号。
 > 每段的具体改动点、验收命令与回滚路径都写在本文件，设计判据不在这里重复。
 
-## 1. 开工前必须裁决的三件（挡住 T-56）
+## 1. 三条裁决（2026-12-07 使用者定，不再是待定）
 
-| # | 问题 | 选项 | 推荐 | 不定的后果 |
-| --- | --- | --- | --- | --- |
-| A | 定时任务的租户身份（`saas-platform.md` C5） | ① 系统租户 `tenant_id=0`，跨租户走 `WithoutScope()`；② `mon_job` 加 `tenant_id`，执行器按租户迭代 | **②**：①把每个 job 都变成越权面，漏登记一次就是全租户可见 | 上线当天 xxl-job 集体报错——「无租户就报错」这条规则会把它自己绊倒 |
-| B | 租户进不进 JWT | ① 进 claims（`tenant_id`），中间件校验「token 租户 == host 解析租户」；② 只靠 host 每请求解析 | **①**：②下同一个 token 换个子域就能用，等于没有租户边界 | 跨租户 token 可用；或反过来，切换租户必须重新登录 |
-| C | 平台运营身份 | ① 保留硬编码 `UserId == "u1"`；② 新增 `ctl_platform_user`，与租户内超管分开 | **②**：①下每个租户的 `u1` 都自动是超管 | 每个租户的第一个用户都是平台管理员 |
+| # | 问题 | 裁决 | 选它的代价（必预写在这里，不写在验收后） |
+| --- | --- | --- | --- |
+| A | 定时任务的租户身份（`saas-platform.md` C5） | **系统租户 `tenant_id=0`** | 每个 job 都是越权面：漏登记一次就是全租户可见。所以配 `TEN008` 兜：job 下的 DB 访问必须显式走 `tenant.System()` 并在 `tenant-bypass.json` 逐条登记 |
+| B | 租户进不进 JWT | **进 claims** | 换租户必须重新登录；老 token（无 `tenant_id` claim）在灰度期内一律 401，不兼容 |
+| C | 平台运营身份 | **特殊身份，与租户内超管分开** | 多一张表 `ctl_platform_user` 与一条独立登录路径；`IsAdmin` 的语义要拆成两个函数 |
 
-这三条都是设计分叉，不猜。C 的证据：`app/admin/model/system/sysUser.go:115` 的 `IsAdmin`
-判的是 `user.UserId == "u1"`，被 `sysRoles.go:101` 用来决定「看全部角色」——多租户下
-`u1` 在每个租户里都存在。
+### A. 系统租户（`tenant_id=0`）
+
+- `ctl_tenant` 里固定一行 `id=0, code=system`，**不可删、不可登录、不可建用户**。
+- 定时任务以 `tenant.System()` 身份跑。`Resolver.For` 对系统租户返回**主库不加租户条件**的句柄
+  ——这等价于 `WithoutScope()`，所以每一处越权都必须可枚举。
+- `TEN008`（新）：`app/core/utils/job/` 与 `pkg/scheduler/` 下的 DB 访问必须显式走
+  `tenant.System()`，且每个 job 名在 `tenant-bypass.json` 有一条记录（job 名 + 为什么必须跳租户）。
+- 本裁决的具体落法：`mon_job` **不加** `tenant_id`（任务定义是平台资产，不是租户资产）；
+  但 `mon_job_log` 要加 `tenant_id`，因为一条日志一定属于某次租户内执行。
+
+### B. 租户进 JWT
+
+- `CreateToken`（`app/core/utils/jwt/jwt.go:14`）加第 5 个参数 `tenantId`，claims 多一条 `tenant_id`。
+  调用点只有 `modules/auth/api.go` 一处。
+- `Gate`（`gate.go:95`）读 `claims["tenant_id"]`，与 `tenant.Resolve` 的结果比对，
+  **不等则 401**（不是 403：跨租户 token 等于无效凭证，不能提示「你属于别的租户」）。
+- 缺 `tenant_id` 的老 token → 401，不兼容。理由：灰度期本来就短，登录重来一次的成本远低于
+  「缺字段时猜一个默认租户」。
+- 并入 `TEN006` 的判据：三来源优先级被单测钉住，**且** token 租户与解析租户不一致必须拒。
+
+### C. 平台运营身份（特殊身份）
+
+- 新表 `ctl_platform_user`（`id`、`username`、`password`、`status`、`crtim`），**在控制面，不在数据面**。
+- 登录入口独立：`/platform/login`，只查 `ctl_platform_user`，不进 `sys_user`。
+- `IsAdmin`（`sysUser.go:115`，现在判 `UserId == "u1"`）拆成两个：
+  - `IsTenantOwner(userID)`：租户内超管，替代 `sysRoles.go:101` 现有的 `IsAdmin` 调用；
+  - `IsPlatformOperator(userID)`：读 `ctl_platform_user`，走 `WithoutScope()` 并登记越权点。
+- `TEN010`（新）：代码里不得出现 `== "u1"` 这类硬编码身份判断。
+- 本裁决单独开树 `T-68`：它改登录路径与身份语义，与「租户隔离」是两类改动。
+
+这三条都已写进 `T-56` / `T-68` 的 detail，不再挂在看板上当待定项。
 
 ## 2. 执行顺序（每一步都能单独合）
 
@@ -27,7 +55,8 @@
 | 1 | `T-65` P1b 登录 + 缓存键 | `task/T-65` | 同用户名两租户各自登录且互不可见；`make check` 0 ERROR | 无 |
 | 2 | `T-64` P1a ctx 贯穿 | `task/T-64` | `TEN002` 以 WARN 上线并测零 | 无（与 1 并行改不同文件，但都动 `auth`，串行更省事） |
 | 3 | `T-66` P1d 索引基线 | `task/T-66` | 登记表都有 `(tenant_id,…)` 索引；EXPLAIN 无全表扫 | 建议在 `T-56` 加列之后跑，否则索引建在没列的表上 |
-| 4 | `T-56` P1c 控制面 + `row` | `task/T-56` | 两租户各建用户 A 读不到 B；`TEN001`–`TEN006` 升 ERROR | 1、2、3 与 §1 三条裁决 |
+| 4 | `T-56` P1c 控制面 + `row` | `task/T-56` | 两租户各建用户 A 读不到 B；`TEN001`–`TEN006` 升 ERROR | 1、2、3 |
+| 4b | `T-68` 平台运营身份（裁决 C） | `task/T-68` | `ctl_platform_user` 可登录；`IsAdmin` 拆成两个函数；`TEN010` 通过 | 4 |
 | 5 | `T-57` P2 `schema`/`db` | `task/T-57` | 同实例三种租户各 CRUD 一遍 | 4 |
 | 6 | `T-58` P3 插件基座 | `task/T-58` | 20 个模块全走注册表；`PLG001`/`PLG003` | 4 |
 | 7 | `T-59`/`T-60`/`T-61` P4/P5/P6 | 各自 | 见 §7 | 6 |
@@ -151,9 +180,13 @@ EXPLAIN SELECT * FROM sys_user WHERE tenant_id=1 AND username='admin';   # 期�
 
 | 表 | 关键列 | 说明 |
 | --- | --- | --- |
-| `ctl_tenant` | `id`、`code`、`name`、`isolation`（`row`/`schema`/`db`）、`status`、`dsn`、`expire_at`、`crtim` | `isolation` 是租户级字段，不是全局配置 |
+| `ctl_tenant` | `id`、`code`、`name`、`isolation`（`row`/`schema`/`db`）、`status`、`dsn`、`expire_at`、`crtim` | `isolation` 是租户级字段，不是全局配置；`id=0` 是系统租户（裁决 A） |
 | `ctl_plan` | `id`、`code`、`name`、`limits_json` | 配额定义，`T-62` 消费 |
 | `ctl_tenant_plugin` | `tenant_id`、`plugin_name`、`enabled` | `PLG003` 判它每行指向已注册 manifest |
+| `ctl_platform_user` | `id`、`username`、`password`、`status`、`crtim` | 裁决 C：平台运营身份与租户内超管分开，登录走 `/platform/login` |
+
+数据面两张表随本段一起动（裁决 A）：`mon_job` **不加** `tenant_id`（任务定义是平台资产）；
+`mon_job_log` 加 `tenant_id`（一条日志一定属于某次租户内执行）。
 
 ### 6.2 中间件插入点（顺序不能错）
 
@@ -224,12 +257,12 @@ make task-done TASK=T-65         # 干净 + 看板 done + 已合并，三条都�
 | `sys_api_rule` 迁移 | 是 | `make migrate-rules-down` | — |
 | 插件注册表切换 | 是 | 退回手写 import（两套并行一天） | 有模块路由 404 |
 
-## 10. 深挖新增的三条缺陷（不在原计划里）
+## 10. 深挖新增的三条缺陷（均已有裁决，不再悬空）
 
 | # | 缺陷 | 证据 | 归到 |
 | --- | --- | --- | --- |
-| 1 | JWT 没有租户声明 | `app/core/utils/jwt/jwt.go:14` 的 `CreateToken` 只写 `user_name/user_id/dept_id/exp/iss/uuid` | `T-56`（§1 的裁决 B） |
-| 2 | 平台身份硬编码 `u1` | `sysUser.go:115` 的 `IsAdmin` 判 `UserId == "u1"`，`sysRoles.go:101` 用它决定「看全部角色」 | `T-56`（§1 的裁决 C） |
+| 1 | JWT 没有租户声明 | `app/core/utils/jwt/jwt.go:14` 的 `CreateToken` 只写 `user_name/user_id/dept_id/exp/iss/uuid` | **已裁**：进 claims（§1 B），落 `T-56` |
+| 2 | 平台身份硬编码 `u1` | `sysUser.go:115` 的 `IsAdmin` 判 `UserId == "u1"`，`sysRoles.go:101` 用它决定「看全部角色」 | **已裁**：特殊身份（§1 C），落 `T-68` |
 | 3 | 登录路径用 `panic` 报错 | `sysUser.go:153` 的 `FindUserByName` → `panic(R.FailResult(err))`，被 `gin.Recovery` 吞成 500 | `T-64`（改签名时顺手） |
 
 ## 11. 本文件数字的出处

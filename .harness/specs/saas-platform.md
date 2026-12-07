@@ -58,13 +58,18 @@ type Resolver interface {
 }
 ```
 
-三条硬约束：
+四条硬约束（第四条来自 2026-12-07 裁决 A）：
 
 1. **不许回落**。ctx 里没有租户 → 返回错误，不返回主库句柄。回落是越权的默认路径。
 2. **绕过要登记**。平台运营的跨租户查询走 `tenant.WithoutScope()`，每个调用点登记在
    `.harness/specs/tenant-bypass.json`（理由 + 负责人 + 复查日期），口径同 `accepted.json`。
 3. **迁移按策略分派**。`make migrate` 只跑控制面；数据面走 `make migrate-tenant TENANT=<id>`，
    由策略决定是 ALTER 一次还是 N 次。
+4. **系统租户是唯一的例外**。`ctl_tenant` 里固定 `id=0, code=system`，不可删、不可登录、不可建用户。
+   定时任务以 `tenant.System()` 身份跑（xxl-job 与 `pkg/scheduler` 都在请求之外，不给身份就全报错）。
+   它返回的是**不加租户条件**的句柄——等价于 `WithoutScope()`，所以每个 job 都必须登记：
+   `TEN008` 判「job 下的 DB 访问走 `tenant.System()`」且「job 名在 `tenant-bypass.json` 里」。
+   选系统租户而不是按租户迭代，代价写清：越权面从「调度压力」换成「登记纪律」。
 
 真实成本（不是估计）：`mysql.MysqlDb()` 全仓 **254 处、38 个文件**。这 254 处必须收敛到
 resolver，收敛之前 `row` 策略等于没做——所以 `TEN002` 判的是「绕过 resolver 的全局句柄调用」，
@@ -135,7 +140,7 @@ GET /api/ui/schema?resource=<key>   →   {
 | S3 | 套餐与配额（用户数/存储/QPS/插件数） | 无 | 落能力后 `TEN007`：每个限额有读取方，超限行为二选一写死 |
 | S4 | 计量与计费 | 无 | `not_applicable`：支付网关不在本仓，本轮不承诺；只留用量事件表（追加不可变） |
 | S5 | 租户内身份（用户/组织/角色/岗位） | 有，但无租户维度 | `TEN001`：登记表内的 model 必须有 `TenantID` |
-| S6 | 平台运营后台（跨租户只读 + 租户操作） | 无 | `TEN003`：`WithoutScope()` 调用点必须登记 |
+| S6 | 平台运营后台（跨租户只读 + 租户操作） | 无；`IsAdmin` 硬编码 `UserId == "u1"`（`sysUser.go:115`） | **2026-12-07 裁决 C：特殊身份**——新增 `ctl_platform_user` 与独立登录 `/platform/login`，`IsAdmin` 拆成 `IsTenantOwner`/`IsPlatformOperator`。`TEN003` 登记越权点 + `TEN010` 禁硬编码身份 |
 | S7 | 租户级配置覆盖 | `sys_config` 有表，无租户列 | `TEN001` 覆盖到它；`sys_config` 的列名不一致由 T-1 单独处理 |
 | S8 | 租户级审计与数据导出 | `mon_oper_log` 有表，写入点未核（A7） | 随 A7 一起：先定「哪些写接口必须落审计」的登记表 |
 | S9 | 租户级插件开关 | 无 | `PLG003`：`ctl_tenant_plugin` 的每行指向已注册 manifest |
@@ -188,6 +193,9 @@ P4/P5 依赖 P3 的 manifest。
 | `PLG001` | modules | ERROR | manifest 的 `Name` 与目录名一致且不重复 | P3（T-58） |
 | `PLG002` | modules | ERROR | 注册表里的插件 manifest 必须有非空 `Migrate`（可空但需显式 `Migrate: nil` 注释） | P3（T-58） |
 | `PLG003` | platform | ERROR | `ctl_tenant_plugin` 每行指向已注册 manifest | P3（T-58） |
+| `TEN008` | platform | ERROR | `app/core/utils/job/`、`pkg/scheduler/` 下的 DB 访问必须走 `tenant.System()`，且 job 名在 `tenant-bypass.json` 逐条登记 | P1c（T-56，裁决 A） |
+| `TEN009` | platform | ERROR | JWT 必须带 `tenant_id`，且与解析出的租户一致，不一致 401；缺该 claim 一律拒绝 | P1c（T-56，裁决 B） |
+| `TEN010` | platform | ERROR | 代码里不得出现 `== "u1"` 这类硬编码身份判断 | P1c（T-68，裁决 C） |
 | `UIS001` | platform | ERROR | schema 响应与 `tests/ui-schema/*.json` golden fixture 一致 | P6（T-61） |
 
 编号说明：`TEN004` **未使用**——起草时删掉了一条候选，不复用该号，避免后来者把两个不同的判据
