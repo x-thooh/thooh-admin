@@ -34,15 +34,47 @@ type Limits struct {
 
 // LoadLimits 读当前租户的配额。读不到或没配就返回全 0（不限）——
 // 存量租户在配额表建立之前就在跑，默认拦住会让升级当场不可用。
+// 限额缓存的 TTL。配额是人工改的低频配置，而 Check 现在挂在请求路径上，
+// 每个请求都去 ctl_tenant 点查一次是没必要的往返。用量（usage）不缓存——那是另一回事。
+const limitsTTL = 30 * time.Second
+
+var (
+	limitsMu    sync.RWMutex
+	limitsCache = map[string]limitsEntry{}
+)
+
+type limitsEntry struct {
+	l  Limits
+	at time.Time
+}
+
+// ResetLimitCache 给测试与「刚改完配额要继续验」的场景用。
+// 不调它也能生效，最多等 limitsTTL。
+func ResetLimitCache() {
+	limitsMu.Lock()
+	limitsCache = map[string]limitsEntry{}
+	limitsMu.Unlock()
+}
+
 func LoadLimits(ctx context.Context) Limits {
+	tid := apptenant.Current(ctx)
+	limitsMu.RLock()
+	e, ok := limitsCache[tid]
+	limitsMu.RUnlock()
+	if ok && time.Since(e.at) < limitsTTL {
+		return e.l
+	}
 	var raw string
 	_ = apptenant.Platform().WithContext(ctx).
-		Raw("select coalesce(limits_json,'') from ctl_tenant where code = ?", apptenant.Current(ctx)).
+		Raw("select coalesce(limits_json,'') from ctl_tenant where code = ?", tid).
 		Scan(&raw).Error
 	var l Limits
 	if raw != "" {
 		_ = json.Unmarshal([]byte(raw), &l)
 	}
+	limitsMu.Lock()
+	limitsCache[tid] = limitsEntry{l: l, at: time.Now()}
+	limitsMu.Unlock()
 	return l
 }
 
@@ -114,6 +146,27 @@ func Record(ctx context.Context, kind string, amount int64) {
 	_ = apptenant.Platform().WithContext(ctx).Exec(
 		"insert into ctl_usage (id, tenant_code, kind, amount, crtim) values (?,?,?,?,NOW(6))",
 		time.Now().UnixNano(), tid, kind, amount).Error
+}
+
+// HitQPS 给进程内的 QPS 计数 +1。
+//
+// 为什么单独一个函数而不是 Record：Record 会往 ctl_usage 追加一行，而 QPS 的粒度是秒
+// ——每个请求写一行，用量表比业务表还大，写成本比限流本身还高。QPS 的读取方是
+// 进程内的 qpsBags，不落库。
+func HitQPS(ctx context.Context) {
+	tid := apptenant.Current(ctx)
+	if tid == "" {
+		return
+	}
+	qpsMu.Lock()
+	sec := time.Now().Unix()
+	b, ok := qpsBags[tid]
+	if !ok || b.second != sec {
+		b = &qpsBag{second: sec}
+		qpsBags[tid] = b
+	}
+	b.count++
+	qpsMu.Unlock()
 }
 
 // Check 判这一次操作会不会超限。超了就拒绝——这是唯一的行为，没有降级分支。

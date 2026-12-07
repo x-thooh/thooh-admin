@@ -18,6 +18,8 @@ func TestQuotaLimits(t *testing.T) {
 	cleanup := func() {
 		_ = base.Exec("update ctl_tenant set limits_json = NULL where code = 'default'").Error
 		_ = base.Exec("delete from ctl_usage where tenant_code = 'default'").Error
+		// 限额有 TTL 缓存：这里用原始 SQL 改库，缓存不知道，不清就会读到上一轮的旧值
+		ResetLimitCache()
 	}
 	cleanup()
 	t.Cleanup(cleanup)
@@ -32,6 +34,8 @@ func TestQuotaLimits(t *testing.T) {
 		`update ctl_tenant set limits_json = '{"users":1,"storageMB":1,"qps":2,"plugins":1}' where code='default'`).Error; err != nil {
 		t.Fatalf("写配额失败：%v", err)
 	}
+	// 绕过应用层直接改库，缓存必须手动清——这正是 ResetLimitCache 存在的理由
+	ResetLimitCache()
 	l := LoadLimits(ctx)
 	if l.Users != 1 || l.QPS != 2 || l.Plugins != 1 || l.StorageMB != 1 {
 		t.Fatalf("读回来的配额不对：%+v", l)

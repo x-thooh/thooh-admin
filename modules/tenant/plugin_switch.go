@@ -35,6 +35,13 @@ func SetPlugin(ctx context.Context, tenantCode, name string, enabled bool) error
 	if !known {
 		return fmt.Errorf("插件 %q 不在注册表里（已注册：%d 个）", name, len(plugin.All()))
 	}
+	// 插件数限额（T-62）：只在「开」的时候 +1。「关」不释放额度——已经记在
+	// ctl_usage 里的用量是事实，改它等于改历史；要降下来由平台运营改 limits_json。
+	if enabled {
+		if err := Check(ctx, QuotaPlugins, 1); err != nil {
+			return err
+		}
+	}
 	// 仓外进程（process 层）：开关它等于起停它。build/meta 两层没有进程，
 	// 它们的开与关只影响路由是否可见，不在这里处理。
 	if spec, ok := plugin.ProcessSpecOf(name); ok {

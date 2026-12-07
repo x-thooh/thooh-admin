@@ -46,6 +46,9 @@ func Init() *gin.Engine {
 	// 权限门必须紧跟 Gate：它读 Gate 放进上下文的 userId。只管高危写接口，
 	// 覆盖面与取舍见 perm.go 与看板 T-43。
 	r.Use(permGate())
+	// 配额门挂在最后：前面的门已经把「没租户 / 没身份 / 没权限」挡掉了，
+	// 到这里还没被拒的请求才该被计入用量。
+	r.Use(quotaGate())
 	r.HTMLRender = createRender()
 
 	r.Static("/profile", "./static/images")
