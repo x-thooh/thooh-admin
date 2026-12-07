@@ -36,6 +36,12 @@
       "reason": "按租户建池之前要先读 ctl_tenant 的 isolation 与 dsn。控制面表没有 tenant_id，且这一步本身就是「给哪个租户建池」——用租户句柄是循环依赖。只读 isolation/dsn 两列，不碰业务数据。",
       "owner": "thooh",
       "review": "2027-06-30"
+    },
+    {
+      "path": "modules/tenant/plugin_switch.go",
+      "reason": "租户级插件开关表 ctl_tenant_plugin 在控制面，按租户限定查不到（它本身就是「哪个租户开了什么」）。只读写这一张表。",
+      "owner": "thooh",
+      "review": "2027-06-30"
     }
   ]
 }

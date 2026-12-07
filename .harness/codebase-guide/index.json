@@ -231,6 +231,10 @@
       "kind": "dir"
     },
     {
+      "path": "pkg/plugin",
+      "kind": "dir"
+    },
+    {
       "path": "pkg/redis",
       "kind": "dir"
     },
