@@ -165,6 +165,22 @@ func Init(e *gin.Engine) {
 }
 '''
 
+PLUGIN = '''package __PKG__
+
+import "github.com/x-thooh/thooh-admin/pkg/plugin"
+
+// 这一行就是这个模块的全部注册声明（T-58）。注册表按 Deps 拓扑排序后统一挂载，
+// 所以 app/admin/router.go 里只有一行空白 import 指向本包。
+func init() {
+	plugin.Register(plugin.Manifest{
+		Name:    "__PKG__",
+		Kind:    plugin.KindBuild,
+		Init:    Init,
+		Migrate: nil,
+	})
+}
+'''
+
 IMPORT_MARK = "// codegen:imports begin"
 IMPORT_END = "// codegen:imports end"
 INIT_MARK = "// codegen:modules begin"
@@ -216,6 +232,7 @@ def write_module(root, name):
         "model.go": MODEL.replace("__TYPE__", camel(name)).replace("__TABLE__", name),
         "router.go": ROUTER.replace("__ROUTE__", name),
     }
+    filled["plugin.go"] = PLUGIN
     for filename, body in filled.items():
         (pkg_dir / filename).write_text(body.replace("__PKG__", name), encoding="utf-8")
     _ = files
@@ -227,16 +244,12 @@ def register(root, name):
     if not router.is_file():
         return die(f"{ROUTER_REL} 不存在——路径写错与被检对象换了位置，长得一样")
     text = router.read_text(encoding="utf-8")
-    import_line = f'\t"{MODULE_PATH}/{name}"'
-    init_line = f"\t{name}.Init(e)"
+    # 空白 import：Go 的 init 需要包被引用，而「挂」这件事由模块自己的 plugin.go 做
+    import_line = f'\t_ "{MODULE_PATH}/{name}"'
     after_import = insert_into_block(text, IMPORT_MARK, IMPORT_END, import_line, ROUTER_REL)
     if after_import is None and f'"{MODULE_PATH}/{name}"' not in text:
         return die(f"{ROUTER_REL} 里找不到 `{IMPORT_MARK}` 块——先补上 codegen 标记再跑")
-    text = after_import or text
-    after_init = insert_into_block(text, INIT_MARK, INIT_END, init_line, ROUTER_REL)
-    if after_init is None and init_line.strip() not in text:
-        return die(f"{ROUTER_REL} 里找不到 `{INIT_MARK}` 块——先补上 codegen 标记再跑")
-    router.write_text(after_init or text, encoding="utf-8")
+    router.write_text(after_import, encoding="utf-8")
     return None
 
 
