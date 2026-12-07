@@ -770,13 +770,13 @@
     {
       "id": "T-71",
       "title": "修自查发现的五处实现缺陷：控制面越权、DSN 泄漏、配额未接线、开户无事务、租户码未校验",
-      "status": "doing",
+      "status": "done",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "",
-      "detail": "代码检查（非门禁）发现，均可在真实请求链路上复现：①`/ctl/tenant` 的 List/Create 不在 `isPlatformPath`（只认 `/ctl/tenant/platform/`）里，Gate 走租户分支，permGate 对 GET 直接放行、对 POST 因规则表无此路径也放行——任何租户用户可列出全部租户、可开户；②`CtlTenant.Dsn` 带 `json:\"dsn\"`，List 直接返回，叠加①即泄漏各 schema/db 租户的库密码；③`quota.Check` 全仓零调用方，四个限额只算不用，「超限即拒绝」只在单测里成立；④`Create` 先写 ctl_tenant 再 Provision，无事务，Provision 失败留半开户行，且 schema/db 策略从不建库（实测 Error 1049）；⑤租户码不校验（`normalize` 只在 FromRequest 用），直接拼进 schema 的 DSN，`acme?allowAllFiles=true` 这类值可改连接参数。停机条件：五处各有可复现的验证命令与输出；`make check`/`make check-all` 0 ERROR。",
-      "evidence": "",
+      "detail": "代码检查（非门禁）发现，均可在真实请求链路上复现：①`/ctl/tenant` 的 List/Create 不在 `isPlatformPath`（只认 `/ctl/tenant/platform/`）里，Gate 走租户分支，permGate 对 GET 直接放行、对 POST 因规则表无此路径也放行——任何租户用户可列出全部租户、可开户；②`CtlTenant.Dsn` 带 `json:\"dsn\"`，List 直接返回，叠加①即泄漏各 schema/db 租户的库密码；③`quota.Check` 全仓零调用方，四个限额只算不用，「超限即拒绝」只在单测里成立；④`Create` 先写 ctl_tenant 再 Provision，无事务，Provision 失败留半开户行，且 schema/db 策略从不建库（实测 Error 1049）；⑤租户码不校验（`normalize` 只在 FromRequest 用），直接拼进 schema 的 DSN，`acme?allowAllFiles=true` 这类值可改连接参数。停机条件：五处各有可复现的验证命令与输出；`make check`/`make check-all` 0 ERROR。 ——已落地（2026-12-07）：①isPlatformPath 认整个 `/ctl/`，控制面的 List/Create 归于平台侧；②CtlTenant.Dsn 改 json:\"-\"，List 不再带出库密码；③新增 quotaGate 挂中间件链末尾，QPS 每请求判（进程内计数不落库）、POST /sys/user 判用户数、上传判存储、开插件判插件数，限额加 30 秒 TTL 缓存并留 ResetLimitCache；④Provision 拆出 ProvisionTx，row 策略下 Create 用一个事务盖住控制面行与开户数据；schema 先 CREATE DATABASE 并验表就绪，db 策略要求请求带 dsn；跨库无法单事务时改为「先做数据侧、后写控制面行」；⑤新增 NormalizeCode，开户先过闭集并落归一化后的值（存原始值会造成「库里 ACME、请求头归一化成 acme」永远匹配不上）。用例六份：控制面路径两侧、dsn 序列化两侧、注入形态与正常码两侧、配额路由映射、开户失败回滚（真库，制造 sys_org 主键冲突后验 ctl_tenant 与租户数据都不留半截）。",
+      "evidence": "commit:34eacd0",
       "worktree": "T-71"
     }
   ]
