@@ -35,6 +35,18 @@ func SetPlugin(ctx context.Context, tenantCode, name string, enabled bool) error
 	if !known {
 		return fmt.Errorf("插件 %q 不在注册表里（已注册：%d 个）", name, len(plugin.All()))
 	}
+	// 仓外进程（process 层）：开关它等于起停它。build/meta 两层没有进程，
+	// 它们的开与关只影响路由是否可见，不在这里处理。
+	if spec, ok := plugin.ProcessSpecOf(name); ok {
+		if enabled {
+			if err := plugin.Processes.Start(ctx, spec); err != nil {
+				return fmt.Errorf("启动仓外插件 %q 失败：%w", name, err)
+			}
+		} else {
+			_ = plugin.Processes.Stop(ctx, name)
+		}
+	}
+
 	db := apptenant.Platform().WithContext(ctx)
 	row := CtlTenantPlugin{TenantCode: tenantCode, PluginName: name}
 	if err := db.Where("tenant_code = ? AND plugin_name = ?", tenantCode, name).
