@@ -422,3 +422,31 @@ grep -rn "WithContext" --include=*.go app modules common pkg | wc -l     # 0    
 工具上的一个事实值得记下来：127 个函数的 ctx 贯穿是**编译器驱动**做出来的——反复
 `go build` → 读 `not enough arguments in call to X` → 给 X 加 `ctx` 或给调用点补 `ctx, `
 → 再 build，收敛了 73 轮。人肉做同一件事的失败率远高于让编译器当检查表。
+
+## 14. P1c 落地记录（T-56，2026-12-08）
+
+| 计划写的 | 实际 | 差在哪 |
+| --- | --- | --- |
+| 「42 张表加 tenant_id」 | **23 张**（22 张有 model + `sys_user`），6 张平台资产不加 | D-42 把 `sys_menu`/`sys_api`/`sys_api_rule`/`mon_job`/`tool_code_*` 划成平台资产，清单落在 `.harness/specs/tenant-tables.json` |
+| 「每张表一个 model」 | **34 个 struct** | 14 张表有两套 model（`app/admin/model` 与 `modules` 各一套），只加一套等于一条路径写进去、另一条读不到 |
+| 「254 处调用点收敛」 | 已由 T-64 完成 | — |
+| 「按租户限定的查询」 | GORM 四个回调 + **10 处手写 SQL** | 回调管不到 `Raw(...)`：它的 `FROM` 子句在字符串里，判断不出该不该加条件 |
+
+### 三条不是机械替换的地方
+
+1. **清空登录日志原来是一句 `truncate table mon_login_log`**：任何租户的管理员点一下，
+   所有租户的登录日志一起消失。多租户下这不是「顺手」，是数据毁灭。改成按租户 `delete`。
+2. **`ctl_tenant` 没有 `tenant_id` 列**：这张表就是「租户」这个维度本身，给它加租户列是循环定义。
+   回调按「model 有没有 `tenant_id` 列」判断该不该加条件，所以它自动跳过——不需要白名单。
+3. **定时任务的系统租户身份**（D-40）：`pkg/scheduler/cron.go` 用 `tenant.System` 建 ctx，
+   并登记进 `tenant-bypass.json`。请求之外的越权面因此只剩一条，且可枚举。
+
+### 验收（真库，非纸面）
+
+`make check-all` 绿不等于隔离成立。验收跑在真 MySQL 上：两个租户各建一个同名用户，
+互不可见；无租户的 ctx 必须报错。记录在
+`.harness/deliverables/gates/20261207T184433Z-tenant-isolation.md`。
+
+那次导入顺手抓到 L-31：dump 里 `sys_user.tenant_id` 少了两个空格缩进，
+静态校验器按同一假设数漏了一列，两个校验器都说「对」，真库第一句就 `ERROR 1136`。
+**校验器与被校验数据共用假设时，校验退化成了自我确认。**
