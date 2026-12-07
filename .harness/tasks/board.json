@@ -746,13 +746,13 @@
     {
       "id": "T-69",
       "title": "定时任务基座：panic 隔离、失败可见、并发字段不造假",
-      "status": "doing",
+      "status": "done",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "",
-      "detail": "不依赖任何 SaaS 任务，可先修（saas-rollout.md §12）。三条现存缺陷：① pkg/scheduler/cron.go:21-25 的 cron 回调没有 recover，handler 一 panic 进程就退出——单租户下是「任务失败」，多租户下是「一个租户崩掉全站」；task.go:463 的 recover 在死代码里（ServiceTask 无调用方）。② cron.go:23 的 utils.Call 返回值被丢弃，invokeTarget 不在 map 里时（invokeTarget.go:11）只返回一个 error，任务「跑过」但什么都没做且无日志。③ mon_job 的 Concurrent 是 gorm:\"-\"（sysJob.go:32，dump 无此列）恒为 0，cron.go:62 的 if concurrent == 0 恒真，并发策略完全无效——加列或删字段，二选一不许留假字段。停机条件：故意 panic 的 handler 不让进程退出且日志有 job 名与堆栈；不存在的 invokeTarget 在 mon_job_log 里可见；并发行为可复现。",
-      "evidence": "",
+      "detail": "不依赖任何 SaaS 任务，可先修（saas-rollout.md §12）。三条现存缺陷：① pkg/scheduler/cron.go:21-25 的 cron 回调没有 recover，handler 一 panic 进程就退出——单租户下是「任务失败」，多租户下是「一个租户崩掉全站」；task.go:463 的 recover 在死代码里（ServiceTask 无调用方）。② cron.go:23 的 utils.Call 返回值被丢弃，invokeTarget 不在 map 里时（invokeTarget.go:11）只返回一个 error，任务「跑过」但什么都没做且无日志。③ mon_job 的 Concurrent 是 gorm:\"-\"（sysJob.go:32，dump 无此列）恒为 0，cron.go:62 的 if concurrent == 0 恒真，并发策略完全无效——加列或删字段，二选一不许留假字段。停机条件：故意 panic 的 handler 不让进程退出且日志有 job 名与堆栈；不存在的 invokeTarget 在 mon_job_log 里可见；并发行为可复现。 ——已落地（2026-12-08）：run() 三条失败路径都留痕（没注册/执行报错/panic），panic 记 job 名与堆栈并写 mon_job_log；日志按列宽截断不切坏 UTF-8；mon_job.concurrent 补了真实列+迁移（原来 gorm:\"-\" 恒为 0，并发判断从未生效）。两条用例：panic 不带走进程、未知 invokeTarget 可见。残留：mon_job_log 的 tenant_id 写 system，回答不了「这次执行替哪个租户干的」，见门记录。",
+      "evidence": "path:.harness/deliverables/gates/20261207T194500Z-job-base.md",
       "worktree": "T-69"
     },
     {
