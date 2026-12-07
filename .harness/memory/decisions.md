@@ -648,3 +648,22 @@
 - 何时重开：出现「租户自定义定时任务」的真实需求时，`mon_job` 加 `tenant_id`，
   系统租户降为「只跑平台任务」，`TEN008` 的登记表按此重划。
 - written_by: goal saas-plan / version: 3 / supersedes: — / status: active
+
+## D-42 `sys_menu` 定为平台资产，不加 tenant_id
+
+- 决策：`sys_menu`（19 行）归平台资产，与 `sys_api`(73)、`sys_api_rule`(75)、`mon_job` 同列
+  `PLATFORM_TABLES`，**不加 `tenant_id`**。「按套餐开放功能」靠 `permGate`（`sys_api_rule` 本来就是
+  平台级），不靠菜单表；租户要隐藏入口只能在 `sys_role_menu` 这层做（那是租户数据）。
+  `tool_dict`/`tool_dict_data` 按语义推定为租户数据（加列），标注为推定、未单独裁决。
+- 理由：菜单是「代码里有哪些功能入口」的声明，与 `sys_api` 同类——随版本走，不随租户走。
+  ②（加列 + 开户复制 19 行）要做 id 重映射（`pid` 父子 + `sys_role_menu` 引用），
+  ③（`ctl_menu` + `tenant_menu` 两层）要改 `modules/sys/menu`、`pub`、`auth` 三处读取方。
+  现在只有 19 条菜单、2 个角色，②③ 的成本要等真实需求出现才付（A8 口径）。
+- 被否：② 租户数据（复制与同步成本高，且 id 重映射是易错的一段）；③ 两层（干净但三处读取方
+  全改，为不存在的需求提前买单）。
+- 代价：租户看不到「按自己套餐隐藏入口」这种能力；菜单改名/改图标的需求出现时，要改成 ③。
+  另有边界风险：`sys_menu.component` 指向前端产物键，`MENU001` 判它——菜单成为平台资产后，
+  `MENU001` 的证据基（`thooh-go.sql` 的 19 行）继续有效，不会因为多租户而失真。这一条是选 ①
+  的额外收益，选 ② 的话 dump 只代表默认租户，`MENU001` 会悄悄失去意义。
+- 何时重开：出现「租户要自定义菜单名/图标/顺序」的真实需求。
+- written_by: goal saas-plan / version: 4 / supersedes: — / status: active

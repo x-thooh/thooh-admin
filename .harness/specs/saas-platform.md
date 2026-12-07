@@ -70,6 +70,10 @@ type Resolver interface {
    它返回的是**不加租户条件**的句柄——等价于 `WithoutScope()`，所以每个 job 都必须登记：
    `TEN008` 判「job 下的 DB 访问走 `tenant.System()`」且「job 名在 `tenant-bypass.json` 里」。
    选系统租户而不是按租户迭代，代价写清：越权面从「调度压力」换成「登记纪律」。
+5. **平台资产表不加 `tenant_id`**。`sys_api`(73 行)、`sys_api_rule`(75 行)、`mon_job`、`sys_menu`(19 行)
+   是「代码的权限与功能声明」——随版本走，不随租户走。它们进 `PLATFORM_TABLES`（`TENANT_TABLES` 的
+   反面清单），`TEN001` 只判 `TENANT_TABLES` 内必须有 `TenantID`，清单外的不判也不加。
+   清单、裁决过程与两个争议项的落法见 `saas-rollout.md` §13。
 
 真实成本（不是估计）：`mysql.MysqlDb()` 全仓 **254 处、38 个文件**。这 254 处必须收敛到
 resolver，收敛之前 `row` 策略等于没做——所以 `TEN002` 判的是「绕过 resolver 的全局句柄调用」，
