@@ -592,13 +592,13 @@
     },
     {
       "id": "T-56",
-      "title": "SaaS P1：控制面骨架 + row 策略 + 租户识别中间件",
+      "title": "SaaS P1c：控制面骨架 + row 策略 + 租户识别中间件",
       "status": "open",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
-      "waiting_on": "",
-      "detail": "停机条件：两个租户各建一个用户，A 读不到 B；`TEN001`（登记表内 model 必须有 TenantID）与 `TEN002`（app/modules 不得直调 mysql.MysqlDb）上线并清零。真实工作量：254 处全局句柄调用、38 个文件要收敛到 tenant.Resolver；42 张表加 tenant_id 走 expand-contract 两阶段（先加列 + 双写，再收紧 NOT NULL，最后加复合索引 (tenant_id,id)）。不许回落主库：ctx 没租户就报错。先只做 row 一档，schema/db 留 T-57。",
+      "waiting_on": "T-64,T-65,T-66",
+      "detail": "停机条件：两个租户各建一个用户，A 读不到 B；`TEN001`/`TEN002` 升 ERROR。前置三条来自 2026-12-07 深挖（saas-platform.md §11）：T-64（ctx 贯穿——WithContext 全仓 0 处，resolver 现在没有可用的入口）、T-65（登录与缓存键的租户化——三处 `Where(\"username = ?\")` 会串号，密码计数键是纯 username）、T-66（索引基线——全库只有 2 个二级索引，加 tenant_id 条件后全是全表扫）。真实工作量：254 处全局句柄调用、38 个文件收敛到 tenant.Resolver；42 张表 expand-contract 两阶段。另需先定定时任务（xxl-job / pkg/scheduler）的租户身份：系统租户还是按租户迭代，否则 job 集体报错。",
       "evidence": ""
     },
     {
@@ -676,6 +676,39 @@
       "scope": "budget",
       "waiting_on": "",
       "detail": "`scopes/platform.py` 现为 300 行，正好压在 `BUDGET001` 的 scopes 档额度上——加四行 WAITING 就是 304 行报 ERROR。后果不是「文件大了不好看」，而是矩阵里新增的 not_applicable 格子无法进运行输出的「判不了」聚合：文档说了、门禁看不见（2026-12-05 新增 A12–A14/B5 时当场撞上）。修法：按域拆（持久化契约 / 产物引用 / 矩阵对账），拆完每个新域各自配反向样本，然后才把四格登记进对应域的 WAITING。不许调大额度。",
+      "evidence": ""
+    },
+    {
+      "id": "T-64",
+      "title": "SaaS P1a：ctx 贯穿——让租户能被传进数据层",
+      "status": "open",
+      "priority": "high",
+      "owner": "thooh",
+      "scope": "platform",
+      "waiting_on": "",
+      "detail": "为什么必须先做：`grep -rn WithContext --include=*.go app modules common pkg | wc -l` = 0，ctx 从不进 GORM；`app/admin/model/system/sysUser.go:127` 的签名是 `(loginName string)`，连 ctx 都没有。所以 `tenant.Resolver.For(ctx)` 在当前代码里没有可用的调用点。停机条件：新增的 resolver 调用点全部能拿到租户（不依赖全局句柄），`TEN002` 以 WARN 档上线并测零。范围：`api.go` 17 个文件（已有 *gin.Context，好办）、`service.go` 2 个、`app/admin/model/**` 约 20 个（签名要改）、`app/core/routers/perm.go` 1 个。一次只改一类：先 api 层，再 model 层。",
+      "evidence": ""
+    },
+    {
+      "id": "T-65",
+      "title": "SaaS P1b：登录与缓存键的租户化（安全修复，可先合）",
+      "status": "open",
+      "priority": "high",
+      "owner": "thooh",
+      "scope": "platform",
+      "waiting_on": "",
+      "detail": "两条缺陷，必须分开提交（回滚粒度不同）。① 登录串号：三处 `Where(\"username = ?\")`（`app/admin/model/system/sysUser.go:127`、`:155`、`modules/auth/service.go:27`）在共享表里会跨租户命中，而 `username` 既无唯一索引也无索引——DB 不拦，Go 也不一定拦。② 跨租户 DoS：`app/admin/model/cache/pwdErrCntCache.go:13` 的键是 `PwdErrCntCacheKey + username`，A 租户连错 5 次会锁死B 租户同名用户；调用方 `user.go:85/94`、`auth/api.go:46/53`。停机条件：同用户名两租户各自登录成功且互不可见；缓存键带租户前缀，且有单测钉住。这一段不依赖 T-56，可以先做。",
+      "evidence": ""
+    },
+    {
+      "id": "T-66",
+      "title": "SaaS P1d：row 策略的索引基线——按查询形状补复合索引",
+      "status": "open",
+      "priority": "high",
+      "owner": "thooh",
+      "scope": "platform",
+      "waiting_on": "",
+      "detail": "为什么单独一段：`grep -cE \"^\\s+(UNIQUE )?KEY \" thooh-go.sql` = 2，全库只有 `uk_method_path` 与 `idx_apiid`，其余 41 张表零二级索引。加上 `WHERE tenant_id = ?` 之后每条查询都是全表扫，并发一上来就是全站慢查询。停机条件：登记表上的 `(tenant_id, …)` 索引存在，关键查询的 EXPLAIN 不再出现全表扫。按真实查询形状定，不是每表无脑加一列：`(tenant_id, id)`、`(tenant_id, username)`、`(tenant_id, crtim)`。DDL 走手写 up/down（照 `cmd/migrate/sql/20261204_sys_api_rule.*.sql` 的形状），跑前备份。",
       "evidence": ""
     }
   ]

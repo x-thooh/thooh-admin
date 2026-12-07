@@ -147,8 +147,11 @@ GET /api/ui/schema?resource=<key>   →   {
 
 | 阶段 | 内容 | 停机条件（可核验） | 看板 |
 | --- | --- | --- | --- |
-| P0 | 本规划 | 本文 + 矩阵三格 + 看板登记，`make check` 0 ERROR | T-55 |
-| P1 | 控制面骨架 + `row` 策略 + 租户识别中间件 | 两个租户各建一个用户，A 读不到 B；`TEN001`/`TEN002` 上线 | T-56 |
+| P0 | 本规划 | 本文 + 矩阵四格 + 看板登记，`make check` 0 ERROR | T-55 |
+| P1a | **ctx 贯穿**：让租户能被传进数据层 | 新增的 resolver 调用点全部能拿到租户（不依赖全局句柄）；`TEN002` 先以 `WARN` 上线测零 | T-64 |
+| P1b | 登录与缓存键的租户化（安全） | 同用户名两租户各自登录成功且互不可见；密码计数与配置缓存键带租户前缀 | T-65 |
+| P1c | 控制面骨架 + `row` 策略 + 租户识别中间件 | 两个租户各建一个用户，A 读不到 B；`TEN001`/`TEN002` 升 `ERROR` | T-56 |
+| P1d | 索引基线：给 `row` 策略的查询补复合索引 | 每张登记表的 `(tenant_id, …)` 索引存在；`EXPLAIN` 不再出现全表扫 | T-66 |
 | P2 | `schema` / `db` 策略 + 按租户迁移 | 同实例三种租户各 CRUD 一遍通过；`make migrate-tenant` 幂等 | T-57 |
 | P3 | 插件基座（manifest + 注册表 + 租户开关） | 现有 20 个模块全部走注册表，`app/admin/router.go` 不再手写 import；`PLG001`/`PLG003` | T-58 |
 | P4 | `meta` 层：元数据生成 CRUD 路由 | 一个 `tool_form` 资源在不改代码的前提下可增删改查 | T-59 |
@@ -158,6 +161,16 @@ GET /api/ui/schema?resource=<key>   →   {
 
 顺序理由：P1 不做，P2 的三种策略没有租户可绑；P3 不做，P6 的 19 个资源没有统一的形状来源；
 P4/P5 依赖 P3 的 manifest。
+
+**P1 拆成四段是深挖后的修正**（原文只写一段 P1）。原因是 §11 的六条硬约束里有四条在
+「写控制面之前」就必须先解决，否则 P1c 写出来的 resolver 没有任何调用点能用：
+
+- P1a 不做，resolver 只能接受显式 tenantID 参数，254 处调用点里那些连 ctx 都没有的函数
+  （例：`sysUser.go:127` 的 `(loginName string)`）就只能继续用全局句柄——新门是空转的。
+- P1b 不做就上多租户，**登录就是越权的**：三处 `Where("username = ?")` 在共享表里必然串号。
+  这一段不依赖 P1c，可以先做、单独合。
+- P1d 不做，`row` 策略的每条查询都是全表扫——全库只有 2 个二级索引，加 `WHERE tenant_id = ?`
+  不配套补索引，等于用功能换性能。
 
 ## 8. 断言候选（落能力时进 registry.py）
 
@@ -197,4 +210,75 @@ find modules admin -name router.go | wc -l                            # 20  模�
 grep -rhoE '\b[A-Za-z_]\w*\.(GET|POST|PUT|DELETE|PATCH|Any)\(' modules admin --include=router.go | wc -l  # 106 注册点
 grep -c 'INSERT INTO `sys_menu`' thooh-go.sql                          # 19  菜单行
 grep -ril "tenant\|租户" --include=*.go app modules common pkg | wc -l  # 3    租户残留（1 活字段 + 2 注释）
+```
+
+## 11. 深挖后的六条硬约束（2026-12-07 复核）
+
+这一节是「方案写完之后拿代码逐条对」的结果。六条全部有命令与命中数，全部改变了上面的阶段划分。
+
+| # | 约束 | 证据 | 打哪一段 |
+| --- | --- | --- | --- |
+| C1 | **ctx 从不进 GORM**：`WithContext` 全仓 0 处，`mysql.MysqlDb()` 直接取全局句柄 | `grep -rn "WithContext" --include=*.go app modules common pkg \| wc -l` = 0 | P1a |
+| C2 | **登录按用户名全局查**，而 `username` 既无唯一索引也无索引 | 三处 `Where("username = ?")`：`sysUser.go:127`、`sysUser.go:155`、`auth/service.go:27`；`sys_user` 的 DDL 只有 `PRIMARY KEY (id)` | P1b |
+| C3 | **密码重试计数键不含租户**：`PwdErrCntCacheKey + username` | `app/admin/model/cache/pwdErrCntCache.go:13`；调用方 `user.go:85/94`、`auth/api.go:46/53` | P1b |
+| C4 | **索引基线几乎是零**：全 dump 只有 2 个二级索引，且都在 `sys_api_rule` 上 | `grep -cE "^\s+(UNIQUE )?KEY " thooh-go.sql` = 2（`uk_method_path`、`idx_apiid`），其余 41 张表零二级索引 | P1d |
+| C5 | **定时任务在请求之外**：xxl-job 执行器与 `pkg/scheduler` 没有租户上下文 | `app/core/utils/job/`、`pkg/scheduler/`；任务定义在 `mon_job` | P1c 之前必须先定「系统租户」或「按租户迭代」 |
+| C6 | **中间件顺序**：`jwt.Gate()` → `permGate()`，`publicExact` 含 `/login`、`/captchaImage` | `app/core/routers/routers.go:42,45`、`app/core/utils/jwt/gate.go:18` | P1c |
+
+### 这六条各自意味着什么
+
+**C1 是最硬的一条**：计划 §3 写的接口是 `For(ctx context.Context)`，但仓库里没有任何一处把 ctx
+交给 GORM。`sysUser.go:127` 的函数签名是 `(loginName string)`——它连 ctx 都没有，不是「忘了传」，
+是签名里就没有。所以 P1a 不是「顺手补 ctx」，是一次**贯穿式重构**：谁要租户，谁的签名里就得有 ctx
+或显式 tenantID。254 处调用点按文件类型分：`api.go` 17 个文件（有 `*gin.Context`，好办）、
+`service.go` 2 个、`app/admin/model/**` 约 20 个（签名要改）、`cmd/migrate` 1 个、`app/core` 1 个
+（`perm.go`）。
+
+**C2 是安全缺陷，不是功能缺口**：`WHERE username = ?` 在共享表里会跨租户命中。两个租户各有一个
+`admin` 时，`First()` 拿到谁取决于主键顺序——登录到别人家的租户。而 DB 上没有唯一索引兜底，
+所以「重名」不会被数据库拦住，只会被 Go 里某处 `count` 拦住（如果真拦了的话）。
+P1b 的验收必须写成「同用户名两租户各自登录成功且互不可见」，不是「登录还能用」。
+
+**C3 是可被利用的跨租户 DoS**：`PwdErrCntCacheKey + username` 是纯字符串拼接。A 租户连错 5 次，
+B 租户同名用户一起被锁。修法与 C2 同源（键里加租户），但两者必须分开提交：一个是登录路径、
+一个是缓存键，混在一起回滚就没法只回滚一个。
+
+**C4 决定 `row` 策略能不能上生产**：全库 41 张表零二级索引，现在靠「数据量小」扛着。
+加了 `WHERE tenant_id = ?` 之后，没有 `(tenant_id, …)` 索引的查询会从「小表扫一遍」变成
+「小表扫一遍，但每条 SQL 都扫」——并发一上来就是全站慢查询。加列是 DDL，补索引也是 DDL，
+但补索引要按**真实查询形状**定（`(tenant_id, id)`、`(tenant_id, username)`、`(tenant_id, crtim)`），
+不是给每张表无脑加一列。所以 P1d 必须和 P1c 分开验收，否则「功能通了」会把「全是全表扫」盖过去。
+
+**C5 是计划里的真空白**：§3 写了「ctx 没租户就报错，不回落主库」，那所有 xxl-job 任务会直接失败。
+`mon_job` 是数据驱动的任务表，它自己也要有 `tenant_id`，执行器要么跑「系统租户」身份，
+要么按租户迭代。这一条必须在 P1c 之前定，否则上线当天定时任务集体报错。
+
+**C6 是顺序问题**：租户解析必须插在 `jwt.Gate()` **之前**（要从 host/header 解出租户），
+而 `/login` 在 `publicExact` 里——登录请求也必须能解出租户，否则 C2 的修法（登录按租户查）
+根本没有租户可查。
+
+### 一条反向结论：「都支持」不等于「风险均摊」
+
+六条里有四条（C1/C2/C3/C4）只在 `row` 策略下成立：
+
+| 约束 | `row` | `schema` | `db` |
+| --- | --- | --- | --- |
+| C1 ctx 贯穿 | 必须 | 必须（resolver 要按租户选库） | 必须 |
+| C2 用户名唯一性 | **要改 SQL** | 天然（每库一套） | 天然 |
+| C3 缓存键前缀 | **必须** | **必须**（Redis 共享） | **必须** |
+| C4 索引基线 | **必须补** | 必须补（同表结构） | 必须补 |
+
+所以默认档选 `row` 意味着**风险最集中的一档先上**。这不是选错了，而是选「先付最贵的账」：
+`schema`/`db` 的隔离强度买不到 C2/C3 的豁免（缓存仍共享），却要多一套连接池与迁移路径。
+反过来，如果客户的合规要求逼着上 `db` 策略，C2 会自然消失——这也是为什么三档都要留接口：
+**同一份代码在不同租户上承担的风险不一样**，这本身就是卖点。
+
+### 本节命令
+
+```bash
+grep -rn "WithContext" --include=*.go app modules common pkg | wc -l        # 0    C1
+grep -rn 'Where("username = ?' --include=*.go app modules | wc -l           # 3    C2
+grep -cE "^\s+(UNIQUE )?KEY " thooh-go.sql                                  # 2    C4
+grep -n "jwt.Gate()\|permGate()" app/core/routers/routers.go                 # 42,45 C6
+ls app/core/utils/job pkg/scheduler                                          # 两个目录 C5
 ```
