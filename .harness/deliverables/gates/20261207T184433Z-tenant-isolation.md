@@ -18,7 +18,7 @@ docker exec thooh-t56-mysql mysql -uroot -p<pw> -N \
 
 输出：
 
-```
+```text
 43
 ```
 
@@ -38,7 +38,7 @@ THOOH_TEST_MYSQL=13306 THOOH_TEST_MYSQL_PW=<pw> \
 
 输出：
 
-```
+```text
 === RUN   TestRowIsolation
 2026/12/07 18:44:33 load conf success
 --- PASS: TestRowIsolation (0.03s)
