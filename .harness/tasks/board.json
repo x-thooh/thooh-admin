@@ -653,13 +653,13 @@
     {
       "id": "T-61",
       "title": "SaaS P6：UI 元数据契约 + golden fixture",
-      "status": "doing",
+      "status": "done",
       "priority": "medium",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "T-58",
-      "detail": "停机条件：`GET /api/ui/schema?resource=<key>` 对 19 个菜单资源全部返回 list/form/perms/dicts 四段 + schemaVersion；`UIS001` 比对 tests/ui-schema/*.json 通过；Redis 缓存在元数据写操作后按 resource 失效。前端渲染一致性判不了（源码不在本仓），B5 保持 not_applicable。",
-      "evidence": "",
+      "detail": "停机条件：`GET /api/ui/schema?resource=<key>` 对 19 个菜单资源全部返回 list/form/perms/dicts 四段 + schemaVersion；`UIS001` 比对 tests/ui-schema/*.json 通过；Redis 缓存在元数据写操作后按 resource 失效。前端渲染一致性判不了（源码不在本仓），B5 保持 not_applicable。 ——已落地（2026-12-08）：modules/ui 提供 GET /api/ui/schema/<resource>，四段（list/form/perms/dicts）+ schemaVersion；形状由 tests/ui-schema/*.json 的 17 份 golden fixture 钉住（19 行菜单只有 17 个 distinct comp，Layout 重复 3 次）；缓存键 ui:schema:<租户>:<资源> 放 pkg/cache，tool/form 的写操作后按 name 失效。前端渲染一致性判不了（源码不在本仓），B5 保持 not_applicable。",
+      "evidence": "path:.harness/deliverables/gates/20261207T193022Z-ui-schema.md",
       "worktree": "T-61"
     },
     {
