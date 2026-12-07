@@ -33,6 +33,12 @@ type strategy struct {
 
 var (
 	poolMu sync.RWMutex
+	// pools 只增不删：schema/db 策略下每租户一个池，进程生命周期内不回收。
+	//
+	// shortcut: 没有空闲回收，租户数量上到千级时这些池会一直占着连接与内存，
+	// 需要时加一个按「最后访问时间」扫的 sweeper（顺带 Close 掉 sql.DB）。
+	// 现在不做是因为开户是人工动作、租户数以百计之前这不是瓶颈；但它是计划里
+	// 写过「要空闲回收」而实际没做的一条，记在这里而不是让它悄悄消失。
 	pools  = map[string]*gorm.DB{} // 租户码 -> 该租户专属的连接池
 	metaMu sync.RWMutex
 	metas  = map[string]strategy{} // 租户码 -> 隔离策略与 DSN，进程内缓存
