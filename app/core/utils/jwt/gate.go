@@ -7,6 +7,7 @@ import (
 	"github.com/x-thooh/thooh-admin/app/admin/model/constants"
 	config2 "github.com/x-thooh/thooh-admin/common/config"
 	"github.com/x-thooh/thooh-admin/pkg/cache/redisCache"
+	apptenant "github.com/x-thooh/thooh-admin/pkg/tenant"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt"
@@ -77,6 +78,16 @@ func Gate() gin.HandlerFunc {
 		}
 		claims, ok := token.Claims.(jwt.MapClaims)
 		if !ok {
+			ctx.JSON(http.StatusOK, gin.H{"msg": "认证失败", "code": http.StatusUnauthorized})
+			ctx.Abort()
+			return
+		}
+		// 租户比对（TEN009 / D-40 的裁决 B）：token 里的租户必须与请求解析出的一致。
+		// 不一致按「无效凭证」处理而不是 403——跨租户的 token 本来就不该存在，
+		// 提示「你属于别的租户」等于告诉攻击者这个 token 有效。
+		claimTenant, _ := claims["tenant_id"].(string)
+		reqTenant, okTenant := apptenant.FromContext(ctx.Request.Context())
+		if !okTenant || claimTenant == "" || claimTenant != reqTenant {
 			ctx.JSON(http.StatusOK, gin.H{"msg": "认证失败", "code": http.StatusUnauthorized})
 			ctx.Abort()
 			return

@@ -11,11 +11,14 @@ import (
 
 // CreateToken 的两个 id 是字符串：dump 里 sys_user.id 与 sys_org.id 都是 varchar(36)，
 // claim 换成 int 会在每一棵子树上取不到用户。
-func CreateToken(UserName string, UserId string, DeptId string, uuid string) (string, error) {
+// tenantID 必须进 claims（TEN009，D-40 的裁决 B）：不带它的话，同一个 token
+// 换个子域就能用——租户边界等于不存在。Gate 会拿它与请求解析出的租户比对。
+func CreateToken(UserName string, UserId string, DeptId string, tenantID string, uuid string) (string, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"user_name": UserName,
 		"user_id":   UserId,
 		"dept_id":   DeptId,
+		"tenant_id": tenantID,
 		"exp":       time.Now().Unix() + int64(config2.Jwt.JwtTtl),
 		"iss":       "thooh-go",
 		"uuid":      uuid,

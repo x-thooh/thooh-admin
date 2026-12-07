@@ -10,6 +10,68 @@ from support import codes_of, ctx_for, new_root
 
 NAME = "tenant"
 
+TENANT_TEST_INCOMPLETE = """package tenant
+
+import "testing"
+
+func TestFromRequest(t *testing.T) {
+	_ = Header
+	_ = Default
+}
+"""
+
+TENANT_TEST_OK = """package tenant
+
+import "testing"
+
+func TestFromRequest(t *testing.T) {
+	_ = Header
+	_ = "acme.example.com"
+	_ = Default
+}
+"""
+
+JWT_NO_TENANT = """package jwt
+
+func CreateToken() string {
+	return jwt.SigningMethodHS256.Alg()
+}
+"""
+
+JWT_OK = """package jwt
+
+func CreateToken() string {
+	return "tenant_id"
+}
+"""
+
+GATE_NO_CHECK = """package jwt
+
+func Gate() {}
+"""
+
+GATE_OK = """package jwt
+
+func Gate() {
+	_ = claims["tenant_id"]
+}
+"""
+
+SCHED_NO_SYSTEM = """package scheduler
+
+func RunSqlCron() {
+	_ = monitor.SelectJobList()
+}
+"""
+
+SCHED_SYSTEM = """package scheduler
+
+func RunSqlCron() {
+	sysCtx := tenant.WithContext(context.Background(), tenant.System)
+	_ = monitor.SelectJobList(sysCtx)
+}
+"""
+
 BYPASS_EMPTY = '{"entries": []}'
 BYPASS_OK = '{"entries": [{"path": "app/core/routers/perm.go", "reason": "平台资产"}]}'
 
@@ -138,6 +200,24 @@ def cases():
          "TEN005" in codes_for({"modules/tenant/model.go": STATUS_BAD})),
         ("TEN00d", "正对照：闭集内的状态不报",
          bool(codes_for({"modules/tenant/model.go": STATUS_OK}))),
+        ("TEN006", "归属来源缺一条用例：子域那条没写",
+         "TEN006" in codes_for({"pkg/tenant/tenant_test.go": TENANT_TEST_INCOMPLETE})),
+        ("TEN00g", "正对照：三种来源都有用例",
+         bool(codes_for({"pkg/tenant/tenant_test.go": TENANT_TEST_OK}))),
+        ("TEN009", "claims 里没有 tenant_id",
+         "TEN009" in codes_for({
+             "app/core/utils/jwt/jwt.go": JWT_NO_TENANT,
+             "app/core/utils/jwt/gate.go": GATE_NO_CHECK,
+         })),
+        ("TEN00e", "正对照：claims 带 tenant_id 且 Gate 比对过",
+         bool(codes_for({
+             "app/core/utils/jwt/jwt.go": JWT_OK,
+             "app/core/utils/jwt/gate.go": GATE_OK,
+         }))),
+        ("TEN008", "定时任务没声明系统租户身份",
+         "TEN008" in codes_for({"pkg/scheduler/cron.go": SCHED_NO_SYSTEM})),
+        ("TEN00f", "正对照：定时任务声明了系统租户",
+         bool(codes_for({"pkg/scheduler/cron.go": SCHED_SYSTEM}))),
         ("TEN002", "app 下直调全局句柄（两处）",
          "TEN002" in codes_for({"app/admin/api/x.go": BAD})),
         ("TEN002", "modules 下直调全局句柄",
