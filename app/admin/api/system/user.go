@@ -18,6 +18,7 @@ import (
 	"github.com/x-thooh/thooh-admin/common/config"
 	"github.com/x-thooh/thooh-admin/pkg/cache/redisCache"
 	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -35,7 +36,7 @@ func LoginHandler(context *gin.Context) {
 	if !loginBeforeCheck(param, context) {
 		return
 	}
-	isExist := system.IsExistUser(param.UserName)
+	isExist := system.IsExistUser(tenant.FromRequest(context), param.UserName)
 	if !isExist {
 		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，用户不存在", false)
 		context.JSON(http.StatusOK, gin.H{
@@ -67,7 +68,7 @@ func loginBeforeCheck(param system.LoginParam, context *gin.Context) bool {
 func findUser(param system.LoginParam, context *gin.Context) {
 	var loginName = param.UserName
 	var pass = param.Password
-	var user = system.FindUserByName(loginName)
+	var user = system.FindUserByName(tenant.FromRequest(context), loginName)
 	if user.UserId == "" {
 		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，用户不存在", false)
 		context.JSON(http.StatusOK, gin.H{
@@ -550,7 +551,7 @@ func ImportUserData(context *gin.Context) {
 		return
 	}
 
-	var error, message = system.ImportUserData(users, updateSupport)
+	var error, message = system.ImportUserData(tenant.FromRequest(context), users, updateSupport)
 
 	if error == "" {
 		context.JSON(http.StatusOK, R.ReturnSuccess(message))
@@ -684,7 +685,7 @@ func SaveUser(context *gin.Context) {
 		return
 	}
 	var username = user.UserName
-	if system.IsExistUser(username) {
+	if system.IsExistUser(tenant.FromRequest(context), username) {
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "用户名已存在",
 			"code": http.StatusInternalServerError,
@@ -692,7 +693,7 @@ func SaveUser(context *gin.Context) {
 		return
 	}
 	var phonenumber = user.Phonenumber
-	if system.IsExistUserByPhoneNumber(phonenumber) {
+	if system.IsExistUserByPhoneNumber(tenant.FromRequest(context), phonenumber) {
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "手机号已存在",
 			"code": http.StatusInternalServerError,
@@ -700,7 +701,7 @@ func SaveUser(context *gin.Context) {
 		return
 	}
 	var email = user.Email
-	if system.IsExistUserByEmail(email) {
+	if system.IsExistUserByEmail(tenant.FromRequest(context), email) {
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "邮箱已存在",
 			"code": http.StatusInternalServerError,
@@ -740,7 +741,7 @@ func UploadUser(context *gin.Context) {
 
 	var username = userParm.UserName
 	// WHY: 原判断取反了——「不存在」时才报已存在，导致改任何一项都被拦（审计实测）
-	if system.IsExistUser(username) {
+	if system.IsExistUser(tenant.FromRequest(context), username) {
 		if userSql.UserName != username {
 			context.JSON(http.StatusOK, gin.H{
 				"msg":  "用户名:" + username + "已存在",
@@ -751,7 +752,7 @@ func UploadUser(context *gin.Context) {
 	}
 	var phonenumber = userParm.Phonenumber
 	// WHY: 原判断取反了——「不存在」时才报已存在，导致改任何一项都被拦（审计实测）
-	if system.IsExistUserByPhoneNumber(phonenumber) {
+	if system.IsExistUserByPhoneNumber(tenant.FromRequest(context), phonenumber) {
 		if userSql.Phonenumber != phonenumber {
 			context.JSON(http.StatusOK, gin.H{
 				"msg":  "手机号:" + phonenumber + "已存在",
@@ -762,7 +763,7 @@ func UploadUser(context *gin.Context) {
 	}
 	var email = userParm.Email
 	// WHY: 原判断取反了——「不存在」时才报已存在，导致改任何一项都被拦（审计实测）
-	if system.IsExistUserByEmail(email) {
+	if system.IsExistUserByEmail(tenant.FromRequest(context), email) {
 		if userSql.Email != email {
 			context.JSON(http.StatusOK, gin.H{
 				"msg":  "邮箱:" + email + "已存在",

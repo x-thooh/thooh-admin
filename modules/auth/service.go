@@ -21,19 +21,20 @@ import (
 // 键对不上就等于「登录成功但每个受保护请求都认证失败」，所以这里宁可从旧目录引这一个常量。
 // 旧实现退役时把常量搬到 common，这条注释一起删。
 
-func findUser(username string) (user.SysUser, error) {
+func findUser(tid, username string) (user.SysUser, error) {
 	var u user.SysUser
 	// avtag 是 dump 里的可用标记；旧那套的 del_flag / status 两列在这张表里不存在
-	err := mysql.MysqlDb().Where("username = ? AND avtag = 1", username).First(&u).Error
+	// tenant_id 必须先限定：两个租户各有一个 admin 时，不限定就取决于主键顺序
+	err := mysql.MysqlDb().Where("tenant_id = ? AND username = ? AND avtag = 1", tid, username).First(&u).Error
 	if err != nil {
 		return u, fmt.Errorf("按用户名 %q 查 sys_user 失败：%w", username, err)
 	}
 	return u, nil
 }
 
-func findUserById(id string) (user.SysUser, error) {
+func findUserById(tid, id string) (user.SysUser, error) {
 	var u user.SysUser
-	if err := mysql.MysqlDb().First(&u, "id = ? AND avtag = 1", id).Error; err != nil {
+	if err := mysql.MysqlDb().First(&u, "tenant_id = ? AND id = ? AND avtag = 1", tid, id).Error; err != nil {
 		return u, fmt.Errorf("按用户 ID %q 查 sys_user 失败：%w", id, err)
 	}
 	return u, nil
