@@ -3,6 +3,8 @@
   TEN001  `specs/tenant-tables.json` 里登记的租户数据表，它的 model 必须有 `tenant_id` 列映射：
           漏一个就是「这张表全租户共用一份数据」
   TEN002  `app/` 与 `modules/` 下直接调用 `mysql.MysqlDb()`：全局句柄拿不到租户
+  TEN004  租户表的 `tenant_id` 列宽必须与 `pkg/tenant.MaxLen` 一致：
+          窄了会在写入时被截断，而截断的表现是「写入成功、查不出来」
   TEN012  `ctl_usage` 只许追加：任何针对它的 UPDATE / DELETE 都是「改历史」，
           而用量账对不上时没人说得清哪一条是对的。写错了只能再追加一条冲正
   TEN011  登记的租户表必须有一条以 `tenant_id` 打头的索引：回调会给每条查询加
@@ -20,7 +22,7 @@ from .common import add, go_files, go_src, rel_to
 
 NAME = "tenant"
 PLAN = "数据面的租户隔离：表有 tenant_id 列、查询有索引可走、句柄带租户"
-REFLECT = ("TEN001", "TEN002", "TEN011", "TEN012")
+REFLECT = ("TEN001", "TEN002", "TEN004", "TEN011", "TEN012")
 
 TABLES_REL = ".harness/specs/tenant-tables.json"
 DUMP_REL = "thooh-go.sql"
@@ -161,6 +163,7 @@ def run(ctx, findings):
     check_indexes(root, findings, ctx)
     check_direct_db(root, findings, ctx)
     check_usage_append_only(root, findings)
+    check_column_width(root, findings, ctx)
 
 
 USAGE_WRITE = re.compile(r"(?i)\b(?:update|delete\s+from)\s+`?ctl_usage`?")
@@ -184,3 +187,42 @@ def check_usage_append_only(root, findings):
                 if USAGE_WRITE.search(line):
                     add(findings, "ERROR", NAME, rel_to(root, path), i, "TEN012",
                         "对 ctl_usage 发了 UPDATE/DELETE：用量账只许追加，写错了只能再追加一条冲正")
+
+TENANT_COL = re.compile(r"`tenant_id`\s+(\w+\(\d+\)|\w+)")
+MAXLEN = 32  # 与 pkg/tenant.MaxLen 一致
+
+
+def check_column_width(root, findings, ctx):
+    """TEN004：tenant_id 的列宽必须与 pkg/tenant.MaxLen 一致。
+
+    宽了浪费、窄了截断；而截断的表现是「写入成功、查不出来」——最难查的一类。
+    这一格原来空着（TEN004 从未用过），补上是因为它真的有判据。
+    """
+    path = Path(root) / DUMP_REL
+    if not path.is_file():
+        ctx.setdefault("not_applicable", []).append(f"{NAME}:{DUMP_REL} 不存在——TEN004 判不了")
+        return
+    tenant, _platform = load_registry(root)
+    if tenant is None:
+        return
+    current = None
+    for line in path.read_text(encoding="utf-8").split("\n"):
+        m = re.match(r"^CREATE TABLE `(\w+)`", line)
+        if m:
+            current = m.group(1)
+            continue
+        if current not in tenant:
+            continue
+        if current and "ENGINE =" in line:
+            current = None
+            continue
+        if not current:
+            continue
+        col = TENANT_COL.search(line)
+        if not col:
+            continue
+        want = f"varchar({MAXLEN})"
+        if col.group(1).lower() != want:
+            add(findings, "ERROR", NAME, DUMP_REL, 1, "TEN004",
+                f"{current}.tenant_id 是 {col.group(1)}，期望 {want}（与 pkg/tenant.MaxLen 一致）："
+                "窄了会在写入时被截断，而截断的表现是「写成功、查不出来」")

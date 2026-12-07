@@ -18,6 +18,31 @@ func Init(e *gin.Engine) {
 }
 """
 
+# 正对照要满足同域**所有**断言：UIS001 看 fixture，PLG003 看开关表与校验代码。
+# 少一样，正对照就会被同域的另一条断言打红——那不是断言坏了，是样本不够完整。
+UI_OK = '{"schemaVersion": 1, "resource": "x", "list": {}, "form": {}, "perms": [], "dicts": {}}'
+
+OK_BASE = {
+    "tests/ui-schema/x.json": UI_OK,
+    "thooh-go.sql": "CREATE TABLE `ctl_tenant_plugin`  (\n  `tenant_code` varchar(32) NOT NULL\n) ENGINE = InnoDB;\n",
+    "modules/tenant/plugin_switch.go": """package tenant
+
+import "github.com/x-thooh/thooh-admin/pkg/plugin"
+
+func SetPlugin(name string) error {
+	_ = plugin.All()
+	return nil
+}
+""",
+}
+
+SWITCH_NO_CHECK = """package tenant
+
+func SetPlugin(name string) error {
+	return nil
+}
+"""
+
 PLUGIN_OK = """package demo
 
 import "github.com/x-thooh/thooh-admin/pkg/plugin"
@@ -65,7 +90,7 @@ def cases():
              "modules/beta/plugin.go": PLUGIN_OK % "same",
          })),
         ("PLG00n", "正对照：两个模块各自 plugin.go 且名字不同",
-         bool(codes_for({
+         bool(codes_for({**OK_BASE,
              "modules/alpha/router.go": ROUTER,
              "modules/alpha/plugin.go": PLUGIN_OK % "alpha",
              "modules/beta/router.go": ROUTER,
@@ -76,8 +101,21 @@ def cases():
              "modules/alpha/router.go": ROUTER,
              "modules/alpha/plugin.go": PLUGIN_NO_MIGRATE,
          })),
+        ("PLG003", "写开关的地方没查注册表：未注册的插件名会被放行",
+         "PLG003" in codes_for({
+             "thooh-go.sql": "CREATE TABLE `ctl_tenant_plugin`  (\n  `tenant_code` varchar(32) NOT NULL\n) ENGINE = InnoDB;\n",
+             "modules/tenant/plugin_switch.go": SWITCH_NO_CHECK,
+         })),
+        ("UIS001", "fixture 缺段：没有 perms",
+         "UIS001" in codes_for({
+             "tests/ui-schema/x.json": '{"schemaVersion": 1, "resource": "a", "list": {}, "form": {}, "dicts": {}}',
+         })),
+        ("UIS00n", "正对照：四段齐且版本在",
+         bool(codes_for({**OK_BASE,
+             "tests/ui-schema/x.json": '{"schemaVersion": 1, "resource": "a", "list": {}, "form": {}, "perms": [], "dicts": {}}',
+         }))),
         ("PLG00m", "正对照：Migrate 显式写 nil",
-         bool(codes_for({
+         bool(codes_for({**OK_BASE,
              "modules/alpha/router.go": ROUTER,
              "modules/alpha/plugin.go": PLUGIN_OK % "alpha",
          }))),

@@ -599,7 +599,7 @@
       "scope": "platform",
       "waiting_on": "T-64,T-65,T-66",
       "detail": "停机条件：两个租户各建一个用户，A 读不到 B；`TEN001`/`TEN002` 升 ERROR。前置三条来自 2026-12-07 深挖（saas-platform.md §11）：T-64（ctx 贯穿——WithContext 全仓 0 处，resolver 现在没有可用的入口）、T-65（登录与缓存键的租户化——三处 `Where(\"username = ?\")` 会串号，密码计数键是纯 username）、T-66（索引基线——全库只有 2 个二级索引，加 tenant_id 条件后全是全表扫）。真实工作量：254 处全局句柄调用、38 个文件收敛到 tenant.Resolver；42 张表 expand-contract 两阶段。另需先定定时任务（xxl-job / pkg/scheduler）的租户身份：系统租户还是按租户迭代，否则 job 集体报错。 三条裁决已定（2026-12-07，saas-rollout.md §1）：A 系统租户（tenant_id=0，定时任务走 tenant.System()（落点是 pkg/scheduler/cron.go，见 saas-rollout.md §12），配 TEN008）；B 租户进 JWT（CreateToken 加 tenant_id claim，Gate 校验一致否则 401，缺 claim 一律拒，配 TEN009）；C 平台运营身份拆到 T-68。执行级步骤见 saas-rollout.md §6。 另两件本段必须落地（saas-rollout.md §13）：① TENANT_TABLES 登记表——42 张表分三类，sys_api(73)/sys_api_rule(75)/mon_job 是平台资产不加 tenant_id，约 35 张租户数据要加，sys_menu 已裁为平台资产（§13.2 ①，不加 tenant_id，套餐差异靠 permGate）；tool_dict/tool_dict_data 按语义推定为租户数据（§13.2b，未单独裁决）；② 开户实现——grep 开户/provision/seed 只命中一个测试文件，现在完全没有这段代码，空库租户的表现是「登录成功、菜单空、前端白屏」。开户要 seed 角色/角色权限/组织/岗位/actor/超管用户/字典/配置，按 §13.3 的清单，要求幂等（(tenant_id,code) 幂等键）、单事务、写审计。 ——已落地（2026-12-08）：ctl_tenant 控制面 + 开户（幂等、单事务、种角色/组织/岗位/参与者/超管/授权）；23 张租户表加 tenant_id（34 个 struct，清单见 specs/tenant-tables.json）；GORM 四回调自动限定 + 10 处手写 SQL 补条件；TEN001/002/003/005/006/008/009 全部注册并清零；验收在真 MySQL 上跑：两租户同名用户互不可见、无租户 ctx 不回落主库。落地差异见 saas-rollout.md §14；导入真库抓到 L-31（dump 缩进致列数错），登记 T-70。",
-      "evidence": "path:.harness/deliverables/gates/20261207T184433Z-tenant-isolation.md",
+      "evidence": "path:.harness/deliverables/evidence/20261207T184433Z-tenant-isolation.md",
       "worktree": "T-56"
     },
     {
@@ -611,7 +611,7 @@
       "scope": "platform",
       "waiting_on": "T-56",
       "detail": "停机条件：同一实例里三种策略的租户各 CRUD 一遍通过；`make migrate-tenant TENANT=<id>` 幂等（跑两次结果一致）。要点：schema/db 策略下每租户一个 *gorm.DB（DSN 带 dbname），不能共用连接池——`USE` 是连接级状态；db 策略的 DSN 存控制面，要空闲回收；迁移按策略分派，控制面只跑一次。 ——已落地（2026-12-08）：schema/db 各建专属池（USE 是连接级状态，共享池切库会串），策略从 ctl_tenant 读并缓存 30 秒，读不到就返回带错误的句柄不回落主库；make migrate-tenant 按租户跑全量 AutoMigrate，两次执行输出逐字相同。真库验证三档各 CRUD 一遍（row=thooh-go、schema=acme、db=thooh_globex）。抓到一条静态门禁看不出的问题：gorm 把没写 type 的 string 当 longtext，而索引建在那些列上，AutoMigrate 改列被 MySQL 拒（1170）；已把参与索引的列钉死类型，并把这件「dump 列类型 ↔ model tag 对账」补进 T-70。",
-      "evidence": "path:.harness/deliverables/gates/20261207T190546Z-tenant-strategies.md",
+      "evidence": "path:.harness/deliverables/evidence/20261207T190546Z-tenant-strategies.md",
       "worktree": "T-57"
     },
     {
@@ -623,7 +623,7 @@
       "scope": "modules",
       "waiting_on": "T-56",
       "detail": "停机条件：现有 20 个模块全部经注册表加载，`app/admin/router.go` 不再手写 import 与 xxx.Init(e)；`PLG001`（Name 与目录名一致且不重复）与 `PLG003`（ctl_tenant_plugin 每行指向已注册 manifest）上线。这一步同时兑现矩阵 A1 的「一处声明」：make module-new 写注册表，人不再改 router.go。一次一个模块改造，可灰。 另需承载 job handler 注册：pkg/scheduler/cron.go:34-38 的 m map（ryTask.ryNoParams 等 3 条硬编码）与 plugin.Manifest 是同一件事——都按名字找可执行代码。不合并就会写出两套注册机制。 ——已落地（2026-12-08）：pkg/plugin 注册表（Manifest/Kind/Deps/Init/Migrate + 任务 handler 同表）；21 个模块各一个 plugin.go，router.go 的 .Init(e) 从 22 处降到 0；cron.go 的硬编码 map 退役且失败不再静默；ctl_tenant_plugin 开关表 + SetPlugin 拒绝未注册插件；PLG001/PLG002 上线清零，PLG003 是 DB 用例（静态判不了）。make module-new 同步改成生成 plugin.go + 空白 import。缺口：开关表与路由挂载还没接上，属 T-59。",
-      "evidence": "path:.harness/deliverables/gates/20261207T191512Z-plugin-registry.md",
+      "evidence": "path:.harness/deliverables/evidence/20261207T191512Z-plugin-registry.md",
       "worktree": "T-58"
     },
     {
@@ -635,7 +635,7 @@
       "scope": "modules",
       "waiting_on": "T-58",
       "detail": "停机条件：一个 tool_form 资源在不改代码的前提下可增删改查。底子已有（tool_form/tool_code_field/tool_dict 三张表 + modules/tool/form 的 CRUD），缺的是「按元数据生成路由」这一步。生成的路由必须走 tenant.Resolver 与 permGate，不许绕开权限门。 ——已落地（2026-12-08）：modules/meta 按 tool_form.frule（table/key/columns）提供通用 CRUD，路由挂 /meta/<resource>，走全局中间件链；列白名单生效、tenant_id 取自上下文、表名列名用标识符正则校验、值全部占位符。真库用例：一行元数据换来增删改查全通，白名单外的列读回仍是 NULL。跨租户用例没做，门记录里写明了。",
-      "evidence": "path:.harness/deliverables/gates/20261207T192111Z-meta-crud.md",
+      "evidence": "path:.harness/deliverables/evidence/20261207T192111Z-meta-crud.md",
       "worktree": "T-59"
     },
     {
@@ -647,7 +647,7 @@
       "scope": "platform",
       "waiting_on": "T-58",
       "detail": "停机条件：一个仓外插件能被启用/停用，进程起停与健康检查可观测（metrics + 结构化日志），超时与崩溃有上限重试。不用 plugin.Open：它要求插件与宿主同工具链同依赖构建、不支持 Windows、无法卸载——三条都与「租户级开关」矛盾。宿主下发 TENANT_ID / DB_DSN（仅 schema/db 策略）/ PORT，卸载 = 停进程。 ——已落地（2026-12-08）：pkg/plugin 的 ProcessManager（独立进程组、健康轮询到 StartupTimeout、SIGTERM 整组后 SIGKILL、崩溃按 MaxRetries+Backoff 重启并留错误状态）；四个计数器与结构化日志；RegisterProcessSpec 与 ctl_tenant_plugin 开关接通。三条用例覆盖 起→健康→停 / 崩→重启 / 健康超时。没跑过真实第三方插件（用测试二进制伪装），宿主重启不自动拉起已启用进程——两条都写在门记录里。",
-      "evidence": "path:.harness/deliverables/gates/20261207T193500Z-process-plugins.md",
+      "evidence": "path:.harness/deliverables/evidence/20261207T193500Z-process-plugins.md",
       "worktree": "T-60"
     },
     {
@@ -659,7 +659,7 @@
       "scope": "platform",
       "waiting_on": "T-58",
       "detail": "停机条件：`GET /api/ui/schema?resource=<key>` 对 19 个菜单资源全部返回 list/form/perms/dicts 四段 + schemaVersion；`UIS001` 比对 tests/ui-schema/*.json 通过；Redis 缓存在元数据写操作后按 resource 失效。前端渲染一致性判不了（源码不在本仓），B5 保持 not_applicable。 ——已落地（2026-12-08）：modules/ui 提供 GET /api/ui/schema/<resource>，四段（list/form/perms/dicts）+ schemaVersion；形状由 tests/ui-schema/*.json 的 17 份 golden fixture 钉住（19 行菜单只有 17 个 distinct comp，Layout 重复 3 次）；缓存键 ui:schema:<租户>:<资源> 放 pkg/cache，tool/form 的写操作后按 name 失效。前端渲染一致性判不了（源码不在本仓），B5 保持 not_applicable。",
-      "evidence": "path:.harness/deliverables/gates/20261207T193022Z-ui-schema.md",
+      "evidence": "path:.harness/deliverables/evidence/20261207T193022Z-ui-schema.md",
       "worktree": "T-61"
     },
     {
@@ -671,7 +671,7 @@
       "scope": "platform",
       "waiting_on": "T-57",
       "detail": "停机条件：用户数/存储/QPS/插件数四个限额各有读取方，超限行为二选一写死并可复现；用量事件表只追加（不可 UPDATE/DELETE）。计费与支付网关不在本仓，按 A8 口径不承诺（矩阵 S4 登记 not_applicable），只留用量事实。 ——已落地（2026-12-08）：ctl_tenant.limits_json + ctl_usage（只追加）；users/storage/qps/plugins 四个限额各有读取方；超限行为写死为拒绝且可复现；TEN012 静态拦 ctl_usage 的 UPDATE/DELETE。两处限制写明：storage 是整实例数字（tool_oss_file 无 tenant_id）、QPS 只在单实例内成立。",
-      "evidence": "path:.harness/deliverables/gates/20261207T200000Z-quota.md",
+      "evidence": "path:.harness/deliverables/evidence/20261207T200000Z-quota.md",
       "worktree": "T-62"
     },
     {
@@ -718,7 +718,7 @@
       "scope": "platform",
       "waiting_on": "",
       "detail": "为什么单独一段：`grep -cE \"^\\s+(UNIQUE )?KEY \" thooh-go.sql` = 2，全库只有 `uk_method_path` 与 `idx_apiid`，其余 41 张表零二级索引。加上 `WHERE tenant_id = ?` 之后每条查询都是全表扫，并发一上来就是全站慢查询。停机条件：登记表上的 `(tenant_id, …)` 索引存在，关键查询的 EXPLAIN 不再出现全表扫。按真实查询形状定，不是每表无脑加一列：`(tenant_id, id)`、`(tenant_id, username)`、`(tenant_id, crtim)`。DDL 走手写 up/down（照 `cmd/migrate/sql/20261204_sys_api_rule.*.sql` 的形状），跑前备份。 ——已落地（2026-12-08）：23 张租户表各一条 idx_tenant，按查询形状补用户名/手机/邮箱/dicid/父 id 复合索引共 41 条；up/down 成对且可逆（41→0→41）。真库 EXPLAIN 三条全是 ref、命中 idx_tenant*。日志三表的时间列叫 lotim/cotim/sttim 不是 crtim，第一版索引被 ERROR 1072 打回，只留 base 索引，时间复合索引等真实慢查询再按形状定。另：scope 拆成 tenant（数据面）与 identity（身份）两域，tenant.py 涨到 311 行被 BUDGET001 拦下，按域拆而非调大额度。",
-      "evidence": "path:.harness/deliverables/gates/20261207T191500Z-tenant-index.md",
+      "evidence": "path:.harness/deliverables/evidence/20261207T191500Z-tenant-index.md",
       "worktree": "T-66"
     },
     {
@@ -741,7 +741,7 @@
       "scope": "platform",
       "waiting_on": "T-56",
       "detail": "裁决 C（2026-12-07）：平台运营是**特殊身份**，与租户内超管分开。改动面：① 新表 ctl_platform_user（id/username/password/status/crtim，控制面）；② 独立登录入口 /platform/login，只查这张表，不进 sys_user；③ IsAdmin（sysUser.go:115，现判 UserId==\"u1\"）拆成 IsTenantOwner（替代 sysRoles.go:101 的现有调用）与IsPlatformOperator（读 ctl_platform_user，走 WithoutScope 并登记越权点）。停机条件：平台运营能登录且看不到任何租户业务数据；租户内超管不再是平台管理员；TEN010（禁硬编码身份）通过。单独开树：它改登录路径与身份语义，与租户隔离是两类改动。步骤见 saas-rollout.md §1「C. 平台运营身份」。 ——已落地（2026-12-08）：ctl_platform_user 表 + /ctl/tenant/platform/login 独立入口；JWT 带 kind 声明，Gate 按路径前缀分流（平台 token 进不了租户接口，反之亦然）；租户超管判据改为 ctl_tenant.owner_id，constants.AdminId 删除；TEN010 上线并清零，TEN003 抓到新加的两处 Platform() 未登记已补理由。真库验证：平台运营 id 在 sys_user 里出现 0 次、OwnerID(default) 有值 OwnerID(system) 为空。端到端浏览器验证未做（控制面还没有界面），门记录里明确写了没做。",
-      "evidence": "path:.harness/deliverables/gates/20261207T185848Z-platform-identity.md",
+      "evidence": "path:.harness/deliverables/evidence/20261207T185848Z-platform-identity.md",
       "worktree": "T-68"
     },
     {
@@ -753,7 +753,7 @@
       "scope": "platform",
       "waiting_on": "",
       "detail": "不依赖任何 SaaS 任务，可先修（saas-rollout.md §12）。三条现存缺陷：① pkg/scheduler/cron.go:21-25 的 cron 回调没有 recover，handler 一 panic 进程就退出——单租户下是「任务失败」，多租户下是「一个租户崩掉全站」；task.go:463 的 recover 在死代码里（ServiceTask 无调用方）。② cron.go:23 的 utils.Call 返回值被丢弃，invokeTarget 不在 map 里时（invokeTarget.go:11）只返回一个 error，任务「跑过」但什么都没做且无日志。③ mon_job 的 Concurrent 是 gorm:\"-\"（sysJob.go:32，dump 无此列）恒为 0，cron.go:62 的 if concurrent == 0 恒真，并发策略完全无效——加列或删字段，二选一不许留假字段。停机条件：故意 panic 的 handler 不让进程退出且日志有 job 名与堆栈；不存在的 invokeTarget 在 mon_job_log 里可见；并发行为可复现。 ——已落地（2026-12-08）：run() 三条失败路径都留痕（没注册/执行报错/panic），panic 记 job 名与堆栈并写 mon_job_log；日志按列宽截断不切坏 UTF-8；mon_job.concurrent 补了真实列+迁移（原来 gorm:\"-\" 恒为 0，并发判断从未生效）。两条用例：panic 不带走进程、未知 invokeTarget 可见。残留：mon_job_log 的 tenant_id 写 system，回答不了「这次执行替哪个租户干的」，见门记录。",
-      "evidence": "path:.harness/deliverables/gates/20261207T194500Z-job-base.md",
+      "evidence": "path:.harness/deliverables/evidence/20261207T194500Z-job-base.md",
       "worktree": "T-69"
     },
     {

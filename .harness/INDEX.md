@@ -23,11 +23,11 @@
 | `identity` | 身份与归属：越权入口可枚举、状态闭集、三种归属来源都有用例、任务有身份、token 带租户 | TEN003, TEN005, TEN006, TEN008, TEN009, TEN010 |
 | `modules` | 业务模块清单与 `app/admin/router.go` 的注册表双向对账：多一个没注册的模块、少一个还在注册的文件都算缺陷；模块骨架（api.go/model.go/router.go）齐不齐也在这里判 | MOD001, MOD002, MOD003, MOD004, MOD005, MOD006, PAGE001, GTE001 |
 | `platform` | 后端契约线：持久化层不许 import gin（LAY001）、模块之间不许 import 对方的 api/service（LAY002）、api 层不许把 err.Error() 直接透传（ERR001）、model/service 不许靠 defer+recover 兜底（TXN001）、仓库根不许漏进 .go/（PLT001）；产物引用：r.Static 挂载点必须存在（STL006）、web/ 下未被挂载的目录要么删要么登记保留（STL007）、sys_menu 指向的前端模块键必须在产物里存在（MENU001） | LAY001, LAY002, ERR001, TXN001, PLT001, PLT002, STL006, STL007, MENU001 |
-| `plugin` | 模块与定时任务共用一张注册表：每个模块一处声明、注册名唯一、Migrate 显式 | PLG001, PLG002 |
+| `plugin` | 模块与定时任务共用一张注册表：每个模块一处声明、注册名唯一、Migrate 显式；开关表能拒绝未注册的插件名；UI 契约每个资源都有一份形状正确的 fixture | PLG001, PLG002, PLG003, UIS001 |
 | `secret` | 配置里的密钥与弱凭据：只报「哪个键路径有问题」，永不报出值本身；命中基线的老账标「基线内」 | SEC001, SEC002, SEC003, SEC004, SEC005 |
 | `stale` | 会过期的引用：前端产物里被 `r.Static()` 挂载的资产还存不存在、swagger 三份元数据（注解 / docs.go / json / yaml）是否互相一致、文档时效是否越过告警线 | STL001, STL002, STL003, STL004, STL005, MIG001, MIG002 |
 | `state` | 状态层是事实不是装饰：看板每条有形状与闭集取值、完成态带可核验证据，INDEX 与磁盘现算一致 | STATE001, STATE002, STATE003, STATE004, STATE005, STATE006, STATE007, STATE008, STATE009 |
-| `tenant` | 数据面的租户隔离：表有 tenant_id 列、查询有索引可走、句柄带租户 | TEN001, TEN002, TEN011, TEN012 |
+| `tenant` | 数据面的租户隔离：表有 tenant_id 列、查询有索引可走、句柄带租户 | TEN001, TEN002, TEN004, TEN011, TEN012 |
 | `worktree` | 任务级隔离是真的：每棵任务树在看板里有对应的进行中任务、分支名与树对得上、任务做完树就撤 | WKT001, WKT002, WKT003, WKT004, WKT005 |
 | `build` | 慢域：go.mod 的工具链下限、`go build` / `go vet` 是否真的跑过并留下带 commit 的证据、证据是否过期、gofmt 是否干净 | BLD001, BLD002, BLD003, BLD004, BLD005, BLD006, BLD007 |
 | `baseline` | 存量欠账的账本：老账逐条标「基线内 / 新欠」，总数只减不增；accepted 豁免必须有理由、负责人和未过期的复查日期 | BASE011, BASE012, BASE013, BASE014 |

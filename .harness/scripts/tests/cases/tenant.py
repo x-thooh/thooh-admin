@@ -45,6 +45,14 @@ DUMP_NO_INDEX = """CREATE TABLE `sys_user`  (
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4;
 """
 
+DUMP_NARROW_TENANT = """CREATE TABLE `sys_user`  (
+  `id` varchar(36) NOT NULL,
+  `tenant_id` varchar(8) NOT NULL DEFAULT 'default',
+  INDEX `idx_tenant` (`tenant_id`),
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4;
+"""
+
 DUMP_WITH_INDEX = """CREATE TABLE `sys_user`  (
   `id` varchar(36) NOT NULL,
   `tenant_id` varchar(32) NOT NULL DEFAULT 'default',
@@ -135,6 +143,18 @@ def cases():
          "TEN012" in codes_for({"modules/tenant/q.go": USAGE_DELETE})),
         ("TEN00j", "正对照：只 INSERT 用量",
          bool(codes_for({"modules/tenant/q.go": USAGE_INSERT}))),
+        ("TEN004", "tenant_id 列宽与 MaxLen 不一致",
+         "TEN004" in codes_for({
+             ".harness/specs/tenant-tables.json": REG_MISSING,
+             "modules/sys/user/model.go": MODEL_WITH_TENANT,
+             "thooh-go.sql": DUMP_NARROW_TENANT,
+         })),
+        ("TEN00k", "正对照：列宽是 varchar(32)",
+         bool(codes_for({
+             ".harness/specs/tenant-tables.json": REG_MISSING,
+             "modules/sys/user/model.go": MODEL_WITH_TENANT,
+             "thooh-go.sql": DUMP_WITH_INDEX,
+         }))),
         ("TEN002", "直调全局句柄",
          "TEN002" in codes_for({"app/admin/api/x.go": BAD})),
         ("TEN00n", "正对照：走 tenant.DB(ctx) 的代码不报",
