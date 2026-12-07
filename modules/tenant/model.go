@@ -4,13 +4,18 @@
 // 数据面的表才有 tenant_id（清单见 .harness/specs/tenant-tables.json）。
 package tenant
 
-import "github.com/x-thooh/thooh-admin/common/json/timex"
+import (
+	"github.com/x-thooh/thooh-admin/common/json/timex"
+	apptenant "github.com/x-thooh/thooh-admin/pkg/tenant"
+)
 
 // 隔离策略（D-35）。策略是**租户级字段**，不是全局配置：一份部署同时服务三档。
+// 三档策略的名字与 pkg/tenant 同源：那边是定义处（DB() 要按策略分派），
+// 这边是别名——写两遍值迟早会漂。
 const (
-	IsolationRow    = "row"    // 共享表 + tenant_id
-	IsolationSchema = "schema" // 同实例、每租户一个 schema
-	IsolationDB     = "db"     // 每租户独立实例
+	IsolationRow    = apptenant.IsolationRow
+	IsolationSchema = apptenant.IsolationSchema
+	IsolationDB     = apptenant.IsolationDB
 )
 
 // 租户状态闭集（TEN005）。注销走软删 + 冷静期，不直接 DELETE。

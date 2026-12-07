@@ -18,12 +18,12 @@ import (
 type SysUser struct {
 	UserId       string     `json:"userId" gorm:"column:id;primaryKey"` //表示主键
 	DeptId       string     `json:"deptId" gorm:"column:orgid"`
-	UserName     string     `json:"userName" gorm:"column:username"`
-	TenantId     string     `json:"tenantId" gorm:"column:tenant_id;default:default"` // 租户码（见 pkg/tenant）
+	UserName     string     `json:"userName" gorm:"column:username;type:varchar(32)"`
+	TenantId     string     `json:"tenantId" gorm:"column:tenant_id;type:varchar(32);default:default"` // 租户码（见 pkg/tenant）
 	NickName     string     `json:"nickName" gorm:"column:name"`
 	UserType     string     `json:"userType" gorm:"column:type"`
-	Email        string     `json:"email" gorm:"column:email"`
-	Phonenumber  string     `json:"phonenumber" gorm:"column:monum"`
+	Email        string     `json:"email" gorm:"column:email;type:varchar(32)"`
+	Phonenumber  string     `json:"phonenumber" gorm:"column:monum;type:varchar(16)"`
 	Sex          string     `json:"sex" gorm:"column:gender"`
 	Avatar       string     `json:"avatar" gorm:"column:avatar"`
 	Password     string     `json:"password" gorm:"column:password"`

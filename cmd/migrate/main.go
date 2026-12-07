@@ -11,6 +11,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
@@ -42,12 +43,14 @@ import (
 	"github.com/x-thooh/thooh-admin/modules/tool/form"
 	"github.com/x-thooh/thooh-admin/modules/tool/num"
 	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 )
 
 var configFile = flag.String("f", "./config.yaml", "配置文件路径")
 var all = flag.Bool("all", false, "全量迁移：dump 里有 model 的每一张表都过一遍 AutoMigrate")
 var rules = flag.String("rules", "", "只跑手写 SQL 迁移：up（建表+种子）或 down（回滚）")
 var sqlSpec = flag.String("sql", "", "跑任意手写 SQL 迁移：<文件名前缀>:<up|down>，例如 tenant_user:up")
+var tenantCode = flag.String("tenant", "", "只迁移某个租户：按它的隔离策略连到对应的池，跑全量 AutoMigrate")
 
 // defaultTables 是 make migrate 的默认覆盖面：group 三张。
 var defaultTables = []any{
@@ -140,6 +143,20 @@ func main() {
 			fmt.Fprintf(os.Stderr, "SQL 迁移失败：%v\n", err)
 			os.Exit(1)
 		}
+		return
+	}
+
+	if *tenantCode != "" {
+		db, err := tenant.ForTenant(context.Background(), *tenantCode)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "按租户迁移失败：%v\n", err)
+			os.Exit(1)
+		}
+		if err := db.AutoMigrate(allTables...); err != nil {
+			fmt.Fprintf(os.Stderr, "按租户迁移失败：%v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("租户 %s 迁移完成：%d 张表\n", *tenantCode, len(allTables))
 		return
 	}
 

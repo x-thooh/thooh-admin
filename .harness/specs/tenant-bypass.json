@@ -30,6 +30,12 @@
       "reason": "平台运营身份与 ctl_tenant 同属控制面：ctl_platform_user 不隶属任何租户，ctl_tenant 就是租户维度本身。这两处按租户限定等于查不到东西。",
       "owner": "thooh",
       "review": "2027-06-30"
+    },
+    {
+      "path": "pkg/tenant/strategy.go",
+      "reason": "按租户建池之前要先读 ctl_tenant 的 isolation 与 dsn。控制面表没有 tenant_id，且这一步本身就是「给哪个租户建池」——用租户句柄是循环依赖。只读 isolation/dsn 两列，不碰业务数据。",
+      "owner": "thooh",
+      "review": "2027-06-30"
     }
   ]
 }

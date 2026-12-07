@@ -27,6 +27,7 @@
 | `make migrate-all` | 全量迁移：dump 里每个有 model 的表都过 AutoMigrate（跑前备份） |
 | `make migrate-rules` | 应用手写 SQL 迁移（up）：权限规则表 `sys_api_rule` 建表 + 种子 |
 | `make migrate-rules-down` | 回滚权限规则表迁移（down）：删 `sys_api_rule` |
+| `make migrate-tenant` | 按租户迁移：`TENANT=<租户码>`，按该租户的隔离策略连到它自己的池 |
 | `make migrate-sql` | 跑任意手写 SQL 迁移：`NAME=<前缀> DIR=up\|down`，up/down 必须成对 |
 | `make build` / `vet` / `fmt` / `test` | Go 工具链 |
 | `make go-all` | build + vet（等价于 check-all 里的慢域） |
