@@ -79,6 +79,17 @@ func Provision(ctx context.Context, t CtlTenant) error {
 		).Error; err != nil {
 			return fmt.Errorf("开户 %q：超管授权失败：%w", t.Code, err)
 		}
+
+		// 把本租户的超管登记到控制面（T-68 的判据来源）。
+		//
+		// 不写这一步的后果：IsTenantOwner 读 ctl_tenant.owner_id，新租户里它是 NULL，
+		// 于是这个租户的 admin 在系统眼里**不是超管**——删用户、改角色、看全部数据
+		// 这些「只有超管能做」的操作全部被拒，而现象是「开户成功但什么都干不了」。
+		if err := tx.Exec(
+			"UPDATE ctl_tenant SET owner_id = ? WHERE code = ?", userId, t.Code,
+		).Error; err != nil {
+			return fmt.Errorf("开户 %q：登记超管失败：%w", t.Code, err)
+		}
 		return nil
 	})
 }

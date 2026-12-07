@@ -57,6 +57,16 @@ func TestProvisionCreatesUsableTenant(t *testing.T) {
 		}
 	}
 
+	// 超管要登记到控制面：IsTenantOwner 读的就是这一列，不写它，
+	// 新租户的 admin 在系统眼里不是超管——「开户成功但什么都干不了」。
+	var owner string
+	if err := base.Raw("select coalesce(owner_id,'') from ctl_tenant where code = 'p56'").Scan(&owner).Error; err != nil {
+		t.Fatalf("查 owner_id 失败：%v", err)
+	}
+	if owner != "u-p56" {
+		t.Errorf("ctl_tenant.owner_id 是 %q，期望 u-p56：开户没登记超管", owner)
+	}
+
 	// 幂等：再开一次不该多出行
 	var before int64
 	_ = base.Raw("select count(*) from sys_role where tenant_id = 'p56'").Scan(&before).Error
