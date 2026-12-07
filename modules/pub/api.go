@@ -8,7 +8,7 @@ import (
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
 	"github.com/x-thooh/thooh-admin/common/r"
 	"github.com/x-thooh/thooh-admin/modules/sys/menu"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 
 	"github.com/gin-gonic/gin"
 )
@@ -21,7 +21,7 @@ func GetActor(c *gin.Context) {
 	if !ok {
 		return
 	}
-	err := mysql.MysqlDb().Raw(userActorSQL, uid).Scan(&list).Error
+	err := tenant.DB(c.Request.Context()).Raw(userActorSQL, uid).Scan(&list).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
@@ -67,7 +67,7 @@ func GetUser(c *gin.Context) {
 	if !ok {
 		return
 	}
-	db := mysql.MysqlDb()
+	db := tenant.DB(c.Request.Context())
 	var user User
 	err := db.Raw("select u.id useid,u.name nicna,u.orgid,u.email,u.monum,u.gender,u.avatar from sys_user u where u.id=?", uid).Scan(&user).Error
 	if err != nil {
@@ -106,7 +106,7 @@ func GetMenus(c *gin.Context) {
 	if !ok {
 		return
 	}
-	err := mysql.MysqlDb().Raw(userMenuSQL, uid).Scan(&menuList).Error
+	err := tenant.DB(c.Request.Context()).Raw(userMenuSQL, uid).Scan(&menuList).Error
 	if err != nil {
 		R.FailErr(c, err)
 		return
