@@ -629,13 +629,14 @@
     {
       "id": "T-59",
       "title": "SaaS P4：meta 层——按 tool_form 元数据生成 CRUD 路由",
-      "status": "open",
+      "status": "doing",
       "priority": "medium",
       "owner": "thooh",
       "scope": "modules",
       "waiting_on": "T-58",
       "detail": "停机条件：一个 tool_form 资源在不改代码的前提下可增删改查。底子已有（tool_form/tool_code_field/tool_dict 三张表 + modules/tool/form 的 CRUD），缺的是「按元数据生成路由」这一步。生成的路由必须走 tenant.Resolver 与 permGate，不许绕开权限门。",
-      "evidence": ""
+      "evidence": "",
+      "worktree": "T-59"
     },
     {
       "id": "T-60",
