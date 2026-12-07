@@ -729,13 +729,13 @@
     {
       "id": "T-68",
       "title": "平台运营身份独立：ctl_platform_user 与 IsAdmin 拆分",
-      "status": "doing",
+      "status": "done",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "T-56",
-      "detail": "裁决 C（2026-12-07）：平台运营是**特殊身份**，与租户内超管分开。改动面：① 新表 ctl_platform_user（id/username/password/status/crtim，控制面）；② 独立登录入口 /platform/login，只查这张表，不进 sys_user；③ IsAdmin（sysUser.go:115，现判 UserId==\"u1\"）拆成 IsTenantOwner（替代 sysRoles.go:101 的现有调用）与IsPlatformOperator（读 ctl_platform_user，走 WithoutScope 并登记越权点）。停机条件：平台运营能登录且看不到任何租户业务数据；租户内超管不再是平台管理员；TEN010（禁硬编码身份）通过。单独开树：它改登录路径与身份语义，与租户隔离是两类改动。步骤见 saas-rollout.md §1「C. 平台运营身份」。",
-      "evidence": "",
+      "detail": "裁决 C（2026-12-07）：平台运营是**特殊身份**，与租户内超管分开。改动面：① 新表 ctl_platform_user（id/username/password/status/crtim，控制面）；② 独立登录入口 /platform/login，只查这张表，不进 sys_user；③ IsAdmin（sysUser.go:115，现判 UserId==\"u1\"）拆成 IsTenantOwner（替代 sysRoles.go:101 的现有调用）与IsPlatformOperator（读 ctl_platform_user，走 WithoutScope 并登记越权点）。停机条件：平台运营能登录且看不到任何租户业务数据；租户内超管不再是平台管理员；TEN010（禁硬编码身份）通过。单独开树：它改登录路径与身份语义，与租户隔离是两类改动。步骤见 saas-rollout.md §1「C. 平台运营身份」。 ——已落地（2026-12-08）：ctl_platform_user 表 + /ctl/tenant/platform/login 独立入口；JWT 带 kind 声明，Gate 按路径前缀分流（平台 token 进不了租户接口，反之亦然）；租户超管判据改为 ctl_tenant.owner_id，constants.AdminId 删除；TEN010 上线并清零，TEN003 抓到新加的两处 Platform() 未登记已补理由。真库验证：平台运营 id 在 sys_user 里出现 0 次、OwnerID(default) 有值 OwnerID(system) 为空。端到端浏览器验证未做（控制面还没有界面），门记录里明确写了没做。",
+      "evidence": "path:.harness/deliverables/gates/20261207T185848Z-platform-identity.md",
       "worktree": "T-68"
     },
     {
