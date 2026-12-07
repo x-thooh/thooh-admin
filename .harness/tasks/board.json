@@ -790,6 +790,18 @@
       "detail": "T-71 把 quotaGate 挂上中间件链之后，每个请求都调 Check；而 Check 走 usage()，usage() 一次算全部四项限额——其中 QuotaStorage 是 `select coalesce(sum(fsize),0) from tool_oss_file`，全表聚合。等于每个 HTTP 请求多跑 3 条 SQL、其中一条全表扫，限流本身变成新的慢查询。修法：拆出 usageOf(ctx, kind) 按需只算一项，Check 用它；usage() 保留给「一次看全」的场景，且四项逐条赋值而不是 for 循环（TEN007 按 out[<kind>] 字面量对账，循环写法会让判据失效——这条已在新代码注释里写明）。停机条件：Check 走到 usageOf 只算一项；TEN007 仍 0 命中；make check 0 ERROR。 ——已落地（2026-12-07）：拆出 usageOf(ctx, kind) 按需只算一项，Check 走它；usage() 保留给「一次看全」的场景，且四项逐条赋值（TEN007 按 out[<kind>] 字面量对账，for 循环写法会让判据失效）。实测：Check 不再触发 sum(fsize) 全表聚合；TEN007 0 命中；make check/check-all 均 exit 0。",
       "evidence": "commit:1af6174",
       "worktree": "T-72"
+    },
+    {
+      "id": "T-73",
+      "title": "SetPlugin 判配额读 ctx 租户而非目标租户：平台调用时限额静默失效",
+      "status": "open",
+      "priority": "high",
+      "owner": "thooh",
+      "scope": "platform",
+      "waiting_on": "",
+      "detail": "T-71 给 SetPlugin 加了插件数配额，但它用参数 tenantCode 写 ctl_tenant_plugin 行，判配额却调 Check(ctx, ...)，而 Check→usageOf 读的是 apptenant.Current(ctx)。平台运营给某租户开关插件时 ctx 里没有租户（平台身份），Current(ctx) 为空串，LoadLimits 查 code='' 查不到，限额全 0=不限，超限的租户照样能开。真库复现：给租户设 plugins 限额 1、已开满 1，SetPlugin(context.Background(), code, ...) 返回 nil（该拒未拒）。停机条件：SetPlugin 用目标租户判配额，超限即拒；ctx 有无租户都不影响判据。",
+      "evidence": "",
+      "worktree": ""
     }
   ]
 }
