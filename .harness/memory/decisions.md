@@ -522,3 +522,69 @@
   这句话约束，属人判——但比「猜路径名」可查。
 - 何时重开：T-9 若改选对象存储，`/profile` 这条挂载会被删掉，`RUNTIME_DIRS` 里那一项同时删。
 - written_by: goal 2026-12-05 审计返工 / version: 1 / supersedes: D-33 / status: active
+
+## D-35 三种租户隔离模型都支持：契约唯一，策略是租户级字段
+
+- 决策：`row`（共享表 + `tenant_id`）、`schema`（每租户一个 schema）、`db`（每租户独立实例）
+  三种都支持，共用一个 `tenant.Resolver` 接口（ctx 取租户 → 返回已绑定的 `*gorm.DB`）。
+  隔离模型是**租户级字段** `ctl_tenant.isolation`，**不是全局配置**——一份部署同时服务三种租户。
+  默认 `row`。设计见 `specs/saas-platform.md` §3。
+- 理由：全局配置会让「三种都支持」退化成「三种部署」，而使用者要的是一份代码同时伺候小客户与
+  独库大客户。把差异关进 resolver 一个文件，业务代码只见 `db` 不见策略，才有机会只写一遍。
+- 被否：① 只做 `row`（独库客户的合规要求直接落空，且将来迁移是重写）；② 全局配置三选一
+  （部署数 ×3，版本漂移无法收敛）；③ 用 `sys_corp` 当租户表（它是公司档案，语义不同，混用后
+  「组织」与「隔离维度」再也分不开）。
+- 代价：三种策略 = 三套迁移路径，且 `row` 要求 42 张表走 expand-contract 两阶段；resolver 是
+  所有业务 DB 访问的单点，它错了就是全站越权。真实工作量：`mysql.MysqlDb()` **254 处、38 个文件**
+  必须收敛到 resolver，收敛之前 `row` 等于没做。
+- 何时重开：`row` 的 254 处收敛后若发现 schema/db 两档在一年内没有真实租户，按 A8 的口径
+  （无第二个真实需求不承诺）把两档降级为「保留接口、不实现加载器」。
+- written_by: goal saas-plan / version: 1 / supersedes: — / status: active
+
+## D-36 三种插件形态都支持：同一份 manifest，三个加载器
+
+- 决策：`build`（编译期注册表，仓内 `modules/<name>/plugin.go`）、`process`（仓外二进制 + HTTP
+  契约）、`meta`（元数据驱动 CRUD）三层都支持，共用 `plugin.Manifest` 与租户级开关表
+  `ctl_tenant_plugin`。设计见 `specs/saas-platform.md` §4。
+- 理由：三层不是并列选项，是同一契约的三个加载器——「租户能开哪一层」由套餐决定，而不是由
+  部署决定。没有统一 manifest，三层就是三套互不兼容的扩展点，第三方的插件永远只能服务一层。
+- 被否：① `plugin.Open`（.so）作为主路径：要求插件与宿主完全相同的工具链与依赖构建、不支持
+  Windows、**无法卸载**——三条都与「租户级开关」直接矛盾，所以进程外才是能落地的形态；
+  ② 只做 `meta`（第三方插件无法接入）；③ 只做 `build`（客户自助配置落空）。
+- 代价：三种加载器 = 三种故障模式（编译期冲突、进程崩溃/超时、元数据非法），manifest 成为兼容面，
+  改它要按契约变更走（版本比对 + 不兼容拒绝加载）。
+- 何时重开：`process` 层若半年内没有仓外插件接入，按 A8 口径降级为「只留契约与健康检查」。
+- written_by: goal saas-plan / version: 1 / supersedes: — / status: active
+
+## D-37 「支持 UI 库」= 后端出 UI 元数据契约，不改前端源码归属
+
+- 决策：后端提供 `GET /api/ui/schema?resource=<key>`，返回 `list`/`form`/`perms`/`dicts` 四段 +
+  `schemaVersion`，来源是 `tool_form`/`tool_code_field`/`tool_dict`/`sys_menu`/`sys_api_rule`，
+  Redis 缓存 + 元数据写后按 resource 失效，`tests/ui-schema/` 放 golden fixture 由 `UIS001` 比对。
+  设计见 `specs/saas-platform.md` §5。
+- 理由：`web/` 只有构建产物、git 全历史 0 个 `.vue`（矩阵 B1 已裁定「产物即契约」）。在本仓能
+  落地、能断言的只有契约侧；把前端源码搬进来是另一件事（会改变整个仓库形态），不夹在这一轮。
+- 被否：① 把前端源码纳入本仓（推翻 B1，需先解决源码仓与版本戳，工作量与风险都不在本轮范围）；
+  ② 只写组件清单文档（无契约、无断言，等于没有能力）；③ 让前端直连元数据表（表结构变成对外契约，
+  改列即破坏前端）。
+- 代价：**前端渲染一致性判不了**，B5 登记 `not_applicable`——契约能钉住形状，钉不住渲染。
+  `schemaVersion` 不兼容变更要保留旧版一个周期，缓存失效漏一处就是前端读到旧形状。
+- 何时重开：前端源码入仓（B1 重开）时，B5 从 `not_applicable` 改成真断言。
+- written_by: goal saas-plan / version: 1 / supersedes: — / status: active
+
+## D-38 本轮只出规划，不写实现
+
+- 决策：本轮交付 = `specs/saas-platform.md` + 矩阵新增 A12/A13/A14/B5 四格（都登记
+  `not_applicable` + 理由）+ 看板 T-55..T-62 + 本四条决策。**不写代码、不加断言**。
+- 理由：四件事各自都够一轮改动，且顺序有硬依赖（控制面 → 隔离 → 插件基座 → 元数据插件 →
+  进程插件 → UI 契约 → 计费）。按硬规则 10「一次只做一类改动、一个任务一棵树」，先有格子与
+  任务，再按阶段开树——否则第一次提交就会同时动 model、迁移、中间件与 20 个 router。
+- 被否：① 直接落 `row` 策略（254 处调用点一轮改不完，中途的树既不能合也不能丢）；
+  ② 先写断言再落能力（判据依赖 resolver 与 `TenantID`，字段不存在时断言只能猜，等于制造假话）。
+- 代价：矩阵里多出四格 `not_applicable`，停机条件暂时不因它们收紧。**这四格还没进运行输出的
+  「判不了」聚合**——那个聚合由各 scope 的 `WAITING` 声明驱动，而 `scopes/platform.py` 已在
+  `BUDGET001` 的 300 行额度上（加了四行就报 304 行）。为了过检查调大额度等于把新欠盖章，
+  所以选择不登记，并在矩阵格子里写明原因；登记随 T-56 把 platform 域拆开一起做。
+  这是「文档说了、门禁看不见」的真实缺口，不是通过。
+- 何时重开：T-56 开工时，A12 的「判定」从 `not_applicable` 换成 `TEN001`–`TEN003`。
+- written_by: goal saas-plan / version: 1 / supersedes: — / status: active

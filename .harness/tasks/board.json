@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-04",
+  "updated": "2026-12-05",
   "note": "还没做什么。done 必须带可核验证据（commit:<sha> 或 path:<存在的文件>），否则 STATE005/STATE006 报。开了任务树的条目要填 worktree 与 doing，否则 WKT002 报「先建树后记账」。",
   "tasks": [
     {
@@ -577,6 +577,105 @@
       "scope": "modules",
       "waiting_on": "",
       "detail": "T-46 只修了 user。`grep -rn 'r.Ok(len(arr))' --include=*.go` 还有 17 处：mon/login、mon/oper、sys/role、sys/post、sys/config、sys/group、sys/org、sys/notice、sys/menu、sys/api、sys/groupc、tool/form、tool/num、tool/dict/main、tool/dict/data、demo/single/cate、demo/single/main。同一个缺陷：删一个不存在的 id 返回 1，前端当成功。改法与 user 一致（逐条累加 RowsAffected 再回）。另外这批模块的空体校验也没做（user 已有 ValidateForCreate 可参照）。一次改一类：先删行数、再校验。",
+      "evidence": ""
+    },
+    {
+      "id": "T-55",
+      "title": "SaaS 化与插件化：出规划（矩阵三格 + 阶段划分 + 断言候选）",
+      "status": "done",
+      "priority": "high",
+      "owner": "thooh",
+      "scope": "platform",
+      "waiting_on": "",
+      "detail": "使用者裁决：三种隔离模型都支持、三种插件形态都支持、UI 走后端元数据契约、本轮只出规划（D-35..D-38）。产物：`.harness/specs/saas-platform.md`（控制面/数据面分层、三策略、三层插件、schema 契约、S1–S10 功能清单、P0–P7 阶段与停机条件、8 条断言候选、放弃项与总代价），矩阵新增 A12/A13/A14/B5 四格且都登记 not_applicable + 理由。本任务不含实现。",
+      "evidence": "path:.harness/specs/saas-platform.md"
+    },
+    {
+      "id": "T-56",
+      "title": "SaaS P1：控制面骨架 + row 策略 + 租户识别中间件",
+      "status": "open",
+      "priority": "high",
+      "owner": "thooh",
+      "scope": "platform",
+      "waiting_on": "",
+      "detail": "停机条件：两个租户各建一个用户，A 读不到 B；`TEN001`（登记表内 model 必须有 TenantID）与 `TEN002`（app/modules 不得直调 mysql.MysqlDb）上线并清零。真实工作量：254 处全局句柄调用、38 个文件要收敛到 tenant.Resolver；42 张表加 tenant_id 走 expand-contract 两阶段（先加列 + 双写，再收紧 NOT NULL，最后加复合索引 (tenant_id,id)）。不许回落主库：ctx 没租户就报错。先只做 row 一档，schema/db 留 T-57。",
+      "evidence": ""
+    },
+    {
+      "id": "T-57",
+      "title": "SaaS P2：schema/db 两策略 + 按租户迁移",
+      "status": "open",
+      "priority": "high",
+      "owner": "thooh",
+      "scope": "platform",
+      "waiting_on": "T-56",
+      "detail": "停机条件：同一实例里三种策略的租户各 CRUD 一遍通过；`make migrate-tenant TENANT=<id>` 幂等（跑两次结果一致）。要点：schema/db 策略下每租户一个 *gorm.DB（DSN 带 dbname），不能共用连接池——`USE` 是连接级状态；db 策略的 DSN 存控制面，要空闲回收；迁移按策略分派，控制面只跑一次。",
+      "evidence": ""
+    },
+    {
+      "id": "T-58",
+      "title": "SaaS P3：插件基座（manifest + 注册表 + 租户级开关）",
+      "status": "open",
+      "priority": "high",
+      "owner": "thooh",
+      "scope": "modules",
+      "waiting_on": "T-56",
+      "detail": "停机条件：现有 20 个模块全部经注册表加载，`app/admin/router.go` 不再手写 import 与 xxx.Init(e)；`PLG001`（Name 与目录名一致且不重复）与 `PLG003`（ctl_tenant_plugin 每行指向已注册 manifest）上线。这一步同时兑现矩阵 A1 的「一处声明」：make module-new 写注册表，人不再改 router.go。一次一个模块改造，可灰。",
+      "evidence": ""
+    },
+    {
+      "id": "T-59",
+      "title": "SaaS P4：meta 层——按 tool_form 元数据生成 CRUD 路由",
+      "status": "open",
+      "priority": "medium",
+      "owner": "thooh",
+      "scope": "modules",
+      "waiting_on": "T-58",
+      "detail": "停机条件：一个 tool_form 资源在不改代码的前提下可增删改查。底子已有（tool_form/tool_code_field/tool_dict 三张表 + modules/tool/form 的 CRUD），缺的是「按元数据生成路由」这一步。生成的路由必须走 tenant.Resolver 与 permGate，不许绕开权限门。",
+      "evidence": ""
+    },
+    {
+      "id": "T-60",
+      "title": "SaaS P5：process 层——仓外插件契约与生命周期",
+      "status": "open",
+      "priority": "medium",
+      "owner": "thooh",
+      "scope": "platform",
+      "waiting_on": "T-58",
+      "detail": "停机条件：一个仓外插件能被启用/停用，进程起停与健康检查可观测（metrics + 结构化日志），超时与崩溃有上限重试。不用 plugin.Open：它要求插件与宿主同工具链同依赖构建、不支持 Windows、无法卸载——三条都与「租户级开关」矛盾。宿主下发 TENANT_ID / DB_DSN（仅 schema/db 策略）/ PORT，卸载 = 停进程。",
+      "evidence": ""
+    },
+    {
+      "id": "T-61",
+      "title": "SaaS P6：UI 元数据契约 + golden fixture",
+      "status": "open",
+      "priority": "medium",
+      "owner": "thooh",
+      "scope": "platform",
+      "waiting_on": "T-58",
+      "detail": "停机条件：`GET /api/ui/schema?resource=<key>` 对 19 个菜单资源全部返回 list/form/perms/dicts 四段 + schemaVersion；`UIS001` 比对 tests/ui-schema/*.json 通过；Redis 缓存在元数据写操作后按 resource 失效。前端渲染一致性判不了（源码不在本仓），B5 保持 not_applicable。",
+      "evidence": ""
+    },
+    {
+      "id": "T-62",
+      "title": "SaaS P7：配额与计量（支付网关不承诺）",
+      "status": "open",
+      "priority": "low",
+      "owner": "thooh",
+      "scope": "platform",
+      "waiting_on": "T-57",
+      "detail": "停机条件：用户数/存储/QPS/插件数四个限额各有读取方，超限行为二选一写死并可复现；用量事件表只追加（不可 UPDATE/DELETE）。计费与支付网关不在本仓，按 A8 口径不承诺（矩阵 S4 登记 not_applicable），只留用量事实。",
+      "evidence": ""
+    },
+    {
+      "id": "T-63",
+      "title": "platform 域顶到 300 行额度：不拆域就无法登记新的 not_applicable 格子",
+      "status": "open",
+      "priority": "medium",
+      "owner": "thooh",
+      "scope": "budget",
+      "waiting_on": "",
+      "detail": "`scopes/platform.py` 现为 300 行，正好压在 `BUDGET001` 的 scopes 档额度上——加四行 WAITING 就是 304 行报 ERROR。后果不是「文件大了不好看」，而是矩阵里新增的 not_applicable 格子无法进运行输出的「判不了」聚合：文档说了、门禁看不见（2026-12-05 新增 A12–A14/B5 时当场撞上）。修法：按域拆（持久化契约 / 产物引用 / 矩阵对账），拆完每个新域各自配反向样本，然后才把四格登记进对应域的 WAITING。不许调大额度。",
       "evidence": ""
     }
   ]

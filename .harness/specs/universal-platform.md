@@ -1,6 +1,12 @@
 # 万能后台能力矩阵
 
 > 状态：**frozen v1 · 2026-11-20**。使用者就四项待决逐条裁决（见文末「裁决记录」）后冻结。
+> **v2 增补 · 2026-12-05**：新增 A12/A13/A14/B5 四格（SaaS 化与插件化规划），四格均登记
+> `not_applicable`，理由写在各格「判定」里，设计见 `saas-platform.md`。增补只加行、不改旧行——
+> 旧行的「现状」仍以 2026-11-20 那次扫描为准。
+> **这四格暂时进不了运行输出的「判不了」聚合**：那个聚合由各 scope 的 `WAITING` 声明驱动，
+> 而 `scopes/platform.py` 已顶到 `BUDGET001` 的 300 行额度（加四行即 304 行报错）。
+> 调大额度等于把新欠盖章，所以登记随 T-63（拆域）一起做；在那之前，这四格只在矩阵里可见。
 > 冻结即承诺：格子集合是闭集，停机条件因此可判。变更只走下方「改格子」流程。
 >
 > 这个文件回答一个问题：**「万能的后台」到底哪几件事要做完，每件怎么判。**
@@ -33,6 +39,9 @@
 | A9 | 代码生成 | 本轮前快照：无生成器。现在 `app/admin/router.go:29,77` 已埋两段 codegen 标记，`.harness/scripts/module_new.py` 已就位（复跑 `grep -c codegen:` 会得到非零，这是快照值） | `make module-new` 生成 `api.go`/`model.go`/`router.go` **三个**文件并写注册表；`service.go`/`vo.go` 不生成（标准 CRUD 用不上，需要时手写） | `CMD002`（target 必须进命令表）、`CMD003`（Makefile 引用的脚本必须在磁盘上）、`MOD006`（两段 codegen 标记块必须存在，否则生成器无处写注册）、`BLD003`（生成物要能编译）。**改判定留痕**：原写一个字母后缀的占位符编号（不可核验，HOOK007 现在会拦）与「五个文件」（与 `module_new.py` 实际产出不符），本轮一并订正 |
 | A10 | OpenAPI 契约 | `docs/` 三份元数据（`docs.go`、`swagger.json`、`swagger.yaml`）+ 各 handler 的 `@Router` 注解 | 注解、三份元数据、实际路由三者一致 | `not_applicable`：注解只有 **10 条**、集中在 2 个文件（`modules/auth/api.go`、`modules/sys/user/api.go`），而模块有 20 个 `router.go`、106 处注册；`swagger.json` 的 `paths` 有 **8 条**。所以缺的不是「可比对的另一侧」，而是两件没有判据的事：① **覆盖率**——哪些 handler 必须有注解，口径未定；② **注解 ↔ 实际路由**的一致性比对未实现（注解里写的 path 与真实注册是否对得上）。元数据三方一致由 `STL001` 覆盖，那只是本格目标的一半。**改判定留痕**：原判据说的是「全仓没有注解、缺可核对的另一侧」——那是 `3ac4b79` 之前的旧事实，审计据此推翻；现改为上面的覆盖率口径理由 |
 | A11 | 列表/分页约定 | `common/r/page.go` 已给出唯一形状（`PaginationQuery` / `PageData[T]` / `Paginate`）；`modules/` 下 16 个目录**全部**在用（16 处 `DefaultQuery("pageNum"` 与 16 处 `r.Paginate(` 的目录集合完全相等）；`app/admin/api` 仍是另一套（**12** 个文件用 `SearchTableDataParam`、**13** 个用 `gin.H`，同为该目录口径；`SearchTableDataParam` 在 `app/` 全量是 29 个文件，别混着读） | 保持 `modules/` 的统一形状；`app/admin/api` 的统一另作一件事 | `PAGE001`（`modules/` 的列表 handler 解析了 `pageNum` 却没用 `r.Paginate` = ERROR；现零命中）。**改判定留痕**：原文把本格判成「结构不存在」——与 `common/r/page.go` 相反，审计据此推翻；真实缺口是 `app/admin/api` 的第二套形状，不在本格 |
+| A12 | 租户隔离 | **未落地**：`grep -ril "tenant\|租户" --include=*.go app modules common pkg` = **3**，全是残留（`modules/pub/vo.go:16` 的 `Tenid` 活字段、`mon/login` 与 `mon/oper` model 里的同名字段被注释掉），**没有任何隔离逻辑**；`sys_corp` 是公司档案不是隔离维度；所有业务 DB 访问走 `mysql.MysqlDb()` 全局句柄（**254 处、38 个文件**），没有可绑租户的入口 | 控制面 `ctl_*` + **租户级**策略字段（不是全局配置），三策略 `row`/`schema`/`db` 共用 `tenant.Resolver`；默认 `row` | `not_applicable`：能力不存在，判据依赖 resolver 与 `TenantID` 字段。设计见 `saas-platform.md` §3；断言候选在 §8，**未注册**，落能力当天才进 `registry.py`。**不假装能判**（硬规则 11） |
+| A13 | 模块插件化 | **未落地**：20 个 `router.go`、106 处注册，注册要手改 `app/admin/router.go`（与 A1 同一事实）；`grep -ril "plugin\|插件"`（排除 `.go/`、`web/`）只命中 `.harness/` 内的文档 | `plugin.Manifest` + 三层加载器（`build`/`process`/`meta`）+ 租户级开关表 `ctl_tenant_plugin` | `not_applicable`：manifest 与加载器都不存在。设计见 `saas-platform.md` §4；断言候选在 §8，**未注册**。A1 的「一处声明」由本格兑现，不另开格 |
+| A14 | UI 元数据契约 | **未落地**：无 schema 接口；元数据底子只有表与 CRUD（`tool_form`、`tool_code_field`、`tool_dict`，读取方是 `modules/tool/form/api.go`），没有「按元数据出页面形状」的出口 | `GET /api/ui/schema`：`list`/`form`/`perms`/`dicts` 四段 + `schemaVersion` + golden fixture | `not_applicable`：接口不存在。设计见 `saas-platform.md` §5；断言候选在 §8，**未注册** |
 
 ## B. 前端
 
@@ -42,6 +51,7 @@
 | B2 | 菜单 ↔ 产物模块 | `T-42` 已 done：浏览器实测 **25 个**菜单点开报 `Cannot find module`（T-42 的 detail 同时记「14 个有产物」；它自己写的「28 个菜单」与 14+25 对不上，本格只引可复现的 25）；已按授权从 dump 摘掉 23 条菜单，`sys_menu` **42 → 19** 行（`git show bb38a50^:thooh-go.sql | grep -c 'INSERT INTO `sys_menu`'` = 42，现为 19；删 23 条对得上）。**改数字留痕**：先前那个起始行数把测试实例里软删、新建的行也算进去了；仓库自己的 `.harness/deliverables/browser-test/final/api-and-crud.txt:25` 早已订正为「以 dump 行数为准」，本格现按该口径 | 每个 `sys_menu` 行要么指向真实产物键，要么不存在 | 新域 `MENU001`：`sys_menu.component` 的每个懒加载键必须在 `web/admin/static/js` 里命中 |
 | B3 | 死产物 | `web/mobile_old/` 只出现在 `app/core/routers/routers.go:87` 一行**被注释掉**的 `AddFromFiles("mobile_old", …)` 里；`r.Static` 挂载表里没有它。**改现状留痕**：原文写「没有对应项」，grep 得到 1 处命中，措辞不准 | 未挂载的产物目录被删或登记用途 | `STL007`（WARN）：`web/` 下没被任何 `r.Static()` 覆盖、**且没在 `.harness/specs/web-artifacts.json` 里逐条写理由保留**的目录。登记了但目录已消失也报。**改判定留痕**：原写「= WARN，逐个登记」——漏了保留清单这个豁免条件，实际 `mobile_old`/`template` 已登记，所以现在不报 |
 | B4 | 静态资产挂载 | `app/core/routers/routers.go:48-51` 挂 4 条：`/profile`→`./static/images`、`/admin`→`./web/admin`、`/static`→`./web/mobile/static`、`/favicon.ico`→`./web/admin/favicon.ico`。`./static/images` **不在仓库里**，这是正确状态：gin 的 `Context.SaveUploadedFile` 内部有 `os.MkdirAll(filepath.Dir(dst), 0750)`，首次上传就把目录建出来（`app/admin/api/tools/upload_dir_test.go` 钉住） | 构建产物必须在；运行时上传目录必须不在（且不被 git 跟踪） | `STL006`（**ERROR**）：挂载目标分两类——构建产物缺失 = 真死路由；运行时目录（`RUNTIME_DIRS` 显式登记）缺失不报，被 git 跟踪才报。**改判定留痕**：原文判 WARN 且对所有挂载点一律报「这条路由是死的」——2026-12-05 查明那句是假的（gin 会建目录），一条说谎的断言比没有断言更坏，故按两类拆开并把真死升 ERROR |
+| B5 | 前端按 schema 渲染 | **判不了**：`web/` 只有构建产物，git 全历史 0 个 `.vue`（见 B1） | 前端按 A14 的契约渲染，不硬编码列与表单 | `not_applicable`：渲染一致性的判据在前端源码里，源码不在本仓。契约侧的形状由 A14 判；这条不许写成「通过」 |
 
 ## C. 部署
 
@@ -79,6 +89,10 @@ grep -oE '&[a-z]+\.[A-Za-z]+\{\}' cmd/migrate/main.go | wc -l              # 32 
 grep -c 'INSERT INTO `sys_menu`' thooh-go.sql                                # 19   B2 菜单行
 grep -rhoE '"\./[A-Za-z0-9_/-]+/index"' web/admin/static/js | sort -u | wc -l   # 19   B2 产物键
 grep -c 'r.Static(' app/core/routers/routers.go                              # 4    B4 挂载点
+grep -c 'CREATE TABLE' thooh-go.sql                                           # 42   A12 dump 表
+grep -rn "mysql.MysqlDb()" --include=*.go app modules common cmd | wc -l     # 254  A12 全局句柄调用
+grep -rl "mysql.MysqlDb()" --include=*.go app modules common cmd | wc -l     # 38   A12 涉及文件
+grep -ril "tenant\|租户" --include=*.go app modules common pkg | wc -l        # 3    A12 租户残留（1 活字段 + 2 注释）
 ```
 
 ---
