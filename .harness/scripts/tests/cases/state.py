@@ -105,6 +105,14 @@ def cases():
         ("STATE009", "门记录点名的证据文件已被删（引用还在，文件没了）",
          "STATE009" in codes_for(BOARD_OK, extra={
              ".harness/deliverables/gates/20260101T000000Z-batch.md": f"改后证据：{EVIDENCE_NAME}\n"})),
+        # 门记录搬到 evidence/*.md 之后，只扫 gates/ 的实现会漏判这一条。
+        # 样本必须带上「存在且被点名」的那一对（EVIDENCE_FILES），否则 BOARD_OK 里
+        # 一份证据都没点名，STATE009b 会先报，这条样本恒为真、验不出实现好坏。
+        ("STATE009e", "门记录在 evidence/*.md 下点名了不存在的证据",
+         "STATE009" in codes_for(BOARD_OK, extra={
+             **EVIDENCE_FILES,
+             ".harness/deliverables/evidence/20260101T010101Z-batch.md":
+                 "改后证据：verify-20260202T020202Z.txt\n"})),
         ("STATE009b", "一条证据都没点名：证据规则没有落点",
          "STATE009" in codes_for(BOARD_OK)),
         ("STATE00n", "正对照：形状齐、证据在且被点名、INDEX 是现算的", bool(control_codes())),
