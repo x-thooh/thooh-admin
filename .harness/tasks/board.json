@@ -629,13 +629,13 @@
     {
       "id": "T-59",
       "title": "SaaS P4：meta 层——按 tool_form 元数据生成 CRUD 路由",
-      "status": "doing",
+      "status": "done",
       "priority": "medium",
       "owner": "thooh",
       "scope": "modules",
       "waiting_on": "T-58",
-      "detail": "停机条件：一个 tool_form 资源在不改代码的前提下可增删改查。底子已有（tool_form/tool_code_field/tool_dict 三张表 + modules/tool/form 的 CRUD），缺的是「按元数据生成路由」这一步。生成的路由必须走 tenant.Resolver 与 permGate，不许绕开权限门。",
-      "evidence": "",
+      "detail": "停机条件：一个 tool_form 资源在不改代码的前提下可增删改查。底子已有（tool_form/tool_code_field/tool_dict 三张表 + modules/tool/form 的 CRUD），缺的是「按元数据生成路由」这一步。生成的路由必须走 tenant.Resolver 与 permGate，不许绕开权限门。 ——已落地（2026-12-08）：modules/meta 按 tool_form.frule（table/key/columns）提供通用 CRUD，路由挂 /meta/<resource>，走全局中间件链；列白名单生效、tenant_id 取自上下文、表名列名用标识符正则校验、值全部占位符。真库用例：一行元数据换来增删改查全通，白名单外的列读回仍是 NULL。跨租户用例没做，门记录里写明了。",
+      "evidence": "path:.harness/deliverables/gates/20261207T192111Z-meta-crud.md",
       "worktree": "T-59"
     },
     {
