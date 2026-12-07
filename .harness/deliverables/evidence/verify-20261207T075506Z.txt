@@ -1,10 +1,11 @@
 # 命令：make check-all
-# UTC：2026-12-05T01:45:53Z
-# commit: 3a1b5b4bff8974067c77e7c8fee2076d2f6bca3e
-# 工作区：
-# 首条未提交改动：
+# UTC：2026-12-07T07:55:06Z
+# commit: 9f0676ff8ae89e406d78e6f7899680b4e619d684
+# 工作区：dirty
+# 首条未提交改动： D .harness/deliverables/evidence/verify-20261205T014553Z.txt
 # 退出码契约：0 = 无 ERROR，1 = 有 ERROR，2 = 前置条件不满足
 
+WARN  platform     .go:1  PLT001   仓库根出现 .go/：GOPATH 漏进仓库，`git add -A` 会写进 .git
 WARN  platform     modules/auth/api.go:1  LAY002   基线内（账本 1 条）：模块 `auth` import 了 `mon/login`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
 WARN  platform     modules/auth/service.go:1  LAY002   基线内（账本 1 条）：模块 `auth` import 了 `sys/config`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
 WARN  platform     modules/auth/service.go:1  LAY002   基线内（账本 1 条）：模块 `auth` import 了 `sys/menu`，而后者含 api.go/service.go：跨模块只能引共享模型包、common/、pkg/，不许引另一个模块的本体
@@ -16,5 +17,5 @@ WARN  platform     modules/pub/service.go:1  LAY002   基线内（账本 1 条�
 WARN  secret       .deploy/config.yaml:15  SEC005   2 个高熵键在 gitignore 排除的本地文件里（.deploy/config.yaml）：不会入库所以不判 SEC001，但那是部署侧的真凭据
 WARN  secret       .deploy/config.yaml:46  SEC002   弱默认凭据 xxl-job.job_upass（5 位）：换成环境变量或随机值
 判不了（8）: cicd:远端是否真的启用 Actions、是否设成合并必需（branch protection）——磁盘上看不出来, A3 按钮级权限：判据依赖 sys_menu.perms 与校验中间件，两者都不存在：先落能力，再落断言, A6 外键先决行：判不了：Go 侧写入多走 gorm Create，表名不在语句里，正则分不清读与写。缺陷进看板, A7 审计覆盖：缺少「哪些写接口必须落审计」的登记表；登记表不定，判据就是猜, A8 通用导入导出：使用者 2026-11-20 裁决不承诺：只在出现第二个真实导入需求时再开, B1 前端版本戳：web/ 产物侧还没有版本戳文件，判据的前提物缺失, A10 注解↔真实路由一致：注解 10 条集中在 2 个文件，模块有 20 个 router.go、106 处注册：缺「哪些 handler 必须有注解」的口径, C1 容器编排：compose 能否起得来要真起一遍；`make up` 是手工步骤，不在门禁里——这不是通过：先把它被依赖的那些 scope 一起跑
-0 ERROR, 10 WARN  (scopes: entry, git, commit, cmd, workflow, hooks, budget, cicd, modules, platform, secret, stale, state, worktree, build, baseline; mode: normal)  无断言项见 AGENTS.md「硬规则」与 .harness/specs/standards.md
+0 ERROR, 11 WARN  (scopes: entry, git, commit, cmd, workflow, hooks, budget, cicd, modules, platform, secret, stale, state, worktree, build, baseline; mode: normal)  无断言项见 AGENTS.md「硬规则」与 .harness/specs/standards.md
 exit=0
