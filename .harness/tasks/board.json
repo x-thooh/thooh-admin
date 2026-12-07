@@ -746,13 +746,14 @@
     {
       "id": "T-69",
       "title": "定时任务基座：panic 隔离、失败可见、并发字段不造假",
-      "status": "open",
+      "status": "doing",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "",
       "detail": "不依赖任何 SaaS 任务，可先修（saas-rollout.md §12）。三条现存缺陷：① pkg/scheduler/cron.go:21-25 的 cron 回调没有 recover，handler 一 panic 进程就退出——单租户下是「任务失败」，多租户下是「一个租户崩掉全站」；task.go:463 的 recover 在死代码里（ServiceTask 无调用方）。② cron.go:23 的 utils.Call 返回值被丢弃，invokeTarget 不在 map 里时（invokeTarget.go:11）只返回一个 error，任务「跑过」但什么都没做且无日志。③ mon_job 的 Concurrent 是 gorm:\"-\"（sysJob.go:32，dump 无此列）恒为 0，cron.go:62 的 if concurrent == 0 恒真，并发策略完全无效——加列或删字段，二选一不许留假字段。停机条件：故意 panic 的 handler 不让进程退出且日志有 job 名与堆栈；不存在的 invokeTarget 在 mon_job_log 里可见；并发行为可复现。",
-      "evidence": ""
+      "evidence": "",
+      "worktree": "T-69"
     },
     {
       "id": "T-70",

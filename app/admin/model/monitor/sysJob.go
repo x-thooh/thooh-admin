@@ -30,7 +30,7 @@ type SysJob struct {
 	InvokeTarget   string    `json:"invokeTarget" gorm:"column:code"`
 	CronExpression string    `json:"cronExpression" gorm:"column:cron"`
 	MisfirePolicy  int       `json:"misfirePolicy" gorm:"column:retyp"`
-	Concurrent     int       `json:"concurrent" gorm:"-"` // dump 无此列
+	Concurrent     int       `json:"concurrent" gorm:"column:concurrent"` // T-69 补的列：原来没有列，字段恒为 0
 	Status         bitx.Str  `json:"status" gorm:"column:avtag"`
 	CreateBy       string    `json:"createBy" gorm:"-"` // dump 无此列
 	CreateTime     time.Time `json:"createTime" gorm:"column:crtim;type:datetime"`

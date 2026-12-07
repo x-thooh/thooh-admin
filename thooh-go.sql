@@ -217,6 +217,7 @@ CREATE TABLE `mon_job`  (
   `ornum` int NULL DEFAULT NULL,
   `retyp` int NULL DEFAULT NULL,
   `reurl` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
+  `concurrent` int NULL DEFAULT 0 COMMENT '并发策略：0 允许，其它值按实现；T-69 补上了这一列',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
 
