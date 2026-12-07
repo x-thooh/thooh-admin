@@ -605,13 +605,14 @@
     {
       "id": "T-57",
       "title": "SaaS P2：schema/db 两策略 + 按租户迁移",
-      "status": "open",
+      "status": "doing",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "T-56",
       "detail": "停机条件：同一实例里三种策略的租户各 CRUD 一遍通过；`make migrate-tenant TENANT=<id>` 幂等（跑两次结果一致）。要点：schema/db 策略下每租户一个 *gorm.DB（DSN 带 dbname），不能共用连接池——`USE` 是连接级状态；db 策略的 DSN 存控制面，要空闲回收；迁移按策略分派，控制面只跑一次。",
-      "evidence": ""
+      "evidence": "",
+      "worktree": "T-57"
     },
     {
       "id": "T-58",
