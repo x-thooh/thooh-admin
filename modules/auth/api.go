@@ -44,19 +44,19 @@ func Login(c *gin.Context) {
 		c.JSON(http.StatusOK, R.ReturnFailMsg("用户不存在"))
 		return
 	}
-	count := cache.GetPasswordTryCount(bo.UserName)
+	count := cache.GetPasswordTryCount(tenant.FromRequest(c), bo.UserName)
 	if count >= config.UserPassword.MaxRetryCount {
 		lolog.Insert(c, bo.UserName, "登录失败，密码错误达到最大次数", false)
 		c.JSON(http.StatusOK, R.ReturnFailMsg("登录失败次数过多，请稍后再试"))
 		return
 	}
 	if !utils2.PasswordVerify(bo.Password, u.Password) {
-		cache.SetPasswordTryCount(bo.UserName, count+1)
+		cache.SetPasswordTryCount(tenant.FromRequest(c), bo.UserName, count+1)
 		lolog.Insert(c, bo.UserName, "登录失败，密码错误", false)
 		c.JSON(http.StatusOK, R.ReturnFailMsg("用户名或密码错误"))
 		return
 	}
-	cache.DeletePasswordTryCount(bo.UserName)
+	cache.DeletePasswordTryCount(tenant.FromRequest(c), bo.UserName)
 
 	newUUID, err := uuid.NewUUID()
 	if err != nil {

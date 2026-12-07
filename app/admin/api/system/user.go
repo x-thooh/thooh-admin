@@ -83,7 +83,7 @@ func findUser(param system.LoginParam, context *gin.Context) {
 		return
 	}
 	// 验证密码错误次数
-	count := cache.GetPasswordTryCount(param.UserName)
+	count := cache.GetPasswordTryCount(tenant.FromRequest(context), param.UserName)
 	if count >= config.UserPassword.MaxRetryCount {
 		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，用户密码错误最大次数", false)
 		context.JSON(http.StatusOK, R.ReturnFailMsg("登录失败，用户密码错误最大次数，请过稍后再试"))
@@ -92,7 +92,7 @@ func findUser(param system.LoginParam, context *gin.Context) {
 	// 验证 密码是否正确
 	if !utils2.PasswordVerify(pass, user.Password) {
 		count++
-		cache.SetPasswordTryCount(param.UserName, count)
+		cache.SetPasswordTryCount(tenant.FromRequest(context), param.UserName, count)
 		monitor.LoginInfoAdd(clientMeta(context), param, "登录失败，密码错误", false)
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "登录失败，密码错误",
@@ -100,7 +100,7 @@ func findUser(param system.LoginParam, context *gin.Context) {
 		})
 		return
 	} else {
-		cache.DeletePasswordTryCount(param.UserName)
+		cache.DeletePasswordTryCount(tenant.FromRequest(context), param.UserName)
 	}
 	newUUID, _ := uuid.NewUUID()
 	tokenId := newUUID.String()
