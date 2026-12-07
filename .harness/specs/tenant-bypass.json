@@ -42,6 +42,12 @@
       "reason": "租户级插件开关表 ctl_tenant_plugin 在控制面，按租户限定查不到（它本身就是「哪个租户开了什么」）。只读写这一张表。",
       "owner": "thooh",
       "review": "2027-06-30"
+    },
+    {
+      "path": "modules/ui/model.go",
+      "reason": "UI 契约的两段来自平台资产：资源清单读 sys_menu（D-42：菜单是平台资产），权限码读 sys_api_rule join sys_api。两者都没有 tenant_id，按租户限定查不到。list/form 与 dicts 走的是租户句柄。",
+      "owner": "thooh",
+      "review": "2027-06-30"
     }
   ]
 }

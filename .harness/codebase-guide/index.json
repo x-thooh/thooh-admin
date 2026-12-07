@@ -211,6 +211,10 @@
       "kind": "dir"
     },
     {
+      "path": "modules/ui",
+      "kind": "dir"
+    },
+    {
       "path": "pkg",
       "kind": "dir"
     },
@@ -277,6 +281,10 @@
     {
       "path": "tests/AGENTS.md",
       "kind": "file"
+    },
+    {
+      "path": "tests/ui-schema",
+      "kind": "dir"
     },
     {
       "path": "web",
