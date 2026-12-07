@@ -35,6 +35,13 @@ func SetPlugin(ctx context.Context, tenantCode, name string, enabled bool) error
 	if !known {
 		return fmt.Errorf("插件 %q 不在注册表里（已注册：%d 个）", name, len(plugin.All()))
 	}
+	// 配额判据必须按**被操作的那个租户**（tenantCode）算，不是按 ctx 里的租户。
+	//
+	// 这个函数是平台运营的操作：调用方 ctx 里可能根本没有租户（平台身份），
+	// Current(ctx) 是空串，LoadLimits 查 code='' 查不到，限额全 0 = 不限——
+	// 超限的租户照样能开。真库复现过：限额 1、已开满，ctx 无租户时返回 nil。
+	// 写开关行用的也是 tenantCode，判据与写入必须是同一个租户，否则两件事各说各的。
+	ctx = apptenant.WithContext(ctx, tenantCode)
 	// 插件数限额（T-62）：只在「开」的时候 +1。「关」不释放额度——已经记在
 	// ctl_usage 里的用量是事实，改它等于改历史；要降下来由平台运营改 limits_json。
 	if enabled {
