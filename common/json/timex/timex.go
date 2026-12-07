@@ -4,6 +4,9 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"time"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/schema"
 )
 
 // 1. 定义自定义时间类型
@@ -56,4 +59,21 @@ func (t *Time) Scan(value interface{}) error {
 
 func (t Time) Value() (driver.Value, error) {
 	return time.Time(t).Format("2006-01-02 15:04:05.000"), nil
+}
+
+// GormDBDataType 让 GORM 知道这一列是 datetime(6) 而不是 longtext。
+//
+// 不实现它，AutoMigrate 看到一个自定义类型（底层是 time.Time 的具名类型）就退回
+// 默认的 longtext——一次 `make migrate-tenant` 把 61 个时间列从 datetime(6) 改成
+// longtext，索引与范围查询随之失效，而「迁移成功」的日志不会提这件事。
+// 只修单张表的 tag 治不了根：全仓 timex.Time 都在裸用，这里声明一次就都对了。
+func (Time) GormDBDataType(db *gorm.DB, field *schema.Field) string {
+	switch db.Dialector.Name() {
+	case "mysql":
+		return "datetime(6)"
+	case "postgres":
+		return "timestamptz"
+	default:
+		return "datetime"
+	}
 }
