@@ -78,3 +78,26 @@ func normalize(v string) (string, bool) {
 	}
 	return v, true
 }
+
+// NormalizeCode 把开户时给的租户码收成规范形态，返回「存进去的那一份」。
+//
+// 为什么开户不能只用 ValidCode：normalize 会把大写转小写，而 Create 若把**原始值**
+// 存进 ctl_tenant，就会出现「存的是 ACME、请求头 ACME 归一化成 acme」——两边永远
+// 匹配不上，租户建完就是登不进去的死数据。存的值与校验的值必须是同一份。
+func NormalizeCode(v string) (string, bool) {
+	return normalize(v)
+}
+
+// ValidCode 判一个值是否**已经是**规范形态的租户码。
+//
+// 与 NormalizeCode 的区别只在大写与首尾空白：ValidCode("ACME") 是 false，
+// 因为 "ACME" 不是会被存下来的那一份。这让「ValidCode 放过的值」有一条硬性质——
+// 它可以原样拼进 DSN、库名、tenant_id，不会再被下游改写。
+//
+// 为什么开户也要校验：schema 策略拿租户码当**库名**拼进 DSN（strategy.go 里那句
+// Sprintf），校验只做在 FromRequest 的话，`acme?allowAllFiles=true` 这种码能直接
+// 改掉连接参数，`x@tcp(evil:3306)/y` 能把连接指向别处。
+func ValidCode(v string) bool {
+	n, ok := normalize(v)
+	return ok && n == v
+}
