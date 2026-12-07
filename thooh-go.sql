@@ -27,6 +27,7 @@ CREATE TABLE `ctl_tenant`  (
   `name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '租户名称',
   `isolation` varchar(8) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'row' COMMENT '隔离策略：row/schema/db',
   `owner_id` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '本租户超管的用户 id（T-68：超管只在本租户内是超管）',
+  `limits_json` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '配额：{"users":N,"storageMB":N,"qps":N,"plugins":N}（T-62）',
   `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'active' COMMENT '状态闭集：active/suspended/closed',
   `dsn` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '仅 schema/db 策略用',
   `expire_at` datetime(6) NULL DEFAULT NULL COMMENT '到期时间',
@@ -48,6 +49,20 @@ CREATE TABLE `ctl_tenant_plugin`  (
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '租户级插件开关（控制面）' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
+-- 控制面：用量事件（T-62）。**只追加**：没有 UPDATE 也没有 DELETE。
+-- 账要对得上，就不许改历史——写错了只能再追加一条冲正。
+-- ----------------------------
+CREATE TABLE `ctl_usage`  (
+  `id` bigint NOT NULL COMMENT '主键ID',
+  `tenant_code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '租户码',
+  `kind` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT 'users/storage/qps/plugins',
+  `amount` bigint NOT NULL DEFAULT 0 COMMENT '本次变动量',
+  `crtim` datetime(6) NULL DEFAULT NULL COMMENT '发生时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_tenant_kind` (`tenant_code`, `kind`, `crtim`)
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '用量事件（控制面，只追加）' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
 -- 控制面：平台运营（T-68）。与任何租户里的用户都不是同一类东西——
 -- 它不隶属于任何租户，所以没有 tenant_id 列。
 -- ----------------------------
@@ -66,8 +81,8 @@ CREATE TABLE `ctl_platform_user`  (
 -- system 是定时任务的身份（D-40）：不可登录、不可建用户；
 -- default 承接存量数据，不带租户头的老客户端落在这里。
 -- ----------------------------
-INSERT INTO `ctl_tenant` VALUES ('system', '系统租户', 'row', NULL, 'active', NULL, NULL, NULL, '2026-12-08 00:00:00.000000', NULL);
-INSERT INTO `ctl_tenant` VALUES ('default', '默认租户', 'row', 'u1', 'active', NULL, NULL, NULL, '2026-12-08 00:00:00.000000', NULL);
+INSERT INTO `ctl_tenant` VALUES ('system', '系统租户', 'row', NULL, 'active', NULL, NULL, NULL, '2026-12-08 00:00:00.000000', NULL, NULL);
+INSERT INTO `ctl_tenant` VALUES ('default', '默认租户', 'row', 'u1', 'active', NULL, NULL, NULL, '2026-12-08 00:00:00.000000', NULL, NULL);
 
 -- ----------------------------
 -- Table structure for demo_link

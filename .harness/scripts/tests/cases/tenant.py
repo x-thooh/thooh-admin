@@ -53,6 +53,20 @@ DUMP_WITH_INDEX = """CREATE TABLE `sys_user`  (
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4;
 """
 
+USAGE_DELETE = """package tenant
+
+func purge(db any) {
+	_ = `delete from ctl_usage where tenant_code = 'x'`
+}
+"""
+
+USAGE_INSERT = """package tenant
+
+func record(db any) {
+	_ = `insert into ctl_usage (id,tenant_code,kind,amount) values (?,?,?,?)`
+}
+"""
+
 BAD = '''package api
 
 import "github.com/x-thooh/thooh-admin/pkg/mysql"
@@ -117,6 +131,10 @@ def cases():
              "modules/sys/user/model.go": MODEL_WITH_TENANT,
              "thooh-go.sql": DUMP_WITH_INDEX,
          }))),
+        ("TEN012", "对 ctl_usage 发 DELETE：改历史",
+         "TEN012" in codes_for({"modules/tenant/q.go": USAGE_DELETE})),
+        ("TEN00j", "正对照：只 INSERT 用量",
+         bool(codes_for({"modules/tenant/q.go": USAGE_INSERT}))),
         ("TEN002", "直调全局句柄",
          "TEN002" in codes_for({"app/admin/api/x.go": BAD})),
         ("TEN00n", "正对照：走 tenant.DB(ctx) 的代码不报",
