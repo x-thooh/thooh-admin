@@ -5,7 +5,7 @@
 
 ## 下一步（看板）
 
-- 看板更新于 2026-12-05，共 69 条：open 3、doing 1、blocked 1、done 64
+- 看板更新于 2026-12-05，共 69 条：open 3、blocked 1、done 65
 - `T-9` main.go 里 r.Static() 挂载的 ./static/images 目录不存在：blocked，等 使用者回答：静态资源是否入库
 
 ## 检查面：已注册的域

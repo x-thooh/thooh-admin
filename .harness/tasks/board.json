@@ -665,13 +665,13 @@
     {
       "id": "T-62",
       "title": "SaaS P7：配额与计量（支付网关不承诺）",
-      "status": "doing",
+      "status": "done",
       "priority": "low",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "T-57",
-      "detail": "停机条件：用户数/存储/QPS/插件数四个限额各有读取方，超限行为二选一写死并可复现；用量事件表只追加（不可 UPDATE/DELETE）。计费与支付网关不在本仓，按 A8 口径不承诺（矩阵 S4 登记 not_applicable），只留用量事实。",
-      "evidence": "",
+      "detail": "停机条件：用户数/存储/QPS/插件数四个限额各有读取方，超限行为二选一写死并可复现；用量事件表只追加（不可 UPDATE/DELETE）。计费与支付网关不在本仓，按 A8 口径不承诺（矩阵 S4 登记 not_applicable），只留用量事实。 ——已落地（2026-12-08）：ctl_tenant.limits_json + ctl_usage（只追加）；users/storage/qps/plugins 四个限额各有读取方；超限行为写死为拒绝且可复现；TEN012 静态拦 ctl_usage 的 UPDATE/DELETE。两处限制写明：storage 是整实例数字（tool_oss_file 无 tenant_id）、QPS 只在单实例内成立。",
+      "evidence": "path:.harness/deliverables/gates/20261207T200000Z-quota.md",
       "worktree": "T-62"
     },
     {
