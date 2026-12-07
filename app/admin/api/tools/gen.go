@@ -35,12 +35,12 @@ func GenList(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	context.JSON(http.StatusOK, tools2.SelectGenList(param, true))
+	context.JSON(http.StatusOK, tools2.SelectGenList(context.Request.Context(), param, true))
 }
 
 func GenInfo(context *gin.Context) {
 	tableId := context.Param("tableId")
-	result := tools2.GenInfoService(tableId)
+	result := tools2.GenInfoService(context.Request.Context(), tableId)
 	context.JSON(http.StatusOK, R.ReturnSuccess(result))
 }
 
@@ -65,7 +65,7 @@ func GenDbList(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	context.JSON(http.StatusOK, tools2.GenDbList(param))
+	context.JSON(http.StatusOK, tools2.GenDbList(context.Request.Context(), param))
 }
 
 func GenColumnInfo(context *gin.Context) {
@@ -77,8 +77,8 @@ func ImportTable(context *gin.Context) {
 	userId, _ := context.Get("userId")
 	var tables = context.DefaultQuery("tables", "")
 	table := utils2.SplitStr(tables)
-	result := tools2.SelectDbTableListByNames(table)
-	tools2.ImportGenTable(result, utils2.GetInterfaceToInt(userId))
+	result := tools2.SelectDbTableListByNames(context.Request.Context(), table)
+	tools2.ImportGenTable(context.Request.Context(), result, utils2.GetInterfaceToInt(userId))
 	context.JSON(http.StatusOK, R.ReturnSuccess("成功"))
 }
 
@@ -87,15 +87,15 @@ func GenEdit(context *gin.Context) {
 	if err := context.ShouldBindJSON(&req); err != nil {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("获取参数失败"))
 	} else {
-		res := tools2.UpdateGenTableService(req)
+		res := tools2.UpdateGenTableService(context.Request.Context(), req)
 		context.JSON(http.StatusOK, res)
 	}
 }
 
 func GenDelete(context *gin.Context) {
 	tableIds := context.Param("tableIds")
-	tools2.DeleteGenTableByIds(tableIds)
-	tools2.DeleteGenTableColumnByIds(tableIds)
+	tools2.DeleteGenTableByIds(context.Request.Context(), tableIds)
+	tools2.DeleteGenTableColumnByIds(context.Request.Context(), tableIds)
 }
 
 func PreviewGenTable(context *gin.Context) {

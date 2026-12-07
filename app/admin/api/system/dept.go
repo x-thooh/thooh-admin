@@ -34,7 +34,7 @@ func ListDept(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	var rows, total = system.GetDeptList(param, false)
+	var rows, total = system.GetDeptList(context.Request.Context(), param, false)
 
 	if total > 0 {
 		for _, dept := range rows {
@@ -53,7 +53,7 @@ func ExcludeDept(context *gin.Context) {
 	deptId := context.Param("deptId")
 	// WHY: GetDeptList 内部做 params.Other.(SysDept) 断言，传空 param 会 panic（审计实测 500）
 	var param = tools.SearchTableDataParam{Other: system.SysDept{}}
-	var list, _ = system.GetDeptList(param, false)
+	var list, _ = system.GetDeptList(context.Request.Context(), param, false)
 	var ExcludeList []system.SysDeptResult
 	for i := 0; i < len(list); i++ {
 		bean := list[i]
@@ -73,7 +73,7 @@ func ExcludeDept(context *gin.Context) {
 
 func GetDept(context *gin.Context) {
 	deptId := context.Param("deptId")
-	result := system.GetDeptInfo(deptId)
+	result := system.GetDeptInfo(context.Request.Context(), deptId)
 	context.JSON(http.StatusOK, gin.H{
 		"msg":  "操作成功",
 		"code": http.StatusOK,
@@ -88,9 +88,9 @@ func SaveDept(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	user := system.FindUserById(userId)
+	user := system.FindUserById(context.Request.Context(), userId)
 	deptParam.CreateBy = user.UserName
-	result := system.SaveDept(deptParam)
+	result := system.SaveDept(context.Request.Context(), deptParam)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -101,14 +101,14 @@ func UpDataDept(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	user := system.FindUserById(userId)
+	user := system.FindUserById(context.Request.Context(), userId)
 	deptParam.UpdateBy = user.UserName
-	result := system.UpDataDept(deptParam)
+	result := system.UpDataDept(context.Request.Context(), deptParam)
 	context.JSON(http.StatusOK, result)
 }
 
 func DeleteDept(context *gin.Context) {
 	var deptId = context.Param("deptId")
-	result := system.DeleteDept(deptId)
+	result := system.DeleteDept(context.Request.Context(), deptId)
 	context.JSON(http.StatusOK, result)
 }

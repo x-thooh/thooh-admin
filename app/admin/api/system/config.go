@@ -1,6 +1,7 @@
 package system
 
 import (
+	"context"
 	"github.com/x-thooh/thooh-admin/app/admin/model/cache"
 	"github.com/x-thooh/thooh-admin/app/admin/model/system"
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
@@ -37,7 +38,7 @@ func ListConfig(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	var result = system.SelectConfigList(param, true)
+	var result = system.SelectConfigList(context.Request.Context(), param, true)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -57,7 +58,7 @@ func ExportConfig(context *gin.Context) {
 			ConfigType: configParam.ConfigType,
 		},
 	}
-	tab := system.SelectConfigList(param, false)
+	tab := system.SelectConfigList(context.Request.Context(), param, false)
 	list := tab.Rows.([]system.SysConfig)
 	//定义首行标题
 	dataKey := make([]map[string]string, 0)
@@ -119,7 +120,7 @@ func ExportConfig(context *gin.Context) {
 
 func GetConfigInfo(context *gin.Context) {
 	configId := context.Param("configId")
-	result := system.GetConfigInfo(configId)
+	result := system.GetConfigInfo(context.Request.Context(), configId)
 	context.JSON(http.StatusOK, gin.H{
 		"msg":  "操作成功",
 		"code": http.StatusOK,
@@ -131,7 +132,7 @@ func GetConfigKey(context *gin.Context) {
 	configKey := context.Param("configKey")
 	value := cache.GetSysConfigCacheByKey(configKey)
 	if len(value) <= 0 {
-		var result = system.SelectConfig(system.SysConfig{ConfigKey: configKey})
+		var result = system.SelectConfig(context.Request.Context(), system.SysConfig{ConfigKey: configKey})
 		value = result.ConfigValue
 	}
 	context.JSON(http.StatusOK, gin.H{
@@ -147,11 +148,11 @@ func SaveConfig(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	user := system.FindUserById(userId)
+	user := system.FindUserById(context.Request.Context(), userId)
 	configParam.CreateBy = user.UserName
 	configParam.CreateTime = time.Now()
-	result := system.SaveConfig(configParam)
-	cache.RefreshSysConfigCache(configParam.ConfigKey)
+	result := system.SaveConfig(context.Request.Context(), configParam)
+	cache.RefreshSysConfigCache(context.Request.Context(), configParam.ConfigKey)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -162,11 +163,11 @@ func UploadConfig(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	user := system.FindUserById(userId)
+	user := system.FindUserById(context.Request.Context(), userId)
 	configParam.UpdateBy = user.UserName
 	configParam.UpdateTime = time.Now()
-	result := system.EditConfig(configParam)
-	cache.RefreshSysConfigCache(configParam.ConfigKey)
+	result := system.EditConfig(context.Request.Context(), configParam)
+	cache.RefreshSysConfigCache(context.Request.Context(), configParam.ConfigKey)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -178,14 +179,14 @@ func DetectConfig(context *gin.Context) {
 	var configKeys []string
 	for i := 0; i < len(ids); i++ {
 		id := ids[i]
-		var config = system.GetConfigInfo(id)
+		var config = system.GetConfigInfo(context.Request.Context(), id)
 		if "Y" == config.ConfigType {
 			context.JSON(http.StatusOK, R.ReturnFailMsg("内置参数"+config.ConfigKey+"不能删除 "))
 			return
 		}
 		configKeys = append(configKeys, config.ConfigKey)
 	}
-	result := system.DelConfig(configIds)
+	result := system.DelConfig(context.Request.Context(), configIds)
 	for _, key := range configKeys {
 		cache.DeleteSysConfigCache(key)
 	}
@@ -198,14 +199,14 @@ func RefreshCacheConfig(context *gin.Context) {
 		R.FailErr(context, err)
 		return
 	}
-	cache.InitSysConfigCache()
+	cache.InitSysConfigCache(context.Request.Context())
 	context.JSON(http.StatusOK, R.ReturnSuccess("操作成功"))
 }
 
-func SelectCaptchaEnabled() bool {
+func SelectCaptchaEnabled(ctx context.Context) bool {
 	var configValue = cache.GetSysConfigCacheByKey("sys.account.captchaEnabled")
 	if len(configValue) <= 0 {
-		configValue = system.SelectConfigByKey("sys.account.captchaEnabled")
+		configValue = system.SelectConfigByKey(ctx, "sys.account.captchaEnabled")
 	}
 	boolValue, err := strconv.ParseBool(configValue)
 	if err != nil {

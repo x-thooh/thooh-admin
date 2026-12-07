@@ -28,7 +28,7 @@ func GetRoutersHandler(context *gin.Context) {
 		return
 	}
 
-	menu := system.SelectMenuTreeByUserId(utils.GetInterfaceToStr(userId))
+	menu := system.SelectMenuTreeByUserId(context.Request.Context(), utils.GetInterfaceToStr(userId))
 	var data = system.BuildMenus(menu)
 	context.JSON(http.StatusOK, gin.H{
 		"msg":  "操作成功",
@@ -51,14 +51,14 @@ func ListMenu(context *gin.Context) {
 	}
 	userId, _ := context.Get("userId")
 	if system.IsAdminById(utils.GetInterfaceToStr(userId)) {
-		var result = system.SelectSysMenuList(param)
+		var result = system.SelectSysMenuList(context.Request.Context(), param)
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "操作成功",
 			"code": http.StatusOK,
 			"data": result,
 		})
 	} else {
-		var result = system.SelectSysMenuListByUserId(userId.(string), param)
+		var result = system.SelectSysMenuListByUserId(context.Request.Context(), userId.(string), param)
 		context.JSON(http.StatusOK, gin.H{
 			"msg":  "操作成功",
 			"code": http.StatusOK,
@@ -71,7 +71,7 @@ func GetMenuInfo(context *gin.Context) {
 	userId, _ := context.Get("userId")
 	println(userId)
 	var menuId = context.Param("menuId")
-	var date = system.FindMenuInfoById(menuId)
+	var date = system.FindMenuInfoById(context.Request.Context(), menuId)
 	context.JSON(http.StatusOK, gin.H{
 		"msg":  "操作成功",
 		"code": http.StatusOK,
@@ -91,7 +91,7 @@ func GetTreeSelect(context *gin.Context) {
 		return
 	}
 
-	menu := system.SelectMenuTree(utils.GetInterfaceToStr(userId), menuParm)
+	menu := system.SelectMenuTree(context.Request.Context(), utils.GetInterfaceToStr(userId), menuParm)
 	var result = system.BuildMenuTreeSelect(menu)
 
 	context.JSON(http.StatusOK, gin.H{
@@ -105,10 +105,10 @@ func TreeSelectByRole(context *gin.Context) {
 	userId, _ := context.Get("userId")
 	var roleId = context.Param("roleId")
 	var menuPerms system.SysMenu
-	menu := system.SelectMenuTree(utils.GetInterfaceToStr(userId), menuPerms)
+	menu := system.SelectMenuTree(context.Request.Context(), utils.GetInterfaceToStr(userId), menuPerms)
 	var result = system.BuildMenuTreeSelect(menu)
-	roles := system.FindRoleInfoById(roleId)
-	var checkedKeys = system.SelectMenuListByRoleId(roleId, roles.MenuCheckStrictly)
+	roles := system.FindRoleInfoById(context.Request.Context(), roleId)
+	var checkedKeys = system.SelectMenuListByRoleId(context.Request.Context(), roleId, roles.MenuCheckStrictly)
 	context.JSON(http.StatusOK, gin.H{
 		"msg":         "操作成功",
 		"code":        http.StatusOK,
@@ -124,9 +124,9 @@ func SaveMenu(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	user := system.FindUserById(userId)
+	user := system.FindUserById(context.Request.Context(), userId)
 	menuParm.CreateBy = user.UserName
-	result := system.AddMenu(menuParm)
+	result := system.AddMenu(context.Request.Context(), menuParm)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -137,14 +137,14 @@ func UploadMenu(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	user := system.FindUserById(userId)
+	user := system.FindUserById(context.Request.Context(), userId)
 	menuParm.UpdateBy = user.UserName
-	result := system.UpdateMenu(menuParm)
+	result := system.UpdateMenu(context.Request.Context(), menuParm)
 	context.JSON(http.StatusOK, result)
 }
 
 func DeleteMenu(context *gin.Context) {
 	var menuId = context.Param("menuId")
-	result := system.DeleteMenu(menuId)
+	result := system.DeleteMenu(context.Request.Context(), menuId)
 	context.JSON(http.StatusOK, result)
 }

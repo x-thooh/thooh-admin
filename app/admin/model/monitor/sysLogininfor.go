@@ -1,13 +1,14 @@
 package monitor
 
 import (
+	"context"
 	"time"
 
 	"github.com/x-thooh/thooh-admin/app/admin/model/system"
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
 	utils2 "github.com/x-thooh/thooh-admin/app/core/utils"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 
 	useragent "github.com/wenlng/go-user-agent"
 )
@@ -31,7 +32,7 @@ func (SysLogininfor) TableName() string {
 }
 
 // 分页查询
-func SelectLogininforList(params tools.SearchTableDataParam) ([]SysLogininfor, int64) {
+func SelectLogininforList(ctx context.Context, params tools.SearchTableDataParam) ([]SysLogininfor, int64) {
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
 	sysLogininfo := params.Other.(SysLogininfor)
@@ -46,7 +47,7 @@ func SelectLogininforList(params tools.SearchTableDataParam) ([]SysLogininfor, i
 	var endTime = params.Params.EndTime
 
 	var total int64
-	db := mysql.MysqlDb().Model(SysLogininfor{})
+	db := tenant.DB(ctx).Model(SysLogininfor{})
 
 	if ipaddr != "" {
 		db.Where("loip like ?", ipaddr+"%")
@@ -101,7 +102,7 @@ type ClientMeta struct {
 	UserAgent string
 }
 
-func LoginInfoAdd(meta ClientMeta, param system.LoginParam, message string, loginSucess bool) R.Result {
+func LoginInfoAdd(ctx context.Context, meta ClientMeta, param system.LoginParam, message string, loginSucess bool) R.Result {
 	var status = "0"
 	if loginSucess {
 		status = "0"
@@ -123,21 +124,21 @@ func LoginInfoAdd(meta ClientMeta, param system.LoginParam, message string, logi
 	if info.InfoId == 0 {
 		info.InfoId = int(utils2.NextIntId())
 	}
-	if err := mysql.MysqlDb().Model(SysLogininfor{}).Create(&info).First(&SysLogininfor{}).Error; err != nil {
+	if err := tenant.DB(ctx).Model(SysLogininfor{}).Create(&info).First(&SysLogininfor{}).Error; err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func DelectLoginlog(operIds []int) R.Result {
-	if err := mysql.MysqlDb().Model(&SysLogininfor{}).Delete("id in (?)", operIds).Error; err != nil {
+func DelectLoginlog(ctx context.Context, operIds []int) R.Result {
+	if err := tenant.DB(ctx).Model(&SysLogininfor{}).Delete("id in (?)", operIds).Error; err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func ClearLoginlog() R.Result {
-	if err := mysql.MysqlDb().Model(&SysLogininfor{}).Raw("truncate table mon_login_log").Find(SysLogininfor{}).Error; err != nil {
+func ClearLoginlog(ctx context.Context) R.Result {
+	if err := tenant.DB(ctx).Model(&SysLogininfor{}).Raw("truncate table mon_login_log").Find(SysLogininfor{}).Error; err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")

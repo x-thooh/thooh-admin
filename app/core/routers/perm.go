@@ -214,7 +214,7 @@ func permGate() gin.HandlerFunc {
 			ctx.Abort()
 			return
 		}
-		if !hasPerm(system.GetMenuPermission(system.SysUser{UserId: userId}), perm) {
+		if !hasPerm(system.GetMenuPermission(ctx.Request.Context(), system.SysUser{UserId: userId}), perm) {
 			ctx.JSON(http.StatusOK, R.ReturnFailMsg("没有权限执行该操作"))
 			ctx.Abort()
 			return

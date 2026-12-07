@@ -1,8 +1,9 @@
 package system
 
 import (
+	"context"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 )
 
 type SysRoleMenu struct {
@@ -16,18 +17,18 @@ func (SysRoleMenu) TableName() string {
 }
 
 // 删除角色与菜单关联
-func DeleteRoleMenu(roleIds string) {
+func DeleteRoleMenu(ctx context.Context, roleIds string) {
 	sql := "delete from sys_role_menu where rid in ( " + roleIds + " )"
-	err := mysql.MysqlDb().Exec(sql).Error
+	err := tenant.DB(ctx).Exec(sql).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 }
 
 // 通过角色ID删除角色和菜单关联
-func DeleteRoleMenuByRoleId(roleId string) {
+func DeleteRoleMenuByRoleId(ctx context.Context, roleId string) {
 	sql := "delete from sys_role_menu where rid = " + roleId
-	err := mysql.MysqlDb().Exec(sql).Error
+	err := tenant.DB(ctx).Exec(sql).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}

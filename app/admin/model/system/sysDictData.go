@@ -1,6 +1,7 @@
 package system
 
 import (
+	"context"
 	"github.com/x-thooh/thooh-admin/common/json/bitx"
 	"sort"
 	"time"
@@ -8,7 +9,7 @@ import (
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
 	"github.com/x-thooh/thooh-admin/app/core/utils"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 )
 
 // SysDictData model：数据库字段
@@ -46,14 +47,14 @@ func (SysDictData) TableName() string {
 	return "tool_dict_data"
 }
 
-func SelectDictDataByType(dictType string) []SysDictData {
+func SelectDictDataByType(ctx context.Context, dictType string) []SysDictData {
 	var dictData []SysDictData
-	mysql.MysqlDb().Raw("select * from tool_dict_data where avtag = 1 and dicid = ? order by ornum", dictType).Scan(&dictData)
+	tenant.DB(ctx).Raw("select * from tool_dict_data where avtag = 1 and dicid = ? order by ornum", dictType).Scan(&dictData)
 	return dictData
 }
 
 // 分页查询
-func SelectDictDataList(params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
+func SelectDictDataList(ctx context.Context, params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
 	sysDictData := params.Other.(SysDictData)
@@ -61,7 +62,7 @@ func SelectDictDataList(params tools.SearchTableDataParam, isPage bool) tools.Ta
 	var total int64
 	var rows []SysDictData
 
-	var db = mysql.MysqlDb().Model(&rows)
+	var db = tenant.DB(ctx).Model(&rows)
 
 	var dictLabel = sysDictData.DictLabel
 	if dictLabel != "" {
@@ -98,16 +99,16 @@ func SelectDictDataList(params tools.SearchTableDataParam, isPage bool) tools.Ta
 	}
 }
 
-func FindDictCodeById(dictCode string) SysDictData {
+func FindDictCodeById(ctx context.Context, dictCode string) SysDictData {
 	var dictData SysDictData
-	err := mysql.MysqlDb().Where("id = ?", dictCode).First(&dictData).Error
+	err := tenant.DB(ctx).Where("id = ?", dictCode).First(&dictData).Error
 	if err != nil {
 		panic(R.FailResult(err))
 	}
 	return dictData
 }
 
-func SaveDictData(dictDataParam SysDictData) R.Result {
+func SaveDictData(ctx context.Context, dictDataParam SysDictData) R.Result {
 	isDefault := dictDataParam.IsDefault
 	if isDefault == "" {
 		dictDataParam.IsDefault = "N"
@@ -115,26 +116,26 @@ func SaveDictData(dictDataParam SysDictData) R.Result {
 	if dictDataParam.DictCode == 0 {
 		dictDataParam.DictCode = int(utils.NextIntId())
 	}
-	err := mysql.MysqlDb().Model(&SysDictData{}).Create(&dictDataParam).Error
+	err := tenant.DB(ctx).Model(&SysDictData{}).Create(&dictDataParam).Error
 	if err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func EditDictData(dictDataParam SysDictData) R.Result {
-	err := mysql.MysqlDb().Updates(&dictDataParam).Error
+func EditDictData(ctx context.Context, dictDataParam SysDictData) R.Result {
+	err := tenant.DB(ctx).Updates(&dictDataParam).Error
 	if err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func DeleteDictData(dictCodes string) R.Result {
+func DeleteDictData(ctx context.Context, dictCodes string) R.Result {
 	var ids = utils.Split(dictCodes)
 
 	// 获取事务对象并保存
-	tx := mysql.MysqlDb().Begin()
+	tx := tenant.DB(ctx).Begin()
 	if tx.Error != nil {
 		return R.ReturnFailMsg(tx.Error.Error())
 	}

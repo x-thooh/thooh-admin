@@ -1,6 +1,7 @@
 package monitor
 
 import (
+	"context"
 	"github.com/gin-gonic/gin"
 	"github.com/x-thooh/thooh-admin/app/admin/model/monitor"
 	"github.com/x-thooh/thooh-admin/app/core/utils"
@@ -12,13 +13,13 @@ var (
 
 type serviceSysOperLog struct{}
 
-func (s serviceSysOperLog) AddSysOperLog(context *gin.Context, data string) {
+func (s serviceSysOperLog) AddSysOperLog(ctx context.Context, context *gin.Context, data string) {
 	var operLog = monitor.SysOperLog{
 		Title:      "错误日志",
 		JsonResult: string(data),
 		Status:     "0",
 	}
-	operLog.OperationLogAdd(monitor.RequestMeta{
+	operLog.OperationLogAdd(ctx, monitor.RequestMeta{
 		UserId: userIdOf(context),
 		Ip:     utils.GetRemoteClientIp(context.Request),
 		Method: context.Request.Method,

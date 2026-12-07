@@ -12,9 +12,9 @@
 没有带 tenant_id」——后者要解析 GORM 的链式调用，静态判不出；它由每个数据面 model 的
 `TenantId` 字段与登记表那条断言共同兜住。
 
-为什么现在只报 WARN：T-64 的交付是「让租户能被传进数据层」，不是「全部改完」。
-254 处一次性改完的树既不能合也不能丢，所以先以 WARN 上线做棘轮：数只许降。
-降到 0 的那天升 ERROR，并把这句删掉。
+2026-12-08：直调已清到 **0 处**（T-64 逐模块贯穿 ctx 之后），所以这条从 WARN 升 ERROR。
+升档留痕：T-64 落地期间它以 WARN 做棘轮，数从 254 处 / 38 个文件一路降下来；
+棘轮只往一个方向转，清干净之后就不能再出现新的直调。
 """
 
 import re
@@ -49,9 +49,9 @@ def run(ctx, findings):
                 continue
             total += hits
             files += 1
-            add(findings, "WARN", NAME, rel_to(root, path), 1, "TEN002",
+            add(findings, "ERROR", NAME, rel_to(root, path), 1, "TEN002",
                 f"{hits} 处直接调用 mysql.MysqlDb()：全局句柄拿不到租户，"
-                "应走 tenant.DB(ctx)；这一族降到 0 才升 ERROR")
+                "应走 tenant.DB(ctx)（平台资产表走 tenant.Platform()）")
     if total:
         ctx.setdefault("not_applicable", []).append(
             f"{NAME}:{files} 个文件、{total} 处直调全局句柄——「这一处的 SQL 带没带 tenant_id」"

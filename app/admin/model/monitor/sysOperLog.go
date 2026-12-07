@@ -1,6 +1,7 @@
 package monitor
 
 import (
+	"context"
 	"time"
 
 	"github.com/x-thooh/thooh-admin/app/admin/model/system"
@@ -8,7 +9,7 @@ import (
 	utils2 "github.com/x-thooh/thooh-admin/app/core/utils"
 	"github.com/x-thooh/thooh-admin/app/core/utils/R"
 	"github.com/x-thooh/thooh-admin/common/json/bitx"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 )
 
 // SysOperLog model：数据库字段
@@ -48,7 +49,7 @@ func (SysOperLog) TableName() string {
 	return "mon_oper_log"
 }
 
-func SelectOperLogList(params tools.SearchTableDataParam) tools.TableDataInfo {
+func SelectOperLogList(ctx context.Context, params tools.SearchTableDataParam) tools.TableDataInfo {
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
 	offset := (pageNum - 1) * pageSize
@@ -61,7 +62,7 @@ func SelectOperLogList(params tools.SearchTableDataParam) tools.TableDataInfo {
 	var endTime = params.Params.EndTime
 
 	var total int64
-	var db = mysql.MysqlDb().Model(&rows)
+	var db = tenant.DB(ctx).Model(&rows)
 
 	var title = sysOperLog.Title
 	if title != "" {
@@ -136,15 +137,15 @@ func SelectOperLogList(params tools.SearchTableDataParam) tools.TableDataInfo {
 	}
 }
 
-func DelectOperlog(operIds []int) R.Result {
-	if err := mysql.MysqlDb().Where("id in (?)", operIds).Delete(&SysOperLog{}).Error; err != nil {
+func DelectOperlog(ctx context.Context, operIds []int) R.Result {
+	if err := tenant.DB(ctx).Where("id in (?)", operIds).Delete(&SysOperLog{}).Error; err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
 }
 
-func ClearOperlog() R.Result {
-	if err := mysql.MysqlDb().Exec("truncate table mon_oper_log").Error; err != nil {
+func ClearOperlog(ctx context.Context) R.Result {
+	if err := tenant.DB(ctx).Exec("truncate table mon_oper_log").Error; err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")
@@ -159,10 +160,10 @@ type RequestMeta struct {
 	Path   string
 }
 
-func (param *SysOperLog) OperationLogAdd(meta RequestMeta) R.Result {
+func (param *SysOperLog) OperationLogAdd(ctx context.Context, meta RequestMeta) R.Result {
 	if meta.UserId != nil {
-		sysUser := system.FindUserById(meta.UserId)
-		dept := system.GetDeptInfo(sysUser.DeptId)
+		sysUser := system.FindUserById(ctx, meta.UserId)
+		dept := system.GetDeptInfo(ctx, sysUser.DeptId)
 		param.OperName = sysUser.UserName
 		param.DeptName = dept.DeptName
 		param.OperatorType = "1"
@@ -194,7 +195,7 @@ func (param *SysOperLog) OperationLogAdd(meta RequestMeta) R.Result {
 	if param.OperId == 0 {
 		param.OperId = int(utils2.NextIntId())
 	}
-	if err := mysql.MysqlDb().Model(&SysOperLog{}).Create(&param).Error; err != nil {
+	if err := tenant.DB(ctx).Model(&SysOperLog{}).Create(&param).Error; err != nil {
 		return R.FailResult(err)
 	}
 	return R.ReturnSuccess("操作成功")

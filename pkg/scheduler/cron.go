@@ -1,10 +1,13 @@
 package scheduler
 
 import (
+	"context"
+
 	"github.com/x-thooh/thooh-admin/app/admin/model/monitor"
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
 	"github.com/x-thooh/thooh-admin/app/admin/service/tesk"
 	"github.com/x-thooh/thooh-admin/app/core/utils"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 
 	"github.com/robfig/cron"
 	"github.com/sirupsen/logrus"
@@ -44,7 +47,10 @@ func openMethod() {
 
 func RunSqlCron() {
 
-	taskList, _ := monitor.SelectJobList(tools.SearchTableDataParam{
+	// 定时任务跑在请求之外，身份是系统租户（D-40）：查询不带租户限定，
+	// 越权面由此收敛成一个可枚举的入口。
+	sysCtx := tenant.WithContext(context.Background(), tenant.System)
+	taskList, _ := monitor.SelectJobList(sysCtx, tools.SearchTableDataParam{
 		Other: monitor.SysJob{},
 	}, false)
 	if len(taskList) == 0 {

@@ -38,7 +38,7 @@ func ListDict(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	result := system.SelectDictDataList(param, false)
+	result := system.SelectDictDataList(context.Request.Context(), param, false)
 	context.JSON(http.StatusOK, gin.H{
 		"msg":   "操作成功",
 		"code":  http.StatusOK,
@@ -63,7 +63,7 @@ func ExportDict(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	result := system.SelectDictDataList(param, false)
+	result := system.SelectDictDataList(context.Request.Context(), param, false)
 	var list = result.Rows.([]system.SysDictData)
 	//定义首行标题
 	dataKey := make([]map[string]string, 0)
@@ -146,7 +146,7 @@ func ExportDict(context *gin.Context) {
 
 func GetDictCode(context *gin.Context) {
 	dictCode := context.Param("dictCode")
-	result := system.FindDictCodeById(dictCode)
+	result := system.FindDictCodeById(context.Request.Context(), dictCode)
 	context.JSON(http.StatusOK, gin.H{
 		"msg":  "操作成功",
 		"code": http.StatusOK,
@@ -158,7 +158,7 @@ func GetDictDataByDictType(context *gin.Context) {
 	dictType := context.Param("dictType")
 	result := cache.GetDictDataCacheByType(dictType)
 	if result == nil {
-		result = system.SelectDictDataByType(dictType)
+		result = system.SelectDictDataByType(context.Request.Context(), dictType)
 	}
 	if result == nil {
 		// WHY: nil 切片会被序列化成 JSON null，前端的字典转换器 (app.js 的 responseConverter)
@@ -179,12 +179,12 @@ func SaveDictData(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	user := system.FindUserById(userId)
+	user := system.FindUserById(context.Request.Context(), userId)
 	dictDataParam.CreateBy = user.UserName
 	dictDataParam.CreateTime = time.Now()
 	dictDataParam.UpdateTime = time.Now()
-	result := system.SaveDictData(dictDataParam)
-	cache.RefreshDictDataCache(dictDataParam.DictType)
+	result := system.SaveDictData(context.Request.Context(), dictDataParam)
+	cache.RefreshDictDataCache(context.Request.Context(), dictDataParam.DictType)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -195,11 +195,11 @@ func UpdateDictData(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	user := system.FindUserById(userId)
+	user := system.FindUserById(context.Request.Context(), userId)
 	dictDataParam.UpdateBy = user.UserName
 	dictDataParam.UpdateTime = time.Now()
-	result := system.EditDictData(dictDataParam)
-	cache.RefreshDictDataCache(dictDataParam.DictType)
+	result := system.EditDictData(context.Request.Context(), dictDataParam)
+	cache.RefreshDictDataCache(context.Request.Context(), dictDataParam.DictType)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -207,13 +207,13 @@ func DeleteDictData(context *gin.Context) {
 	var dictCodes = context.Param("dictCodes")
 	var dictTypes []string
 	for _, dictCode := range utils.SplitStr(dictCodes) {
-		oneRow := system.FindDictCodeById(dictCode)
+		oneRow := system.FindDictCodeById(context.Request.Context(), dictCode)
 		dictTypes = append(dictTypes, oneRow.DictType)
 	}
-	result := system.DeleteDictData(dictCodes)
+	result := system.DeleteDictData(context.Request.Context(), dictCodes)
 	//刷新缓存
 	for _, dictType := range dictTypes {
-		cache.RefreshDictDataCache(dictType)
+		cache.RefreshDictDataCache(context.Request.Context(), dictType)
 	}
 	context.JSON(http.StatusOK, result)
 }
@@ -243,7 +243,7 @@ func ListDictType(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	var result = system.SelectSysDictTypeList(param, true)
+	var result = system.SelectSysDictTypeList(context.Request.Context(), param, true)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -272,7 +272,7 @@ func ExportType(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	var result = system.SelectSysDictTypeList(param, false)
+	var result = system.SelectSysDictTypeList(context.Request.Context(), param, false)
 
 	var list = result.Rows.([]system.SysDictType)
 	//定义首行标题
@@ -327,7 +327,7 @@ func ExportType(context *gin.Context) {
 
 func GetTypeDict(context *gin.Context) {
 	dictId := context.Param("dictId")
-	result := system.FindTypeDictById(dictId)
+	result := system.FindTypeDictById(context.Request.Context(), dictId)
 	context.JSON(http.StatusOK, gin.H{
 		"msg":  "操作成功",
 		"code": http.StatusOK,
@@ -341,8 +341,8 @@ func SaveType(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	result := system.SaveType(dictTypeParam)
-	cache.RefreshDictDataCache(dictTypeParam.DictType)
+	result := system.SaveType(context.Request.Context(), dictTypeParam)
+	cache.RefreshDictDataCache(context.Request.Context(), dictTypeParam.DictType)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -352,8 +352,8 @@ func UpdateType(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	result := system.UpdateType(dictTypeParam)
-	cache.RefreshDictDataCache(dictTypeParam.DictType)
+	result := system.UpdateType(context.Request.Context(), dictTypeParam)
+	cache.RefreshDictDataCache(context.Request.Context(), dictTypeParam.DictType)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -361,10 +361,10 @@ func DeleteDataType(context *gin.Context) {
 	dictIds := context.Param("dictIds")
 	var dictTypes []string
 	for _, dictId := range utils.SplitStr(dictIds) {
-		dictById := system.FindTypeDictById(dictId)
+		dictById := system.FindTypeDictById(context.Request.Context(), dictId)
 		dictTypes = append(dictTypes, dictById.DictType)
 	}
-	result := system.DeleteDataType(dictIds)
+	result := system.DeleteDataType(context.Request.Context(), dictIds)
 	for _, dictType := range dictTypes {
 		cache.DeleteDictDataCache(dictType)
 	}
@@ -379,11 +379,11 @@ func RefreshCache(context *gin.Context) {
 		return
 	}
 	/*重新赋值初始化参数*/
-	cache.InitDictCache()
+	cache.InitDictCache(context.Request.Context())
 	context.JSON(http.StatusOK, R.ReturnSuccess("操作成功"))
 }
 
 func GetOptionSelect(context *gin.Context) {
-	result := system.GetOptionSelect()
+	result := system.GetOptionSelect(context.Request.Context())
 	context.JSON(http.StatusOK, result)
 }

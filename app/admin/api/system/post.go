@@ -36,7 +36,7 @@ func ListPost(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	var result = system.SelectSysPostList(param, true)
+	var result = system.SelectSysPostList(context.Request.Context(), param, true)
 	context.JSON(http.StatusOK, result)
 }
 func ExportPost(context *gin.Context) {
@@ -63,7 +63,7 @@ func ExportPost(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	var result = system.SelectSysPostList(param, false)
+	var result = system.SelectSysPostList(context.Request.Context(), param, false)
 	var list = result.Rows.([]system.SysPost)
 	//定义首行标题
 	dataKey := make([]map[string]string, 0)
@@ -122,7 +122,7 @@ func ExportPost(context *gin.Context) {
 }
 func GetPostInfo(context *gin.Context) {
 	var postId = context.Param("postId")
-	result := system.FindPostInfoById(postId)
+	result := system.FindPostInfoById(context.Request.Context(), postId)
 	context.JSON(http.StatusOK, R.ReturnSuccess(result))
 }
 
@@ -133,10 +133,10 @@ func SavePost(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	user := system.FindUserById(userId)
+	user := system.FindUserById(context.Request.Context(), userId)
 	postParam.CreateBy = user.UserName
 	postParam.CreateTime = time.Now()
-	result := system.SavePost(postParam)
+	result := system.SavePost(context.Request.Context(), postParam)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -147,21 +147,21 @@ func UploadPost(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	user := system.FindUserById(userId)
+	user := system.FindUserById(context.Request.Context(), userId)
 	postParam.UpdateBy = user.UserName
 	postParam.UpdateTime = time.Now()
-	result := system.EditPost(postParam)
+	result := system.EditPost(context.Request.Context(), postParam)
 	context.JSON(http.StatusOK, result)
 }
 
 func DeletePost(context *gin.Context) {
 	var postIds = context.Param("postIds")
-	result := system.DeletePost(postIds)
+	result := system.DeletePost(context.Request.Context(), postIds)
 	context.JSON(http.StatusOK, result)
 }
 
 func GetPostOptionSelect(context *gin.Context) {
 	var param = tools.SearchTableDataParam{}
-	var result = system.SelectSysPostList(param, false)
+	var result = system.SelectSysPostList(context.Request.Context(), param, false)
 	context.JSON(http.StatusOK, result.Rows)
 }

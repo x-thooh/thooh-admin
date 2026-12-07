@@ -1,8 +1,9 @@
 package system
 
 import (
+	"context"
 	"github.com/x-thooh/thooh-admin/app/admin/model/tools"
-	"github.com/x-thooh/thooh-admin/pkg/mysql"
+	"github.com/x-thooh/thooh-admin/pkg/tenant"
 )
 
 // SysUserRole model：数据库字段
@@ -22,7 +23,7 @@ type SysUserRolesParam struct {
 }
 
 // 分页查询
-func SelectSysUserRoleList(params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
+func SelectSysUserRoleList(ctx context.Context, params tools.SearchTableDataParam, isPage bool) tools.TableDataInfo {
 	var pageNum = params.PageNum
 	var pageSize = params.PageSize
 	sysUserRole := params.Other.(SysUserRole)
@@ -31,7 +32,7 @@ func SelectSysUserRoleList(params tools.SearchTableDataParam, isPage bool) tools
 	var total int64
 	var rows []SysUserRole
 
-	var db = mysql.MysqlDb().Model(&SysUserRole{}).
+	var db = tenant.DB(ctx).Model(&SysUserRole{}).
 		Joins("left join sys_org d on d.id = id").
 		Select("*, d.name")
 

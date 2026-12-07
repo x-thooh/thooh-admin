@@ -35,13 +35,13 @@ func ListNotice(context *gin.Context) {
 			EndTime:   endTime,
 		},
 	}
-	var result = system.SelectSysNoticeList(param, true)
+	var result = system.SelectSysNoticeList(context.Request.Context(), param, true)
 	context.JSON(http.StatusOK, result)
 }
 
 func GetNotice(context *gin.Context) {
 	var noticeId = context.Param("noticeId")
-	result := system.FindNoticeInfoById(noticeId)
+	result := system.FindNoticeInfoById(context.Request.Context(), noticeId)
 	context.JSON(http.StatusOK, R.ReturnSuccess(result))
 }
 
@@ -52,10 +52,10 @@ func SaveNotice(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	user := system.FindUserById(userId)
+	user := system.FindUserById(context.Request.Context(), userId)
 	noticeParam.CreateBy = user.UserName
 	noticeParam.CreateTime = time.Now()
-	result := system.SaveNotice(noticeParam)
+	result := system.SaveNotice(context.Request.Context(), noticeParam)
 	context.JSON(http.StatusOK, result)
 }
 
@@ -66,15 +66,15 @@ func UploadNotice(context *gin.Context) {
 		context.JSON(http.StatusOK, R.ReturnFailMsg("参数不能为空"))
 		return
 	}
-	user := system.FindUserById(userId)
+	user := system.FindUserById(context.Request.Context(), userId)
 	noticeParam.UpdateBy = user.UserName
 	noticeParam.UpdateTime = time.Now()
-	result := system.UploadNotice(noticeParam)
+	result := system.UploadNotice(context.Request.Context(), noticeParam)
 	context.JSON(http.StatusOK, result)
 }
 
 func DeleteNotice(context *gin.Context) {
 	var noticeIds = context.Param("noticeIds")
-	result := system.DeleteNotice(noticeIds)
+	result := system.DeleteNotice(context.Request.Context(), noticeIds)
 	context.JSON(http.StatusOK, result)
 }
