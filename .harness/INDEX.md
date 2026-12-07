@@ -5,11 +5,10 @@
 
 ## 下一步（看板）
 
-- 看板更新于 2026-12-05，共 69 条：open 11、doing 1、blocked 1、done 56
+- 看板更新于 2026-12-05，共 69 条：open 11、blocked 1、done 57
 - 高优先级未完成（逐条点名，不写概括句）：
   - `T-57` SaaS P2：schema/db 两策略 + 按租户迁移——卡在：T-56
   - `T-58` SaaS P3：插件基座（manifest + 注册表 + 租户级开关）——卡在：T-56
-  - `T-66` SaaS P1d：row 策略的索引基线——按查询形状补复合索引
   - `T-68` 平台运营身份独立：ctl_platform_user 与 IsAdmin 拆分——卡在：T-56
   - `T-69` 定时任务基座：panic 隔离、失败可见、并发字段不造假
 - `T-9` main.go 里 r.Static() 挂载的 ./static/images 目录不存在：blocked，等 使用者回答：静态资源是否入库

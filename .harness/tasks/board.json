@@ -706,13 +706,13 @@
     {
       "id": "T-66",
       "title": "SaaS P1d：row 策略的索引基线——按查询形状补复合索引",
-      "status": "doing",
+      "status": "done",
       "priority": "high",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "",
-      "detail": "为什么单独一段：`grep -cE \"^\\s+(UNIQUE )?KEY \" thooh-go.sql` = 2，全库只有 `uk_method_path` 与 `idx_apiid`，其余 41 张表零二级索引。加上 `WHERE tenant_id = ?` 之后每条查询都是全表扫，并发一上来就是全站慢查询。停机条件：登记表上的 `(tenant_id, …)` 索引存在，关键查询的 EXPLAIN 不再出现全表扫。按真实查询形状定，不是每表无脑加一列：`(tenant_id, id)`、`(tenant_id, username)`、`(tenant_id, crtim)`。DDL 走手写 up/down（照 `cmd/migrate/sql/20261204_sys_api_rule.*.sql` 的形状），跑前备份。",
-      "evidence": "",
+      "detail": "为什么单独一段：`grep -cE \"^\\s+(UNIQUE )?KEY \" thooh-go.sql` = 2，全库只有 `uk_method_path` 与 `idx_apiid`，其余 41 张表零二级索引。加上 `WHERE tenant_id = ?` 之后每条查询都是全表扫，并发一上来就是全站慢查询。停机条件：登记表上的 `(tenant_id, …)` 索引存在，关键查询的 EXPLAIN 不再出现全表扫。按真实查询形状定，不是每表无脑加一列：`(tenant_id, id)`、`(tenant_id, username)`、`(tenant_id, crtim)`。DDL 走手写 up/down（照 `cmd/migrate/sql/20261204_sys_api_rule.*.sql` 的形状），跑前备份。 ——已落地（2026-12-08）：23 张租户表各一条 idx_tenant，按查询形状补用户名/手机/邮箱/dicid/父 id 复合索引共 41 条；up/down 成对且可逆（41→0→41）。真库 EXPLAIN 三条全是 ref、命中 idx_tenant*。日志三表的时间列叫 lotim/cotim/sttim 不是 crtim，第一版索引被 ERROR 1072 打回，只留 base 索引，时间复合索引等真实慢查询再按形状定。另：scope 拆成 tenant（数据面）与 identity（身份）两域，tenant.py 涨到 311 行被 BUDGET001 拦下，按域拆而非调大额度。",
+      "evidence": "path:.harness/deliverables/gates/20261207T191500Z-tenant-index.md",
       "worktree": "T-66"
     },
     {
