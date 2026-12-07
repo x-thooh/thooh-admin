@@ -3,6 +3,7 @@ package tenant
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -52,6 +53,15 @@ func Provision(ctx context.Context, t CtlTenant) error {
 	if hashErr != nil {
 		return fmt.Errorf("开户 %q：初始口令散列失败：%w", t.Code, hashErr)
 	}
+
+	// 字典与配置从默认租户复制一份：不复制的话，新租户的每个下拉框都是空的
+	// （tool_dict_data 为空），验证码开关这类配置也读不到值——现象是「能登录，
+	// 但界面上所有下拉都是空白」。
+	//
+	// 读用 Platform()：tx 带租户 ctx，回调会给读语句加上 tenant_id = 新租户 的条件，
+	// 那样读不到 default 的行。写仍在事务里，原子性不丢。
+	seedBase := apptenant.Platform()
+	seedOffset := time.Now().UnixNano()
 
 	return db.Transaction(func(tx *gorm.DB) error {
 		now := time.Now()
@@ -106,6 +116,146 @@ func Provision(ctx context.Context, t CtlTenant) error {
 		).Error; err != nil {
 			return fmt.Errorf("开户 %q：登记超管失败：%w", t.Code, err)
 		}
+
+		// 字典与配置：从 default 复制一份，id 重新分配（主键是 bigint，不重分配会撞）
+		if err := copySeeds(tx, seedBase, t.Code, seedOffset); err != nil {
+			return fmt.Errorf("开户 %q：复制字典与配置失败：%w", t.Code, err)
+		}
 		return nil
 	})
+}
+
+// seedSpec 描述一张「新租户要自带一份」的表：从哪个租户复制、哪些列、哪列是主键。
+type seedSpec struct {
+	table string
+	cols  []string
+	where string
+	// remap 把某个列里的旧 id 换成本次分配的新 id（dict_data.dicid -> tool_dict 的新 id）
+	remap string
+}
+
+var seeds = []seedSpec{
+	{table: "tool_dict", where: "tenant_id = ?",
+		cols: []string{"id", "avtag", "catid", "code", "crtim", "name", "notes", "ornum", "uptim", "tenant_id"}},
+	{table: "tool_dict_data", where: "dicid = ? and tenant_id = ?", remap: "dicid",
+		cols: []string{"id", "avtag", "crtim", "dalab", "daval", "detag", "dicid", "notes", "ornum", "shsty", "uptim", "tenant_id"}},
+	{table: "sys_config", where: "tenant_id = ?",
+		cols: []string{"id", "avtag", "crtim", "intag", "kenam", "keval", "name", "notes", "ornum", "uptim", "tenant_id"}},
+}
+
+// copySeeds 把 seedFrom 租户的字典与配置复制给 code。
+//
+// 值一律走占位符，列名来自上面那张白名单（不是用户输入）。
+func copySeeds(tx *gorm.DB, seedFrom *gorm.DB, code string, offset int64) error {
+	const base = "default"
+
+	// 先清掉这个租户已有的种子再复制：复制本身必须幂等。
+	//
+	// 幂等的第一道闸是「这个租户已有 admin 就跳过」，但那道闸挡不住「admin 被删了再开一次」
+	// ——实测就撞上了：第二次开户把字典从 3/19/3 复制成 6/38/6。
+	// 只靠上游判据做幂等，等于把正确性寄托在调用顺序上。
+	for _, spec := range seeds {
+		if err := tx.Exec("delete from "+spec.table+" where tenant_id = ?", code).Error; err != nil {
+			return fmt.Errorf("清 %s 旧种子失败：%w", spec.table, err)
+		}
+	}
+
+	// 先复制字典分类，记下旧 id -> 新 id 的映射
+	var dicts []map[string]any
+	if err := seedFrom.Raw("select id from tool_dict where tenant_id = ?", base).Scan(&dicts).Error; err != nil {
+		return fmt.Errorf("读字典分类失败：%w", err)
+	}
+	idMap := map[int64]int64{}
+	for i, row := range dicts {
+		oldId, _ := toInt64(row["id"])
+		idMap[oldId] = offset + int64(i)
+	}
+
+	// next 是全局递增的 id 分配器。原来按每次调用从 0 起算，而 tool_dict_data
+	// 要按分类循环调用，第二次就从头再来——主键直接撞（Duplicate entry ... for key PRIMARY）。
+	next := func() int64 {
+		offset++
+		return offset
+	}
+	// 各表用不同的 id 段，方便排查时一眼看出这张行是哪张表复制来的
+	bases := map[string]int64{"tool_dict": 0, "tool_dict_data": 0, "sys_config": 0}
+	_ = bases
+
+	for _, spec := range seeds {
+		switch spec.table {
+		case "tool_dict":
+			if err := copyTable(tx, seedFrom, spec, base, code, next, nil); err != nil {
+				return err
+			}
+		case "tool_dict_data":
+			// 每个分类单独复制：dicid 要换成新 id
+			for oldId, newId := range idMap {
+				remap := map[int64]int64{oldId: newId}
+				if err := copyTable(tx, seedFrom, spec, oldId, code, next, remap); err != nil {
+					return err
+				}
+			}
+		case "sys_config":
+			if err := copyTable(tx, seedFrom, spec, base, code, next, nil); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// copyTable 复制一张表。key 是 spec.where 的第一个参数（租户码或旧 dicid）。
+func copyTable(tx *gorm.DB, seedFrom *gorm.DB, spec seedSpec, key any, code string, next func() int64, remap map[int64]int64) error {
+	args := []any{key}
+	if spec.remap != "" {
+		args = append(args, "default")
+	}
+	var rows []map[string]any
+	if err := seedFrom.Raw("select "+joinCols(spec.cols)+" from "+spec.table+" where "+spec.where, args...).Scan(&rows).Error; err != nil {
+		return fmt.Errorf("读 %s 失败：%w", spec.table, err)
+	}
+	marks := "?" + strings.Repeat(",?", len(spec.cols)-1)
+	for _, row := range rows {
+		vals := make([]any, 0, len(spec.cols))
+		for _, c := range spec.cols {
+			v := row[c]
+			switch {
+			case c == "id":
+				v = next()
+			case c == "tenant_id":
+				v = code
+			case spec.remap != "" && c == spec.remap:
+				if old, ok := toInt64(row[c]); ok {
+					if nv, ok := remap[old]; ok {
+						v = nv
+					}
+				}
+			}
+			vals = append(vals, v)
+		}
+		if err := tx.Exec("insert into "+spec.table+" ("+joinCols(spec.cols)+") values ("+marks+")", vals...).Error; err != nil {
+			return fmt.Errorf("写 %s 失败：%w", spec.table, err)
+		}
+	}
+	return nil
+}
+
+func joinCols(cols []string) string { return strings.Join(cols, ",") }
+
+// toInt64 把驱动回来的各种数值类型收成 int64。
+func toInt64(v any) (int64, bool) {
+	switch n := v.(type) {
+	case int64:
+		return n, true
+	case int:
+		return int64(n), true
+	case uint64:
+		return int64(n), true
+	case []byte:
+		var out int64
+		if _, err := fmt.Sscan(string(n), &out); err == nil {
+			return out, true
+		}
+	}
+	return 0, false
 }

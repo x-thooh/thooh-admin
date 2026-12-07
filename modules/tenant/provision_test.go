@@ -2,6 +2,7 @@ package tenant
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	utils2 "github.com/x-thooh/thooh-admin/app/core/utils"
@@ -24,6 +25,9 @@ func TestProvisionCreatesUsableTenant(t *testing.T) {
 			"delete from sys_actor where tenant_id = 'p56'",
 			"delete from sys_post where tenant_id = 'p56'",
 			"delete from sys_org where tenant_id = 'p56'",
+			"delete from tool_dict_data where tenant_id = 'p56'",
+			"delete from tool_dict where tenant_id = 'p56'",
+			"delete from sys_config where tenant_id = 'p56'",
 			"delete from ctl_tenant where code = 'p56'",
 		} {
 			_ = base.Exec(q).Error
@@ -67,6 +71,21 @@ func TestProvisionCreatesUsableTenant(t *testing.T) {
 	}
 	if owner != "u-p56" {
 		t.Errorf("ctl_tenant.owner_id 是 %q，期望 u-p56：开户没登记超管", owner)
+	}
+
+	// 字典与配置要跟着开户走：不复制的话新租户每个下拉都是空的（tool_dict_data 空），
+	// 验证码开关这类配置也读不到值——现象是「能登录，但界面上所有下拉都是空白」。
+	for _, c := range []struct{ what, sql string }{
+		{"字典分类", "select count(*) from tool_dict where tenant_id = 'p56'"},
+		{"字典数据", "select count(*) from tool_dict_data where tenant_id = 'p56'"},
+		{"配置", "select count(*) from sys_config where tenant_id = 'p56'"},
+	} {
+		var got, want int64
+		_ = base.Raw(c.sql).Scan(&got).Error
+		_ = base.Raw(strings.Replace(c.sql, "'p56'", "'default'", 1)).Scan(&want).Error
+		if got != want || want == 0 {
+			t.Errorf("%s：新租户 %d 行、默认租户 %d 行——开户没把种子复制过去", c.what, got, want)
+		}
 	}
 
 	// 超管必须能真的登进来：开户建了用户却没有口令散列的话，

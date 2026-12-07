@@ -26,6 +26,9 @@ func TestProvisionedAdminCanLogInAndOwn(t *testing.T) {
 			"delete from sys_actor where tenant_id = 'loop'",
 			"delete from sys_post where tenant_id = 'loop'",
 			"delete from sys_org where tenant_id = 'loop'",
+			"delete from tool_dict_data where tenant_id = 'loop'",
+			"delete from tool_dict where tenant_id = 'loop'",
+			"delete from sys_config where tenant_id = 'loop'",
 			"delete from ctl_tenant where code = 'loop'",
 		} {
 			_ = apptenant.Platform().Exec(q).Error

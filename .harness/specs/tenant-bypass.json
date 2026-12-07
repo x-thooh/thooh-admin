@@ -54,6 +54,12 @@
       "reason": "配额与用量都在控制面：limits_json 读 ctl_tenant、用量写 ctl_usage、插件数读 ctl_tenant_plugin。这三张表都没有 tenant_id（它们以 tenant_code 为维度），按租户限定等于查不到。用户数那一条走的是租户句柄。",
       "owner": "thooh",
       "review": "2027-06-30"
+    },
+    {
+      "path": "modules/tenant/provision.go",
+      "reason": "开户要把默认租户的字典与配置复制给新租户，读的那一侧必须不受新租户 ctx 限制——tx 带租户 ctx 时回调会给读语句加 tenant_id=新租户，那样读不到 default 的行。写仍在事务里，原子性不丢。",
+      "owner": "thooh",
+      "review": "2027-06-30"
     }
   ]
 }
