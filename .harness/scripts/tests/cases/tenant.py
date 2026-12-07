@@ -61,6 +61,42 @@ DUMP_WITH_INDEX = """CREATE TABLE `sys_user`  (
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4;
 """
 
+# 正对照要满足同域**所有**断言。TEN007 看 quota.go 的四个读取方，
+# 少了它，正对照会被另一条断言打红——那不是断言坏了，是样本不够完整。
+QUOTA_OK = """package tenant
+
+func usage() map[string]int64 {
+	out := map[string]int64{}
+	out[QuotaUsers] = 1
+	out[QuotaStorage] = 2
+	out[QuotaQPS] = 3
+	out[QuotaPlugins] = 4
+	return out
+}
+"""
+USAGE_TABLE = "CREATE TABLE `ctl_usage`  (\n  `id` bigint NOT NULL\n) ENGINE = InnoDB;\n"
+
+QUOTA_MISSING_READER = """package tenant
+
+func usage() map[string]int64 {
+	out := map[string]int64{}
+	out[QuotaUsers] = 1
+	return out
+}
+"""
+
+QUOTA_ALL_READERS = """package tenant
+
+func usage() map[string]int64 {
+	out := map[string]int64{}
+	out[QuotaUsers] = 1
+	out[QuotaStorage] = 2
+	out[QuotaQPS] = 3
+	out[QuotaPlugins] = 4
+	return out
+}
+"""
+
 USAGE_DELETE = """package tenant
 
 func purge(db any) {
@@ -121,11 +157,15 @@ def cases():
          bool(codes_for({
              ".harness/specs/tenant-tables.json": REG_MISSING,
              "modules/sys/user/model.go": MODEL_WITH_TENANT,
+             "modules/tenant/quota.go": QUOTA_OK,
+             "thooh-go.sql": USAGE_TABLE,
          }))),
         ("TEN00b", "正对照：平台资产表不要求 tenant_id",
          bool(codes_for({
              ".harness/specs/tenant-tables.json": REG_PLATFORM,
              "modules/sys/user/model.go": MODEL_NO_TENANT,
+             "modules/tenant/quota.go": QUOTA_OK,
+             "thooh-go.sql": USAGE_TABLE,
          }))),
         ("TEN011", "租户表有列但没有 tenant_id 打头的索引",
          "TEN011" in codes_for({
@@ -137,12 +177,17 @@ def cases():
          bool(codes_for({
              ".harness/specs/tenant-tables.json": REG_MISSING,
              "modules/sys/user/model.go": MODEL_WITH_TENANT,
-             "thooh-go.sql": DUMP_WITH_INDEX,
+             "modules/tenant/quota.go": QUOTA_OK,
+             "thooh-go.sql": DUMP_WITH_INDEX + USAGE_TABLE,
          }))),
         ("TEN012", "对 ctl_usage 发 DELETE：改历史",
          "TEN012" in codes_for({"modules/tenant/q.go": USAGE_DELETE})),
         ("TEN00j", "正对照：只 INSERT 用量",
-         bool(codes_for({"modules/tenant/q.go": USAGE_INSERT}))),
+         bool(codes_for({
+             "modules/tenant/q.go": USAGE_INSERT,
+             "modules/tenant/quota.go": QUOTA_OK,
+             "thooh-go.sql": USAGE_TABLE,
+         }))),
         ("TEN004", "tenant_id 列宽与 MaxLen 不一致",
          "TEN004" in codes_for({
              ".harness/specs/tenant-tables.json": REG_MISSING,
@@ -153,12 +198,25 @@ def cases():
          bool(codes_for({
              ".harness/specs/tenant-tables.json": REG_MISSING,
              "modules/sys/user/model.go": MODEL_WITH_TENANT,
-             "thooh-go.sql": DUMP_WITH_INDEX,
+             "modules/tenant/quota.go": QUOTA_OK,
+             "thooh-go.sql": DUMP_WITH_INDEX + USAGE_TABLE,
+         }))),
+        ("TEN007", "限额只声明不读取：配了也不生效",
+         "TEN007" in codes_for({
+             "modules/tenant/quota.go": QUOTA_MISSING_READER,
+             "thooh-go.sql": "CREATE TABLE `ctl_usage`  (\n  `id` bigint NOT NULL\n) ENGINE = InnoDB;\n",
+         })),
+        ("TEN00l", "正对照：四个限额都有读取方",
+         bool(codes_for({
+             "modules/tenant/quota.go": QUOTA_ALL_READERS,
+             "thooh-go.sql": "CREATE TABLE `ctl_usage`  (\n  `id` bigint NOT NULL\n) ENGINE = InnoDB;\n",
          }))),
         ("TEN002", "直调全局句柄",
          "TEN002" in codes_for({"app/admin/api/x.go": BAD})),
         ("TEN00n", "正对照：走 tenant.DB(ctx) 的代码不报",
-         bool(codes_for({"app/admin/api/x.go": GOOD}))),
+         bool(codes_for({"app/admin/api/x.go": GOOD, "modules/tenant/quota.go": QUOTA_OK,
+                         "thooh-go.sql": USAGE_TABLE}))),
         ("TEN00m", "正对照：测试文件里的直调不报（不算棘轮）",
-         bool(codes_for({"app/admin/api/x_test.go": TEST_FILE}))),
+         bool(codes_for({"app/admin/api/x_test.go": TEST_FILE, "modules/tenant/quota.go": QUOTA_OK,
+                         "thooh-go.sql": USAGE_TABLE}))),
     ]

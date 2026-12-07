@@ -5,6 +5,8 @@
   TEN002  `app/` 与 `modules/` 下直接调用 `mysql.MysqlDb()`：全局句柄拿不到租户
   TEN004  租户表的 `tenant_id` 列宽必须与 `pkg/tenant.MaxLen` 一致：
           窄了会在写入时被截断，而截断的表现是「写入成功、查不出来」
+  TEN007  四个限额（用户数 / 存储 / QPS / 插件数）必须各有读取方：只声明不读取的限额
+          等于「配了也不生效」，而它在配置界面上看起来完全正常
   TEN012  `ctl_usage` 只许追加：任何针对它的 UPDATE / DELETE 都是「改历史」，
           而用量账对不上时没人说得清哪一条是对的。写错了只能再追加一条冲正
   TEN011  登记的租户表必须有一条以 `tenant_id` 打头的索引：回调会给每条查询加
@@ -22,7 +24,7 @@ from .common import add, go_files, go_src, rel_to
 
 NAME = "tenant"
 PLAN = "数据面的租户隔离：表有 tenant_id 列、查询有索引可走、句柄带租户"
-REFLECT = ("TEN001", "TEN002", "TEN004", "TEN011", "TEN012")
+REFLECT = ("TEN001", "TEN002", "TEN004", "TEN007", "TEN011", "TEN012")
 
 TABLES_REL = ".harness/specs/tenant-tables.json"
 DUMP_REL = "thooh-go.sql"
@@ -164,6 +166,7 @@ def run(ctx, findings):
     check_direct_db(root, findings, ctx)
     check_usage_append_only(root, findings)
     check_column_width(root, findings, ctx)
+    check_quota_readers(root, findings, ctx)
 
 
 USAGE_WRITE = re.compile(r"(?i)\b(?:update|delete\s+from)\s+`?ctl_usage`?")
@@ -226,3 +229,29 @@ def check_column_width(root, findings, ctx):
             add(findings, "ERROR", NAME, DUMP_REL, 1, "TEN004",
                 f"{current}.tenant_id 是 {col.group(1)}，期望 {want}（与 pkg/tenant.MaxLen 一致）："
                 "窄了会在写入时被截断，而截断的表现是「写成功、查不出来」")
+
+QUOTA_REL = "modules/tenant/quota.go"
+QUOTA_KINDS = ("QuotaUsers", "QuotaStorage", "QuotaQPS", "QuotaPlugins")
+
+
+def check_quota_readers(root, findings, ctx):
+    """TEN007：四个限额必须各有读取方。
+
+    判据是 usage() 里对每个 kind 都有赋值——一个只声明不读取的限额，
+    等于「配了也不生效」，而它在配置界面上看起来完全正常。
+    """
+    path = Path(root) / QUOTA_REL
+    if not path.is_file():
+        add(findings, "ERROR", NAME, QUOTA_REL, 1, "TEN007",
+            "配额实现不在：四个限额没有读取方，配了也不会生效")
+        return
+    body = path.read_text(encoding="utf-8")
+    for kind in QUOTA_KINDS:
+        if f"out[{kind}]" not in body:
+            add(findings, "ERROR", NAME, QUOTA_REL, 1, "TEN007",
+                f"usage() 没有给 {kind} 赋值：这个限额配了也不会生效，"
+                "而它在配置界面上看起来完全正常")
+    dump = Path(root) / DUMP_REL
+    if dump.is_file() and "ctl_usage" not in dump.read_text(encoding="utf-8"):
+        add(findings, "ERROR", NAME, DUMP_REL, 1, "TEN007",
+            "dump 里没有 ctl_usage：用量无处累积，计量只有「当前值」没有「发生过什么」")
