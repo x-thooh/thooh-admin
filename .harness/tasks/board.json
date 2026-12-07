@@ -641,13 +641,13 @@
     {
       "id": "T-60",
       "title": "SaaS P5：process 层——仓外插件契约与生命周期",
-      "status": "doing",
+      "status": "done",
       "priority": "medium",
       "owner": "thooh",
       "scope": "platform",
       "waiting_on": "T-58",
-      "detail": "停机条件：一个仓外插件能被启用/停用，进程起停与健康检查可观测（metrics + 结构化日志），超时与崩溃有上限重试。不用 plugin.Open：它要求插件与宿主同工具链同依赖构建、不支持 Windows、无法卸载——三条都与「租户级开关」矛盾。宿主下发 TENANT_ID / DB_DSN（仅 schema/db 策略）/ PORT，卸载 = 停进程。",
-      "evidence": "",
+      "detail": "停机条件：一个仓外插件能被启用/停用，进程起停与健康检查可观测（metrics + 结构化日志），超时与崩溃有上限重试。不用 plugin.Open：它要求插件与宿主同工具链同依赖构建、不支持 Windows、无法卸载——三条都与「租户级开关」矛盾。宿主下发 TENANT_ID / DB_DSN（仅 schema/db 策略）/ PORT，卸载 = 停进程。 ——已落地（2026-12-08）：pkg/plugin 的 ProcessManager（独立进程组、健康轮询到 StartupTimeout、SIGTERM 整组后 SIGKILL、崩溃按 MaxRetries+Backoff 重启并留错误状态）；四个计数器与结构化日志；RegisterProcessSpec 与 ctl_tenant_plugin 开关接通。三条用例覆盖 起→健康→停 / 崩→重启 / 健康超时。没跑过真实第三方插件（用测试二进制伪装），宿主重启不自动拉起已启用进程——两条都写在门记录里。",
+      "evidence": "path:.harness/deliverables/gates/20261207T193500Z-process-plugins.md",
       "worktree": "T-60"
     },
     {
