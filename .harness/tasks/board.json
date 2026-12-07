@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-05",
+  "updated": "2026-12-07",
   "note": "还没做什么。done 必须带可核验证据（commit:<sha> 或 path:<存在的文件>），否则 STATE005/STATE006 报。开了任务树的条目要填 worktree 与 doing，否则 WKT002 报「先建树后记账」。",
   "tasks": [
     {
@@ -766,6 +766,18 @@
       "waiting_on": "",
       "detail": "L-31：给 23 张表加 tenant_id 时，两个纸面校验器都报「列数 == 值数」，真库导入第一句就 ERROR 1136——sys_user 的 tenant_id 列是 4 空格缩进（其余列 2 空格），扫描器按 ^  \\` 数漏了它。校验器与被校验数据共用同一个假设，假设错了两边一起错。修法：① 静态断言「同一张表内所有列行的缩进必须一致」，不依赖数据库，能抓这一类；② 导入流程加一条真库对账（information_schema.columns 与 INSERT 值数），那需要数据库，属集成测试。做完把 L-31 的「该加哪条断言」勾掉。 另（T-57 发现）：dump 的列类型与 model 的 gorm tag 从来没有对账——gorm 对没写 type 的 string 按 longtext 处理，列一旦参与索引，AutoMigrate 就被 MySQL 拒（1170）。这条对账要一起做，否则「模型能跑」与「库是那个形状」永远两回事。",
       "evidence": ""
+    },
+    {
+      "id": "T-71",
+      "title": "修自查发现的五处实现缺陷：控制面越权、DSN 泄漏、配额未接线、开户无事务、租户码未校验",
+      "status": "doing",
+      "priority": "high",
+      "owner": "thooh",
+      "scope": "platform",
+      "waiting_on": "",
+      "detail": "代码检查（非门禁）发现，均可在真实请求链路上复现：①`/ctl/tenant` 的 List/Create 不在 `isPlatformPath`（只认 `/ctl/tenant/platform/`）里，Gate 走租户分支，permGate 对 GET 直接放行、对 POST 因规则表无此路径也放行——任何租户用户可列出全部租户、可开户；②`CtlTenant.Dsn` 带 `json:\"dsn\"`，List 直接返回，叠加①即泄漏各 schema/db 租户的库密码；③`quota.Check` 全仓零调用方，四个限额只算不用，「超限即拒绝」只在单测里成立；④`Create` 先写 ctl_tenant 再 Provision，无事务，Provision 失败留半开户行，且 schema/db 策略从不建库（实测 Error 1049）；⑤租户码不校验（`normalize` 只在 FromRequest 用），直接拼进 schema 的 DSN，`acme?allowAllFiles=true` 这类值可改连接参数。停机条件：五处各有可复现的验证命令与输出；`make check`/`make check-all` 0 ERROR。",
+      "evidence": "",
+      "worktree": "T-71"
     }
   ]
 }
